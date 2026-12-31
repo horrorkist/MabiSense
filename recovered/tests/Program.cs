@@ -252,11 +252,15 @@ static class Program
         Check(profiles.Items.Count==4 && rows.Items.Count==0,"create and switch profile");
         Click("Manage");
         Snapshot(main,"empty");
+        Check(main.OverlayCoach.IsVisible,"empty profile shows first overlay coach");
+        main.OverlayCoach.Dismiss.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         main.Width=940; main.Height=610;
         profiles.SelectedIndex=0;
+        Check(!main.OverlayCoach.IsVisible,"configured profile hides overlay coach");
         rows.SelectedIndex=0;
         Snapshot(main,"compact");
         profiles.SelectedIndex=3;
+        Check(!main.OverlayCoach.IsVisible,"overlay coach stays dismissed on profile return");
         Click("Manage");
         Check(palette.ActualWidth>=14*26 && palette.IsVisible,"all swatches fit compact settings");
         Field<TextBox>("ProfileName").Text="기본 전투";

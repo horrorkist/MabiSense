@@ -205,17 +205,24 @@ public partial class EffectPanel : UserControl
         AutoArea.Visibility=boss && !automatic && EffectArea.Above(settings.Health)!=null ? Visibility.Visible:Visibility.Collapsed;
         Pick.Content=needHealth?"체력 영역 지정":area==null?"영역 지정":"영역 변경";
         Pick.IsEnabled=target!=null && !minimized;
-        AreaText.Text=area==null ? needHealth?"보스 체력바를 먼저 지정하세요":"감지 영역 미지정":
+        AreaText.Text=needHealth?"보스 체력 확인 필요":area==null ? boss?"디버프 영역 미지정":"버프 목록 미지정":
             $"{(automatic?"체력바 위 자동":"직접 지정")}   ·   {area.Box.Width} × {area.Box.Height} px";
         AreaText.ToolTip=area==null?null:$"X {area.Box.X}   Y {area.Box.Y}";
         bool ready=target!=null && !minimized && NativeMethods.GetClientRect(target.Handle,out var client) &&
             area!=null && area.Width==client.Width && area.Height==client.Height;
         Add.IsEnabled=Group.Rules.Count<EffectGroup.MaxRules;
         CaptureIcon.IsEnabled=ready && !needHealth && Group.Rules.Count<EffectGroup.MaxRules;
-        Monitor.Text=target==null?"대상 창 연결 대기":minimized?"창 복원 대기":needHealth?"이름과 체력이 있는 바 전체를 선택하세요":
-            area==null?"목록 전체를 지정하세요":!ready?"창 크기가 다릅니다. 영역을 다시 지정하세요.":
+        EffectCoach.Update(Group,needHealth ?
+            automatic ? "보스 체력바 전체를 지정하면 바로 위 디버프도 자동으로 찾습니다." :
+                "디버프 감지를 위해 보스 체력바 전체를 지정하세요." :
+            area==null ? boss ? "체력바 위 디버프 아이콘과 남은 시간을 함께 지정하세요." :
+                "남은 시간이 보이도록 버프 목록 전체를 드래그하세요." :
+            Pick.IsEnabled && !ready ? "창 크기가 바뀌었어요. 감지 영역을 다시 지정하세요." : null);
+        Monitor.Text=target==null?"대상 창 연결 대기":minimized?"창 복원 대기":
+            needHealth || area==null ? "" : !ready?"창 크기 불일치":
             !Group.Enabled?"알람 꺼짐":!Group.Active?"켜진 아이콘 없음":
             host.Running?"아이콘 감지 중":"감지 대기";
+        Monitor.Visibility=Monitor.Text.Length==0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void SaveChanges()

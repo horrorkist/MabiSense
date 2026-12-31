@@ -533,7 +533,13 @@ internal static class EffectChecks
                 panel.Rows.Items.Cast<object>().All(row=>row.GetType().GetProperty("Summary")?.GetValue(row)?.ToString()?.Contains("Info")==true),
                 "all default buffs resolve BigWigs Info");
             snapshot(main,"default-buffs");
+            Check(panel.EffectCoach.IsVisible && panel.EffectCoach.Message.Text.Contains("버프 목록"),"buff list coach");
             panel.BoostPage.IsSelected=true;pump();
+            profile.TuairimArea=new(new(40,40,80,32),bounds.Width,bounds.Height);
+            panel.UpdateTarget();
+            Check(!panel.BoostCoach.IsVisible,"manual gauge region hides coach");
+            profile.TuairimArea=null;
+            panel.UpdateTarget();
             Check(panel.BoostPanel.IsVisible && !panel.EffectBody.IsVisible && !profile.TuairimEnabled &&
                 panel.BoostSound.SelectedValue as string==SoundCatalog.TuairimId &&
                 panel.BoostSound.SelectedItem is AlertSound {Title:"Long"},"standalone Tuairim defaults to BigWigs Long");
@@ -556,8 +562,11 @@ internal static class EffectChecks
             panel.BoostThreshold.Value=95;
             Check(profile.TuairimThreshold==95 && panel.BoostNumber.Text=="95","slider updates boost threshold");
             snapshot(main,"tuairim");
+            Check(panel.BoostCoach.IsVisible,"optional gauge coach before automatic reading");
             panel.Receive(new(null,"",null,"",0,SampledAt:Environment.TickCount64+1000,Effects:[],TuairimPercent:95),target);
             panel.Receive(new(null,"",null,"",0,SampledAt:Environment.TickCount64+1200,Effects:[],TuairimPercent:96),target);
+            panel.UpdateTarget();
+            Check(!panel.BoostCoach.IsVisible,"automatic gauge reading hides coach");
             Check(ActiveNotice("투아림 부스트") && Application.Current.Windows.OfType<BossNotice>()
                 .Any(n=>n.IsVisible && n.Hp.Text=="96%" && n.ActionText.Text.Contains("4%")),"live percent on boost preview");
             SetBoost(false);
@@ -605,6 +614,22 @@ internal static class EffectChecks
             snapshot(editor,"dissonance");
             editor.Close();
             snapshot(main,"default-debuffs");
+            Check(panel.EffectCoach.IsVisible && panel.EffectCoach.Message.Text.Contains("체력바"),"debuff coach first requests HP bar");
+            profile.Health=new(new(270,145,82,20),bounds.Width,bounds.Height,new(30,145,100,20));
+            panel.UpdateTarget();
+            Check(profile.DebuffArea!=null && !panel.EffectCoach.IsVisible,"automatic debuff area hides coach");
+            profile.Health=profile.Health with {NameArea=null};
+            panel.UpdateTarget();
+            Check(panel.EffectCoach.IsVisible && panel.EffectCoach.Message.Text.Contains("아이콘"),"HP digits alone need manual debuff coach");
+            profile.Debuffs.Area=new(new(30,90,150,35),bounds.Width,bounds.Height);
+            panel.UpdateTarget();
+            Check(!panel.EffectCoach.IsVisible,"manual debuff area hides coach");
+            profile.Debuffs.Area=null;
+            profile.Health=null;
+            panel.UpdateTarget();
+            Click(panel.EffectCoach.Dismiss);
+            panel.UpdateTarget();
+            Check(!panel.EffectCoach.IsVisible,"debuff coach stays dismissed on refresh");
             panel.FilterBox.Text="매달린남자";pump();
             Check(panel.Rows.Items.Count==1,"find shared card in active list");
             profile.Buffs.Rules.Clear();
@@ -628,7 +653,9 @@ internal static class EffectChecks
                 EffectCatalog.All.Single(e=>e.Id==1164).Rule.Pixels),"export and restore embedded icon");
             profile.Debuffs.Rules.Clear();profile.Debuffs.Enabled=false;
             panel.BuffPage.IsSelected=true; pump();
+            Check(panel.EffectCoach.IsVisible,"buff coach independent of dismissed debuff coach");
             CompletePick(panel.Pick,new(14,130,224,40),false);
+            Check(!panel.EffectCoach.IsVisible,"buff capture hides coach");
             Check(profile.Buffs.Area?.Box.Width==224 && panel.CaptureIcon.IsEnabled,"select movable buff area");
             CompletePick(panel.CaptureIcon,new(9,9,16,16),true);
             Check(profile.Buffs.Enabled && profile.Buffs.Rules.Count==1 && profile.Health==null,"register icon in zoomed picker without HP");

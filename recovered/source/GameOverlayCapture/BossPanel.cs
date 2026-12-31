@@ -110,6 +110,7 @@ public partial class BossPanel : UserControl
             WindowTitle.ToolTip=target?.ToString();
             if(different) ShowReady();
         }
+        UpdateHealthCoach();
         TryMonitor();
         Effects?.UpdateTarget();
         // Static loading screens may produce no new frames while the gap elapses.
@@ -125,7 +126,7 @@ public partial class BossPanel : UserControl
     }
 
     private void ShowReady() => ClearReadout(GameTarget==null ? "오버레이에서 대상 창을 연결하세요." :
-        settings.Health==null ? "체력 영역을 지정하세요." : "판독 테스트로 체력을 확인하세요.");
+        settings.Health==null ? "체력 영역 미지정" : "판독 테스트로 체력을 확인하세요.");
 
     private void ChooseStage(object sender,SelectionChangedEventArgs e)
     {
@@ -189,11 +190,22 @@ public partial class BossPanel : UserControl
 
     private void UpdateAreas()
     {
+        UpdateHealthCoach();
         static string Describe(RectData area) => $"{area.X}, {area.Y}  ·  {area.Width} × {area.Height}";
         PickHp.Content=settings.Health==null ? "체력 영역 지정" : "✓  체력 영역 변경";
         PickHp.ToolTip=settings.Health is {} hp ? "보스 체력  ·  "+Describe(hp.Area)+
             (hp.NameArea is {} name ? "\n보스 이름  ·  "+Describe(name) : "") :
             "보스 체력바 전체를 드래그하면 이름과 체력을 함께 찾습니다.";
+    }
+
+    private void UpdateHealthCoach()
+    {
+        if(settings==null) return;
+        bool resized=settings.Health is {} hp && GameTarget is {} target &&
+            !NativeMethods.IsIconic(target.Handle) && NativeMethods.GetClientRect(target.Handle,out var size) &&
+            (hp.ClientWidth!=size.Width || hp.ClientHeight!=size.Height);
+        HealthCoach.Update(settings,settings.Health==null ? "보스 이름부터 체력 수치까지 체력바 전체를 드래그하세요." :
+            resized ? "창 크기가 바뀌었어요. 보스 체력바 전체를 다시 지정하세요." : null);
     }
 
     private void PickArea(object sender,RoutedEventArgs e)

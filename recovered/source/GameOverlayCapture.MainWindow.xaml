@@ -20,7 +20,7 @@
    </DockPanel>
   </Border>
   <DockPanel DockPanel.Dock="Bottom" Margin="24,0,24,14">
-   <TextBlock Text="v0.14.5" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
+   <TextBlock Text="v0.14.6" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
    <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="0,0,8,0"/>
    <TextBlock Name="Feedback" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
   </DockPanel>
@@ -48,9 +48,10 @@
        <Slider Name="Alpha" Minimum="5" Maximum="100" Value="100" IsSnapToTickEnabled="True" TickFrequency="5"/>
        <CheckBox Name="Square" Content="정방형으로 캡처 (1:1)" IsChecked="True" Margin="0,16,0,6"/>
        <CheckBox Name="Pass" Content="잠그면 게임으로 클릭 전달" IsChecked="True"/>
-       <Button Style="{StaticResource Primary}" Height="44" Margin="0,15,0,10" Name="PickButton" Click="Pick">
+       <Button Style="{StaticResource Primary}" Height="44" Margin="0,15,0,0" Name="PickButton" Click="Pick">
         <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE722;" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="영역 지정" FontSize="15"/></StackPanel>
        </Button>
+       <local:AreaCoach x:Name="OverlayCoach" HorizontalAlignment="Stretch"/>
       </StackPanel>
      </ScrollViewer>
     </Border>
@@ -144,7 +145,6 @@
          </Border>
         </Grid>
         <TextBlock Text="등록된 오버레이가 없습니다" HorizontalAlignment="Center" FontSize="17" FontWeight="Bold"/>
-        <TextBlock Text="‘영역 지정’으로 첫 오버레이를 추가하세요." Style="{StaticResource Hint}" Margin="0,8,0,0"/>
        </StackPanel>
       </Grid>
      </DockPanel>

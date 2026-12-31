@@ -388,6 +388,8 @@ public partial class MainWindow : Window
         foreach (var r in rows.Where(r => selected.Contains(r.Item) && !Rows.SelectedItems.Contains(r))) Rows.SelectedItems.Add(r);
         loading = false;
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        OverlayCoach.Update(Active,wanted.Any(x=>!x.IsGroup) ? null :
+            "게임 화면에서 띄워 둘 부분을 드래그하세요.");
         Count.Text = $"{wanted.Count(x => !x.IsGroup)}개   ·   그룹 {wanted.Count(x => x.IsGroup)}개";
         LoadEditor();
     }

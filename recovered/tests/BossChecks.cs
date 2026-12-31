@@ -362,7 +362,9 @@ static class BossChecks
                 Keypress(Key.Enter);
                 if(picker.IsVisible) picker.Close();
             },System.Windows.Threading.DispatcherPriority.ContextIdle);
+            Require(panel.HealthCoach.IsVisible,"missing HP region shows coach");
             Click(panel.PickHp);
+            Require(!panel.HealthCoach.IsVisible,"selecting HP region hides coach");
             Require(main.Rows.Items.Count==0,"region selection created an overlay");
             Wait(()=>panel.Running && panel.Percent.Text=="51%" && panel.Count.Text.Contains("3 /"),"automatic live capture after area selection");
             var other=(ListBoxItem)main.Alerts.Dungeons.ItemContainerGenerator.ContainerFromIndex(0);

@@ -54,6 +54,8 @@ public partial class EffectPanel
         BoostPick.IsEnabled=ready;
         BoostWindow.Visibility=target==null?Visibility.Visible:Visibility.Collapsed;
         BoostAuto.Visibility=settings.TuairimArea==null?Visibility.Collapsed:Visibility.Visible;
+        BoostCoach.Update(settings,settings.TuairimArea==null ?
+            "자동 감지가 안 되면 도르카 아래 숫자와 %를 지정하세요." : null);
         BoostRegion.Text=settings.TuairimArea is {} area ? $"직접 지정  ·  {area.Box.Width} × {area.Box.Height} px":"기본 위치  ·  도르카 아래";
         BoostReading.Text=!settings.TuairimEnabled ? "알람 꺼짐" : target==null ? "대상 창 연결 대기" :
             !ready ? "게임 창 복원 대기" : !host.Running ? "감지 대기" : boostState;
@@ -108,6 +110,7 @@ public partial class EffectPanel
     private void AutoBoost(object sender,RoutedEventArgs e)
     {
         settings.TuairimArea=null;
+        BoostCoach.HideFor(settings);
         BoostFeedback.Text="";
         SaveChanges();
     }
@@ -135,6 +138,7 @@ public partial class EffectPanel
             boostTracker=new();
         }
         var value=reading.TuairimPercent;
+        if(value!=null && settings.TuairimArea==null) BoostCoach.HideFor(settings);
         boostState=value switch
         {
             100=>"100%  ·  충전 완료",
