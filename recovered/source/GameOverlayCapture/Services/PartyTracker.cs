@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using GameOverlayCapture.Models;
 
 namespace GameOverlayCapture.Services;
 
@@ -60,32 +61,22 @@ internal sealed class PartyTracker
         }
     }
 
-    // Loss of a required music slot is distinct from expiration. A slot
-    // already warned by a blink stays silent until refreshed or replaced.
+    // Missing music is a persistent display state. Only a blink produces an alert.
     private sealed class Required
     {
         private long? absentSince;
-        private bool suppress;
         internal bool Missing {get;private set;}
         internal void Break()=>absentSince=null;
-        internal void Rearm()
-        {
-            absentSince=null;
-            Missing=suppress=false;
-        }
-        internal bool Observe(bool active,bool expiring,long now)
+        internal void Observe(bool active,long now)
         {
             if(active)
             {
                 absentSince=null;
                 Missing=false;
-                suppress=expiring;
-                return false;
+                return;
             }
             absentSince??=now;
-            if(Missing || now-absentSince<1500) return false;
-            Missing=true;
-            return !suppress;
+            if(now-absentSince>=1500) Missing=true;
         }
     }
 
@@ -99,14 +90,19 @@ internal sealed class PartyTracker
     private readonly Dictionary<int,Member> members=[];
     private long? last;
     internal PartySample[] Rows {get;private set;}=[];
-    internal void RecheckMusic(bool song,bool march,bool includeSelf)
+    internal PartyNeed[] Needs(PartyBuffSettings options)
     {
-        foreach(var member in members.Values)
+        if(!options.Enabled) return [];
+        var needs=new List<PartyNeed>();
+        foreach(var row in Rows)
         {
-            bool self=includeSelf && member.Row.IsSelf;
-            if(song || self) member.Song.Rearm();
-            if(march || self) member.March.Rearm();
+            if(row.Life!=PartyLife.Alive || row.IsSelf && !options.IncludeSelf) continue;
+            var member=members[row.Row];
+            bool song=options.Music && member.Song.Missing;
+            bool march=options.March && member.March.Missing;
+            if(song || march) needs.Add(new(row.Row,row.IsSelf,song,march));
         }
+        return needs.ToArray();
     }
 
     internal void Reset()
@@ -136,7 +132,7 @@ internal sealed class PartyTracker
             member.Last=nowMs;
             if(sample.Life!=PartyLife.Alive)
             {
-                member.Row=sample with { MusicId=null, March=false, SupportIds=[], MusicIds=[], DimIds=[], ExpiringIds=[], MissingIds=[] };
+                member.Row=sample with { MusicId=null, March=false, MusicIds=[], DimIds=[] };
                 continue;
             }
             // Vivace and Battlefield occupy a single logical slot. Keep the
@@ -158,25 +154,11 @@ internal sealed class PartyTracker
             Update(192,song==192);
             Update(680,song==680);
             Update(193,sample.March);
-            foreach(int support in PartyScan.SupportIds) Update(support,sample.SupportIds.Contains(support));
             bool Active(int id)=>member.Effects.ContainsKey(id);
             var music=Active(192)?192:Active(680)?680:(int?)null;
-            var missing=new List<int>();
-            void CheckSlot(int id,Required slot,int? actual)
-            {
-                bool expiring=actual is int key && member.Effects[key].Expiring;
-                if(slot.Observe(actual.HasValue,expiring,nowMs))
-                    alerts.Add(new(sample.Row,id,sample.IsSelf,true));
-                if(slot.Missing) missing.Add(id);
-            }
-            CheckSlot(680,member.Song,music);
-            CheckSlot(193,member.March,Active(193)?193:null);
-            member.Row=sample with
-            {
-                MusicId=music,March=Active(193),SupportIds=PartyScan.SupportIds.Where(Active).ToArray(),
-                MissingIds=missing.ToArray(),
-                ExpiringIds=member.Effects.Where(e=>e.Value.Expiring).Select(e=>e.Key).ToArray()
-            };
+            member.Song.Observe(music.HasValue,nowMs);
+            member.March.Observe(Active(193),nowMs);
+            member.Row=sample with {MusicId=music,March=Active(193)};
         }
         Rows=members.Values.Where(m=>nowMs-m.Last<=1500).Select(m=>m.Row).OrderBy(r=>r.Row).ToArray();
         return alerts.ToArray();

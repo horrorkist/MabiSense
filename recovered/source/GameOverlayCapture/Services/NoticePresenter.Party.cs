@@ -10,10 +10,33 @@ namespace GameOverlayCapture.Services;
 
 internal sealed class PartyWindow : HudWindow
 {
-    private const int PanelWidth=332, HeaderHeight=34, RowHeight=30;
+    private const int PanelWidth=264, HeaderHeight=34, RowHeight=30;
 
-    internal static string Signature(PartySample[] rows)=>string.Join(";",rows.Select(m=>
-        $"{m.Row}/{m.IsSelf}/{m.Life}/{m.MusicId}/{m.March}/{string.Join(',',m.SupportIds)}/{string.Join(',',m.ExpiringIds)}/{string.Join(',',m.MissingIds)}"));
+    internal static string Signature(PartyNeed[] rows)=>string.Join(";",rows.Select(m=>$"{m.Row}/{m.IsSelf}/{m.Song}/{m.March}"));
+
+    internal static StackPanel Music(PartyNeed member,Brush foreground,bool compact)
+    {
+        var stack=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+        void Icon(int id)
+        {
+            var icon=new Image{Source=PartyScan.Icon(id),Width=compact?18:20,Height=compact?18:20,Margin=new(0,0,2,0)};
+            RenderOptions.SetBitmapScalingMode(icon,BitmapScalingMode.NearestNeighbor);
+            stack.Children.Add(icon);
+        }
+        void Name(string text)=>stack.Children.Add(new TextBlock
+        {
+            Text=text,Margin=new(3,0,compact?12:20,0),Foreground=foreground,VerticalAlignment=VerticalAlignment.Center,
+            FontWeight=FontWeights.SemiBold,FontSize=compact?12:13
+        });
+        if(member.Song)
+        {
+            Icon(680);
+            Icon(192);
+            Name(compact?"서곡 / 비바체":"전장의 서곡 / 비바체");
+        }
+        if(member.March) { Icon(193);Name("행진곡"); }
+        return stack;
+    }
 
     internal static RectData Bounds(LayoutItem item,int count,RectData client,RectData target,double dpi)
     {
@@ -23,7 +46,7 @@ internal sealed class PartyWindow : HudWindow
             Math.Max(1,CoordinateService.Pixels(PanelWidth,scale)),Math.Max(1,CoordinateService.Pixels(height,scale)),dpi),client);
     }
 
-    internal static Border Panel(LayoutItem item,PartySample[] rows)
+    internal static Border Panel(LayoutItem item,PartyNeed[] rows)
     {
         var body=new StackPanel();
         var result=new Border
@@ -41,7 +64,7 @@ internal sealed class PartyWindow : HudWindow
         Grid Row(bool header=false)
         {
             var grid=new Grid{Height=header?HeaderHeight:RowHeight};
-            foreach(int width in new[]{48,86,62,136}) grid.ColumnDefinitions.Add(new(){Width=new(width)});
+            foreach(int width in new[]{50,PanelWidth-50}) grid.ColumnDefinitions.Add(new(){Width=new(width)});
             body.Children.Add(grid);
             return grid;
         }
@@ -51,47 +74,17 @@ internal sealed class PartyWindow : HudWindow
             grid.Children.Add(element);
         }
         var heading=Row(true);
-        string[] titles=["파티","서곡·비바체","행진곡","상태 지원"];
-        for(int col=0;col<4;col++) Cell(heading,col,Label(titles[col],col==0?Brushes.Aquamarine:Brushes.LightSteelBlue));
-        foreach(var member in rows)
+        Cell(heading,0,Label("파티",Brushes.Aquamarine));
+        var title=Label("필요한 음악",Brushes.LightSteelBlue);
+        title.HorizontalAlignment=HorizontalAlignment.Left;
+        Cell(heading,1,title);
+        for(int i=0;i<rows.Length;i++)
         {
+            var member=rows[i];
             var grid=Row();
-            if(member.Row%2==1) grid.Background=new SolidColorBrush(Color.FromArgb(15,255,255,255));
-            Cell(grid,0,Label(member.Row+(member.IsSelf?" 나":""),member.IsSelf?Brushes.Aquamarine:Brushes.White));
-            if(member.Life!=PartyLife.Alive)
-            {
-                grid.Opacity=.45;
-                for(int i=1;i<4;i++) Cell(grid,i,Label("—",Brushes.LightGray));
-                continue;
-            }
-            Border Icon(int id,int size)
-            {
-                bool soon=member.ExpiringIds.Contains(id);
-                var image=new Image{Source=PartyScan.Icon(id),Width=size,Height=size};
-                RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.NearestNeighbor);
-                return new Border{Child=image,BorderThickness=new(2),CornerRadius=new(2),
-                    VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center,
-                    BorderBrush=soon?Brushes.Gold:Brushes.Transparent};
-            }
-            void Music(int col,int? id,int slot)
-            {
-                if(id is not int value)
-                {
-                    bool missing=member.MissingIds.Contains(slot);
-                    Cell(grid,col,Label(missing?"미적용":"···",missing?Brushes.LightSalmon:Brushes.LightGray));
-                    return;
-                }
-                var stack=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
-                stack.Children.Add(Icon(value,20));
-                if(member.ExpiringIds.Contains(value)) stack.Children.Add(Label(" 임박",Brushes.Gold));
-                Cell(grid,col,stack);
-            }
-            Music(1,member.MusicId,680);
-            Music(2,member.March?193:null,193);
-            var support=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
-            foreach(int id in member.SupportIds) support.Children.Add(Icon(id,18));
-            if(member.SupportIds.Length==0) support.Children.Add(Label("—",Brushes.SlateGray));
-            Cell(grid,3,support);
+            if(i%2==0) grid.Background=new SolidColorBrush(Color.FromArgb(15,255,255,255));
+            Cell(grid,0,Label(member.Row+(member.IsSelf?" 나":"번"),member.IsSelf?Brushes.Aquamarine:Brushes.White));
+            Cell(grid,1,Music(member,Brushes.White,true));
         }
         return result;
     }
@@ -105,7 +98,7 @@ internal sealed partial class NoticePresenter
     private int partyCount;
     private bool Idle=>active.Count==0 && missingRules.Length==0 && partyCount==0;
 
-    internal void UpdateParty(GameProfile game,nint hwnd,PartySample[] rows)
+    internal void UpdateParty(GameProfile game,nint hwnd,PartyNeed[] rows)
     {
         if(rows.Length==0 || game.Alerts.Party is not {Enabled:true,ShowOverlay:true})
         {

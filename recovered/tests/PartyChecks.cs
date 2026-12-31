@@ -19,35 +19,39 @@ internal static class PartyChecks
     {
         var tracker=new PartyTracker();
         long clock=0;
-        var player=new PartySample(2,192,true,[511]);
-        var silent=player with {MusicId=null,March=false,SupportIds=[]};
+        var player=new PartySample(2,192,true);
+        var options=new PartyBuffSettings{Enabled=true};
+        PartyNeed[] Needs()=>tracker.Needs(options);
+        var silent=player with {MusicId=null,March=false};
         PartyAlert[] See(params PartySample[] rows)=>tracker.Observe(rows,clock+=200);
         PartyAlert[] Hold(PartySample row,int n)=>
             Enumerable.Range(0,n).SelectMany(_=>See(row)).ToArray();
-        Check(Hold(silent,7).Length==0 && Hold(silent,7) is
-            [{Row:2,CatalogId:680,Missing:true},{Row:2,CatalogId:193,Missing:true}] &&
-            tracker.Rows.Single().MissingIds.SequenceEqual(new[]{680,193}),"initial missing pair after a stable visible row");
+        Check(Hold(silent,7).Length==0 && Needs().Length==0 && Hold(silent,7).Length==0 &&
+            Needs() is [{Row:2,Song:true,March:true}],"initial missing pair appears silently after confirmation");
+        options.Music=false;
+        Check(Needs() is [{Song:false,March:true}],"unchecked song is excluded from status");
+        options.March=false;
+        Check(Needs().Length==0,"no music selected hides the overlay");
+        options.Music=options.March=true;
         See(); clock+=3000;
-        Check(Hold(silent,16).Length==0,"no repeat on panel return");
-        tracker.RecheckMusic(true,false,false);
-        Check(Hold(silent,10) is [{CatalogId:680,Missing:true}],"only newly enabled missing music alerts again");
-        Check(Hold(player,12).Length==0 && tracker.Rows.Single().MissingIds.Length==0,"rearm on music application");
+        Check(Hold(silent,16).Length==0,"no warning on panel return");
+        Check(Hold(player,12).Length==0 && Needs().Length==0,"hide when music is applied");
         var battle=player with {MusicId=680};
         Check(See(battle).Length+See(player).Length+See(battle).Length+See(player).Length==0 &&
             tracker.Rows.Single().MusicId==192,"replacement song is not a blink");
-        Check(See(silent).Length==0 && tracker.Rows.Single() is {MusicId:192,March:true,SupportIds:[511]},
+        Check(See(silent).Length==0 && tracker.Rows.Single() is {MusicId:192,March:true},
             "row remains stable through one dark frame");
         Check(See(player).Length==0 && See(silent).Length==0 && See(player) is
-            [{CatalogId:192,Missing:false},{CatalogId:193,Missing:false},{CatalogId:511,Missing:false}],
+            [{CatalogId:192},{CatalogId:193}] && Needs().Length==0,
             "second pulse warns once per icon");
         Check(See(silent).Length+See(player).Length+Hold(silent,18).Length==0 &&
-            tracker.Rows.Single().MissingIds.Length==2,"no second warning on loss after blink");
-        Check(Hold(battle,15).Length==0 && Hold(battle with {March=false},18) is [{CatalogId:193,Missing:true}],
+            Needs() is [{Song:true,March:true}],"no second warning on loss after blink");
+        Check(Hold(battle,15).Length==0 && Hold(battle with {March=false},18).Length==0 && Needs() is [{Song:false,March:true}],
             "March missing independently");
         tracker.Reset();
-        var dim=player with {DimIds=[511]};
+        var dim=player with {DimIds=[192]};
         Check(Hold(dim,12).Length==0 && See(player).Length==0 && See(dim).Length==0 &&
-            See(player) is [{CatalogId:511}] && tracker.Rows.Single().ExpiringIds.SequenceEqual(new[]{511}),
+            See(player) is [{CatalogId:192}] && Needs().Length==0,
             "dim is not absent, alternating brightness can blink");
         tracker.Reset();
         Check(See(player).Length+See(silent).Length+See(player).Length+See().Length+See(silent).Length+See(player).Length==0,
@@ -60,12 +64,12 @@ internal static class PartyChecks
         tracker.Reset();
         var dead=silent with {Life=PartyLife.Dead};
         Check(Hold(silent,7).Length==0 && Hold(dead,20).Length==0 &&
-            tracker.Rows.Single() is {Life:PartyLife.Dead,MissingIds:[],ExpiringIds:[]},
+            tracker.Rows.Single().Life==PartyLife.Dead && Needs().Length==0,
             "death cancels a pending initial missing alert");
         Check(Enumerable.Range(0,16).SelectMany(i=>See(i%2==0?dead:player with {Life=PartyLife.Dead})).Count()==0,
-            "residual music and support icons cannot trigger a warning on a black bar");
-        Check(Hold(silent,7).Length==0 && Hold(silent,6).Length==2 && Hold(silent,12).Length==0,
-            "revival starts a fresh confirmation and alerts only once");
+            "residual music icons cannot trigger a warning on a black bar");
+        Check(Hold(silent,7).Length==0 && Needs().Length==0 && Hold(silent,6).Length==0 && Needs().Length==1,
+            "revival starts a fresh confirmation without an alert");
         Check(Hold(silent with {Life=PartyLife.Unknown},16).Length==0,
             "an unreadable bar does not alert");
         Synthetic();
@@ -114,8 +118,8 @@ internal static class PartyChecks
         Check(enabled.HasWork && !enabled.NeedsBoss && enabled.ReadParty(p,stride,client)?.Length==3,
             "standalone scan works without a boss or personal buff area");
         var rows=PartyScan.Read(p,stride,client,area);
-        Check(rows is [{Row:1,IsSelf:true,March:true},{Row:2,IsSelf:false,MusicId:680,March:true,SupportIds:[516]},
-            {Row:3,MusicId:192,March:false,SupportIds:[]}],"independent numbered rows at nonzero client offset");
+        Check(rows is [{Row:1,IsSelf:true,March:true},{Row:2,IsSelf:false,MusicId:680,March:true},
+            {Row:3,MusicId:192,March:false}],"independent numbered rows at nonzero client offset");
         Check(PartyScan.Read(p,stride,client).Length==0 && PartyScan.Read(p,stride,client,area with {Width=150}).Length==0,
             "auto requires party title and clipped columns cannot look missing");
         void EmptyBar(int y)
@@ -130,8 +134,11 @@ internal static class PartyChecks
             "black middle bar does not hide the next player");
         var tracker=new PartyTracker();
         var alerts=Enumerable.Range(0,12).SelectMany(i=>tracker.Observe(down,i*200)).ToArray();
-        Check(alerts is [{Row:1,CatalogId:680},{Row:3,CatalogId:193}],
-            "only living members trigger missing music");
+        Check(alerts.Length==0 && tracker.Needs(settings.Party) is [{Row:3,March:true}],
+            "no alerts for missing music, dead and excluded self absent from the HUD");
+        settings.Party.IncludeSelf=true;
+        Check(tracker.Needs(settings.Party) is [{Row:1,Song:true},{Row:3,March:true}],
+            "self opt-in shows only the missing songs");
         for(int x=17;x<=118;x++) Fill(x,26+12,0);
         Check(PartyScan.Read(p,stride,client,area) is [{Life:PartyLife.Alive},{Life:PartyLife.Dead},{Life:PartyLife.Alive,Row:3}],
             "a dark scene behind the middle black bar preserves row numbers");
@@ -154,8 +161,8 @@ internal static class PartyChecks
         {
             var rows=PartyScan.Read(pixels,w,new(0,0,w,h),area);
             Check(rows is [{IsSelf:true,Row:1,Life:PartyLife.Alive}] && rows[0].March==music && (music
-                ? rows[0].MusicIds.SequenceEqual(new[]{192,680}) && rows[0].DimIds.SequenceEqual(new[]{511,512,513,515})
-                : rows[0].MusicId==null && rows[0].SupportIds.Length==0),
+                ? rows[0].MusicIds.SequenceEqual(new[]{192,680}) && rows[0].DimIds.Length==0
+                : rows[0].MusicId==null && rows[0].MusicIds.Length==0),
                 (area==null?"auto":"manual")+" "+Path.GetFileName(path));
         }
         for(int y=182;y<=184;y++) Array.Clear(pixels,(y*w+18)*4,100*4);

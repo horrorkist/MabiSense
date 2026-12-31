@@ -44,14 +44,15 @@ internal sealed class NoticeVisual : Border
         }),gauge,null,state);
     }
 
-    internal static NoticeVisual ForParty(NoticeStyle? style,int id,string members,string effect,bool missing,bool demo)
+    internal static NoticeVisual ForParty(NoticeStyle? style,int id,string members,bool demo)
     {
-        string state=missing?"미적용":"만료 임박";
+        const string state="만료 임박";
+        string effect=PartyScan.Name(id);
         string title=$"{members} · {effect}";
-        string prompt=missing?"음악 버프를 적용하세요":"30초 미만 · 버프를 갱신하세요";
+        const string prompt="30초 미만 · 버프를 갱신하세요";
         string action=Format(style?.Template,prompt,key=>key switch
         {
-            "이름"=>effect,"상태"=>state,"남은시간"=>missing?"":"30초 미만","행동"=>prompt,_=>null
+            "이름"=>effect,"상태"=>state,"남은시간"=>"30초 미만","행동"=>prompt,_=>null
         });
         if(!string.IsNullOrWhiteSpace(style?.Template)) action=$"{members} · {action}";
         var icon=PartyScan.Icon(id);

@@ -99,11 +99,10 @@ public sealed class PartyBuffSettings
     public bool IncludeSelf {get;set;}
     public bool Music {get;set;}=true;
     public bool March {get;set;}=true;
-    public bool Support {get;set;}=true;
     public EffectArea? Area {get;set;}
     public string Sound {get;set;}=SoundCatalog.BuffId;
 
-    internal bool Watches(int id)=>id switch {192 or 680=>Music,193=>March,_=>Support};
+    internal bool Watches(int id)=>id switch {192 or 680=>Music,193=>March,_=>false};
     internal bool Fits(int width,int height)=>Area==null ||
         (Area.Box.X+Area.Box.Width<=width && Area.Box.Y+Area.Box.Height<=height);
 

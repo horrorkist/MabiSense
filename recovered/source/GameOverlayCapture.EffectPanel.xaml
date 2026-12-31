@@ -81,7 +81,7 @@
      <DockPanel>
       <CheckBox Name="PartyEnable" DockPanel.Dock="Right" Style="{StaticResource Toggle}" Click="PartyOptionsChanged" AutomationProperties.Name="파티원 버프 알람"/>
       <TextBlock DockPanel.Dock="Left" Text="파티원 버프" Style="{StaticResource Title}"/>
-      <TextBlock Style="{StaticResource HelpIcon}" ToolTip="세인트 바드용 알림입니다. 아르카나와 관계없이 켤 수 있습니다.&#10;깜빡이는 아이콘은 만료 임박으로 표시합니다.&#10;전장의 서곡과 비바체는 둘 중 하나만 있으면 됩니다."/>
+      <TextBlock Style="{StaticResource HelpIcon}" ToolTip="세인트 바드용 알림입니다. 아르카나와 관계없이 켤 수 있습니다.&#10;현황에는 음악이 필요한 파티원만 표시합니다. 만료 임박 시에만 알립니다.&#10;전장의 서곡과 비바체는 둘 중 하나만 있으면 됩니다."/>
      </DockPanel>
      <Border CornerRadius="9" Background="{DynamicResource PanelDark}" Margin="0,12,0,0" Padding="14">
       <DockPanel>
@@ -98,8 +98,7 @@
      <WrapPanel Margin="0,12,0,4">
       <CheckBox Name="PartyMusic" Content="전장의 서곡 / 비바체" Margin="0,3,18,4" Click="PartyOptionsChanged"/>
       <CheckBox Name="PartyMarch" Content="행진곡" Margin="0,3,18,4" Click="PartyOptionsChanged"/>
-      <CheckBox Name="PartySupport" Content="상태 지원" Margin="0,3,18,4" Click="PartyOptionsChanged" ToolTip="아이콘의 깜빡임을 확인하면 알립니다."/>
-      <CheckBox Name="PartySelf" Content="본인 포함" Margin="0,3,0,4" Click="PartyOptionsChanged" ToolTip="노란색 이름도 알림에 포함합니다."/>
+      <CheckBox Name="PartySelf" Content="본인 포함" Margin="0,3,0,4" Click="PartyOptionsChanged" ToolTip="내 캐릭터도 현황과 만료 임박 알림에 포함합니다."/>
      </WrapPanel>
      <DockPanel Margin="0,8,0,0">
       <Button Name="PartyPreview" DockPanel.Dock="Right" Style="{StaticResource Primary}" Width="40" Content="▶" ToolTip="파티원 알림 미리보기" AutomationProperties.Name="파티원 알림 미리보기" Click="TestParty" Margin="8,0,0,0"/>
@@ -118,8 +117,8 @@
       <TextBlock Name="PartyCount" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="10,0,0,0"/>
      </DockPanel>
      <Grid DockPanel.Dock="Top" Margin="0,0,14,8" TextElement.FontWeight="SemiBold">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="68"/><ColumnDefinition Width="1.35*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1.5*"/></Grid.ColumnDefinitions>
-      <TextBlock Text="순서"/><TextBlock Grid.Column="1" Text="서곡 / 비바체"/><TextBlock Grid.Column="2" Text="행진곡"/><TextBlock Grid.Column="3" Text="상태 지원"/>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="68"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <TextBlock Text="순번"/><TextBlock Grid.Column="1" Text="필요한 음악"/>
      </Grid>
      <Separator DockPanel.Dock="Top"/>
      <Grid>

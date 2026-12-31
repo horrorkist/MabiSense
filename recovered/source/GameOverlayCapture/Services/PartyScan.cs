@@ -8,11 +8,9 @@ namespace GameOverlayCapture.Services;
 
 internal enum PartyLife { Alive, Dead, Unknown }
 
-internal sealed record PartySample(int Row,int? MusicId,bool March,int[] SupportIds,bool IsSelf=false)
+internal sealed record PartySample(int Row,int? MusicId,bool March,bool IsSelf=false)
 {
     internal PartyLife Life {get;init;}=PartyLife.Alive;
-    internal int[] ExpiringIds {get;init;}=[];
-    internal int[] MissingIds {get;init;}=[];
     internal int[] MusicIds {get;init;}=[];
     internal int[] DimIds {get;init;}=[];
     // Only a coarse row fingerprint is needed to prevent two players' frames
@@ -20,17 +18,13 @@ internal sealed record PartySample(int Row,int? MusicId,bool March,int[] Support
     internal ulong NameBits {get;init;}
 }
 
-internal readonly record struct PartyAlert(int Row,int CatalogId,bool IsSelf,bool Missing=false)
-{
-    public string Name=>Missing && CatalogId==680 ? "전장의 서곡 / 비바체" : PartyScan.Name(CatalogId);
-    public string Message=>$"{Row}번 · {Name} {(Missing?"미적용":"만료 임박")}";
-}
+internal readonly record struct PartyAlert(int Row,int CatalogId,bool IsSelf);
+internal readonly record struct PartyNeed(int Row,bool IsSelf,bool Song,bool March);
 
 internal static class PartyScan
 {
-    internal static IReadOnlyList<int> SupportIds {get;}=Array.AsReadOnly(new[]{511,512,513,514,515,516});
     private static readonly Lazy<Dictionary<int,CatalogEffect>> effects=new(()=>EffectCatalog.All
-        .Where(e=>e.Id is 192 or 193 or 680 || SupportIds.Contains(e.Id)).ToDictionary(e=>e.Id));
+        .Where(e=>e.Id is 192 or 193 or 680).ToDictionary(e=>e.Id));
     internal static string Name(int id)=>effects.Value.TryGetValue(id,out var entry) ? entry.Name : "";
     internal static System.Windows.Media.Imaging.BitmapSource Icon(int id)=>effects.Value[id].Icon;
 
@@ -166,8 +160,8 @@ internal static class PartyScan
             var life=Life(origin,y);
             if(active.Count==0 && life==PartyLife.Unknown && step==0) break;
             int[] music=active.Where(id=>id is 192 or 680).Distinct().ToArray();
-            rows.Add(new(rows.Count+1,music.Length>0 ? music[0] : null,active.Contains(193),
-                active.Where(SupportIds.Contains).Distinct().ToArray(),self){Life=life,NameBits=bits,MusicIds=music,DimIds=dim.ToArray()});
+            rows.Add(new(rows.Count+1,music.Length>0 ? music[0] : null,active.Contains(193),self)
+                {Life=life,NameBits=bits,MusicIds=music,DimIds=dim.ToArray()});
             if(step==0) break;
             y+=step;
         }

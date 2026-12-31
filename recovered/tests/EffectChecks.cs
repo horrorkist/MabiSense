@@ -983,18 +983,27 @@ internal static class EffectChecks
             long partyStart=Environment.TickCount64;
             for(int tick=0;tick<=10;tick++)
             {
-                PartySample[] members=[new(1,192,true,[511,513],true),new(2,680,tick%4!=1,[512]),
-                    new(3,null,true,[511,515]),new(4,192,false,[])];
+                PartySample[] members=[new(1,192,true,true),new(2,680,true),
+                    new(3,null,true),new(4,192,false),new(5,null,false)];
                 panel.Receive(new(null,"",null,"",0,SampledAt:partyStart+tick*200,Effects:[],Party:members),target);
             }
             panel.UpdateTarget();
-            Check(panel.PartyRows.Children.Count==4 && panel.PartyCount.Text=="4명" &&
-                panel.PartyFeedback.Text.Contains("미적용"),"party list shows members and missing music alerts");
+            Check(panel.PartyRows.Children.Count==3 && panel.PartyCount.Text=="3명" &&
+                panel.PartyFeedback.Text=="" && !Application.Current.Windows.OfType<BossNotice>().Any(n=>
+                    n.IsVisible && n.Caption.Text.Contains("파티원")),"only missing music rows and no popup");
             snapshot(main,"party-buffs");
             var partyHud=Application.Current.Windows.OfType<PartyWindow>().Single();
             Check(partyHud.IsVisible && !partyHud.IsHitTestVisible && !partyHud.ShowActivated &&
                 panel.DisplayKey=="party","persistent party HUD is independent of timed notices");
             snapshot(partyHud,"party-overlay");
+            for(int tick=11;tick<=20;tick++)
+            {
+                PartySample[] members=[new(1,192,true,true),new(2,680,tick%4!=1),
+                    new(3,680,true),new(4,192,true),new(5,192,true)];
+                panel.Receive(new(null,"",null,"",0,SampledAt:partyStart+tick*200,Effects:[],Party:members),target);
+            }
+            Check(!partyHud.IsVisible && panel.PartyRows.Children.Count==0 &&
+                panel.PartyFeedback.Text.Contains("만료 임박"),"reapplied music hides the HUD and blinking still alerts");
             panel.PartyOverlay.IsChecked=false;
             panel.PartyOverlay.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             Check(!partyHud.IsVisible && profile.Party.Enabled,"hiding party HUD leaves alerts enabled");
