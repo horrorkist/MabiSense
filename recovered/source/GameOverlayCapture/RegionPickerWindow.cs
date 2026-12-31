@@ -406,7 +406,7 @@ public partial class RegionPickerWindow : Window
         if(finder!=null) { PaintBoss(); return; }
         if(gaugeArea)
         {
-            Status.Text="도르카 아래의 숫자 세 자리와 %가 들어가도록 선택하세요.";
+            Status.Text="투아림 게이지의 숫자 세 자리와 %가 들어가도록 선택하세요.";
             Hint.Text="권장 크기 80 × 32 px  ·  최소 40 × 13 px";
             return;
         }

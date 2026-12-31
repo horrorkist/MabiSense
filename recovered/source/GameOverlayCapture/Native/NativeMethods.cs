@@ -68,6 +68,9 @@ public static class NativeMethods
 	[DllImport("user32.dll")]
 	public static extern bool GetWindowRect(nint hWnd, out RECT rect);
 
+    [DllImport("user32.dll")]
+    public static extern bool IsZoomed(nint hWnd);
+
 	[DllImport("user32.dll")]
 	public static extern bool GetClientRect(nint hWnd, out RECT rect);
 

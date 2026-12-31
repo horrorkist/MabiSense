@@ -37,16 +37,7 @@ public sealed class GameProfile
         var settings=profile.Alerts;
         foreach(var dungeon in settings.Dungeons) dungeon.Enabled=true;
         settings.TuairimEnabled=true;
-        foreach(var group in new[]{settings.Buffs,settings.Debuffs})
-        {
-            group.Enabled=true;
-            // Override optional catalog defaults only on this profile's initial rules.
-            for(int i=0;i<group.Rules.Count;i++)
-            {
-                var rule=group.Rules[i];
-                if(!rule.Alert.Enabled) group.Rules[i]=rule with { Alert=rule.Alert with {Enabled=true} };
-            }
-        }
+        settings.Buffs.Enabled=settings.Debuffs.Enabled=true;
         return profile;
     }
 

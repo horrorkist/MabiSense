@@ -146,8 +146,8 @@ internal static class DisplayChecks
             snapshot(Window.GetWindow(editor.Stage),"missing-placement");
             editor.Targets.SelectedIndex=4;
             pump();
-            Check(client.Y!=0 && Matches("투아림",TuairimGauge.Region(null,client.Width,client.Height)!) &&
-                editor.PlayOne.IsEnabled,"default gauge guide matches scan at nonzero game origin");
+            Check(client.Y!=0 && !Has("투아림") && editor.RegionHint.Text.Contains("투아림 영역 미지정") &&
+                editor.PlayOne.IsEnabled,"unconfigured gauge has no fabricated region, preview remains available");
             var custom=new RectData(390,300,80,32);
             profile.Alerts.TuairimArea=new(custom,client.Width+100,client.Height+60);
             editor.ShowRegions.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
@@ -175,8 +175,11 @@ internal static class DisplayChecks
         Check(alerts.Dungeons.All(d=>d.Enabled) && BossPresets.Stages.All(s=>s.Events.All(p=>alerts.Pattern(s,p).Enabled)),
             "all dungeon and pattern alerts on for new profiles");
         Check(alerts.Buffs.Active && alerts.Debuffs.Active && alerts.TuairimEnabled &&
-            alerts.Buffs.Rules.Concat(alerts.Debuffs.Rules).All(r=>r.Alert.Enabled) &&
-            alerts.Debuffs.Rules.Count(r=>r.CatalogId is 1026 or 1176)==2,"all seeded buffs, debuffs and Tuairim on");
+            alerts.Buffs.Rules.Concat(alerts.Debuffs.Rules).All(r=>r.Alert==EffectCatalog.Lookup(r)!.Rule.Alert) &&
+            alerts.Debuffs.Rules.Count(r=>!r.Alert.Enabled)==2,"master switches on, individual catalog defaults preserved");
+        Check(!new EffectScan(alerts,1920,1080).HasWork,"new profile has no implicit capture regions");
+        int optional=alerts.Debuffs.Rules.FindIndex(r=>r.CatalogId==1176);
+        alerts.Debuffs.Rules[optional]=alerts.Debuffs.Rules[optional] with {Alert=PatternAlert.Default};
         alerts.Bri.Enabled=alerts.Buffs.Enabled=alerts.Debuffs.Enabled=alerts.TuairimEnabled=false;
         var rule=alerts.Debuffs.Rules[0];
         alerts.Debuffs.Rules[0]=rule with {Alert=rule.Alert with {Enabled=false}};

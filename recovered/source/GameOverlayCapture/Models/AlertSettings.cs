@@ -18,6 +18,7 @@ public sealed class AlertSettings
     public int TuairimThreshold {get;set;}=90;
     public bool TuairimEnabled {get;set;}
     public EffectArea? TuairimArea {get;set;}
+    internal bool ScanTuairim=>TuairimEnabled && TuairimArea!=null;
     public string TuairimSound {get;set;}=SoundCatalog.TuairimId;
     public bool TuairimSoundChosen {get;set;}
     public HealthRegion? Health { get; set; }

@@ -75,12 +75,12 @@
       <DockPanel>
        <CheckBox Name="BoostEnable" DockPanel.Dock="Right" Style="{StaticResource Toggle}" Click="ToggleBoost" AutomationProperties.Name="투아림 알람"/>
        <TextBlock Text="투아림 부스트" Style="{StaticResource Title}" DockPanel.Dock="Left"/>
-       <TextBlock Style="{StaticResource HelpIcon}" ToolTip="충전 중 설정한 수치에 도달하면 한 번 알립니다.&#10;직접 지정할 때는 숫자 세 자리와 %가 모두 들어가도록 선택하세요."/>
+       <TextBlock Style="{StaticResource HelpIcon}" ToolTip="게이지의 숫자 세 자리와 %가 모두 들어가도록 영역을 지정하세요.&#10;충전 중 설정한 수치에 도달하면 한 번 알립니다."/>
       </DockPanel>
       <Border CornerRadius="9" Background="{DynamicResource PanelDark}" Margin="0,12,0,0" Padding="14">
        <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-         <Button Name="BoostAuto" Click="AutoBoost" Content="기본 위치" Margin="0,0,6,0"/>
+         <Button Name="BoostClear" Click="ClearBoost" Content="영역 해제" Margin="0,0,6,0"/>
          <Button Name="BoostPick" Click="PickBoost" Content="영역 지정" Background="{DynamicResource Glow}"/>
         </StackPanel>
         <StackPanel VerticalAlignment="Center">

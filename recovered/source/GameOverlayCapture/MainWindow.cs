@@ -16,6 +16,7 @@ namespace GameOverlayCapture;
 public partial class MainWindow : Window
 {
     private readonly ProfileService store;
+    private readonly MainWindowPlacement placement;
     private readonly Library library;
     private readonly OverlayManager manager;
     private readonly ObservableCollection<LayerRow> rows = new();
@@ -34,6 +35,7 @@ public partial class MainWindow : Window
         PreviewMouseDown += PointerScroll.KeepPosition;
         Width = Math.Min(Width,SystemParameters.WorkArea.Width);
         Height = Math.Min(Height,SystemParameters.WorkArea.Height);
+        placement=new(this,directory);
         store = new(directory,System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX);
         library = store.Load();
         var palette=InterfacePalette.Find(library.ThemeColor);
@@ -95,7 +97,7 @@ public partial class MainWindow : Window
         Feedback.Text = store.Notice ?? "준비됨";
         if (useTray)
         {
-            Application.Current.SessionEnding += (_,_) => { if (library.AutoSave && dirty) Save(); };
+            Application.Current.SessionEnding += (_,_) => { placement.Flush(); if (library.AutoSave && dirty) Save(); };
             Startup.IsChecked = AutoStartManager.IsEnabled();
             SetupTray();
             StateChanged += (_,_) => { if (WindowState == WindowState.Minimized) Hide(); };
@@ -108,7 +110,14 @@ public partial class MainWindow : Window
     {
         using var stream = Application.GetResourceStream(new Uri("assets/MabiSense.ico",UriKind.Relative)).Stream;
         tray = new() { Icon = new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize), Text=Title, Visible=true, ContextMenuStrip=new() };
-        void Open() { ShowInTaskbar=true; Show(); WindowState=WindowState.Normal; Activate(); }
+        void Open()
+        {
+            ShowInTaskbar=true;
+            Show();
+            if(WindowState==WindowState.Minimized)
+                WindowState=placement.Maximized ? WindowState.Maximized : WindowState.Normal;
+            Activate();
+        }
         tray.DoubleClick += (_,_) => Open();
         tray.ContextMenuStrip.Items.Add("열기",null,(_,_) => Open());
         tray.ContextMenuStrip.Items.Add("현재 던전 알람 끄기",null,(_,_) => Alerts.DisableCurrent());
@@ -133,6 +142,7 @@ public partial class MainWindow : Window
 
     private void Cleanup()
     {
+        placement.Flush();
         Alerts.Boss.Stop();
         Alerts.Stop();
         saveTimer.Stop();
@@ -236,7 +246,7 @@ public partial class MainWindow : Window
         void ShowBoost()
         {
             Effects.BoostPage.IsSelected=true;
-            Effects.BoostCoach.Replay(5,"투아림은 자동 감지됩니다.\n인식이 안 되면 도르카 아래 숫자와 %를 지정하세요.",()=>Navigate(Manage,new()));
+            Effects.BoostCoach.Replay(5,"투아림 게이지의 숫자 세 자리와 %가 들어가도록 영역을 지정하세요.",()=>Navigate(Manage,new()));
         }
     }
 

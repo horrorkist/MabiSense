@@ -47,7 +47,7 @@ public partial class BossPanel : UserControl
     private bool PatternsEnabled=>settings!=null && settings.Dungeons.Any(d=>d.Enabled);
     private bool WantHealth=>settings?.Health!=null && (PatternsEnabled || settings.Debuffs.Active && settings.DebuffArea!=null);
     internal bool AutoEnabled=>PatternsEnabled || settings!=null &&
-        (settings.TuairimEnabled || (settings.Buffs.Active && settings.Buffs.Area!=null) || (settings.Debuffs.Active && settings.DebuffArea!=null && settings.Health!=null));
+        (settings.ScanTuairim || (settings.Buffs.Active && settings.Buffs.Area!=null) || (settings.Debuffs.Active && settings.DebuffArea!=null && settings.Health!=null));
     private bool captureHealth;
     internal void PlayBoost(AlertSound sound)=>audio.Boost.Play(sound,settings.Volume);
     internal bool PlayEffect(AlertSound sound,bool debuff,bool demo)
@@ -121,7 +121,7 @@ public partial class BossPanel : UserControl
     private void TryMonitor()
     {
         if(loading || !AutoEnabled || current!=null || GameTarget==null ||
-           (!WantHealth && !settings.Buffs.Active && !settings.TuairimEnabled) || Environment.TickCount64<retryAfter) return;
+           (!WantHealth && !(settings.Buffs.Active && settings.Buffs.Area!=null) && !settings.ScanTuairim) || Environment.TickCount64<retryAfter) return;
         Start(false);
     }
 

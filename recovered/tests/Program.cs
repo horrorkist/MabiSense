@@ -137,6 +137,7 @@ static class Program
                 TargetWindowService.SelectGame(other.Path,[],[mabi,other])==other,
                 "auto-select unique Mabinogi client, preserve overlay and linked client priority");
             Storage();
+            WindowPlacement();
             LayerNameChecks.Run();
             DisplayChecks.Run(dir,Snapshot,Pump);
             ReorderChecks.Run();
@@ -192,6 +193,76 @@ static class Program
         var clipped=CoordinateService.FromSelection(new Rect(10,10,100,100),1.5,new(0,0,30,40),true);
         Check(clipped==new RectData(15,15,15,15),"square clipping with scaling");
     }
+    static void WindowPlacement()
+    {
+        var path=Path.Combine(dir,"placement");
+        var state=Path.Combine(path,"main-window.json");
+        MainWindow Open()
+        {
+            var window=new MainWindow(path,false) { ShowInTaskbar=false,ShowActivated=false,Opacity=0 };
+            window.Show();
+            Pump();
+            return window;
+        }
+        static RectData Bounds(Window w)
+        {
+            NativeMethods.GetWindowRect(new WindowInteropHelper(w).Handle,out var r);
+            return new(r.Left,r.Top,r.Width,r.Height);
+        }
+        var first=Open();
+        first.Width=962; first.Height=624;
+        first.Left=SystemParameters.WorkArea.Left+16; first.Top=SystemParameters.WorkArea.Top+24;
+        Pump();
+        var timer=Stopwatch.StartNew();
+        while(!File.Exists(state) && timer.ElapsedMilliseconds<2000)
+        {
+            Pump();
+            System.Threading.Thread.Sleep(20);
+        }
+        Check(File.Exists(state) && !File.Exists(new ProfileService(path,1).FileName),
+            "resize is saved independently of manual profile saving");
+        first.Width=978;first.Height=630;first.Left+=12;first.Top+=8;
+        Pump();
+        var original=Bounds(first);
+        first.Close();
+        var second=Open();
+        Check(Bounds(second)==original,"close flushes latest normal position and size");
+        second.WindowState=WindowState.Maximized;
+        Pump();
+        second.Close();
+        var third=Open();
+        Check(third.WindowState==WindowState.Maximized,"restore maximized state");
+        third.WindowState=WindowState.Normal;
+        Pump();
+        Check(Bounds(third)==original,"maximizing preserves normal restore bounds");
+        third.WindowState=WindowState.Minimized;
+        Pump();
+        third.Close();
+        var fourth=Open();
+        Check(fourth.WindowState==WindowState.Normal && Bounds(fourth)==original,"never reopen minimized or at tray coordinates");
+        fourth.Left+=17;fourth.Top+=12;
+        Pump();
+        var beforeHide=Bounds(fourth);
+        void ToTray(object? sender,System.ComponentModel.CancelEventArgs args) {args.Cancel=true;fourth.Hide();}
+        fourth.Closing+=ToTray;
+        fourth.Close();
+        var trayRestore=Open();
+        Check(!fourth.IsVisible && Bounds(trayRestore)==beforeHide,"close to tray flushes position even when closing is cancelled");
+        trayRestore.Close();
+        fourth.Closing-=ToTray;
+        fourth.Close();
+        File.WriteAllText(state,"""{"X":-90000,"Y":-90000,"Width":960,"Height":624,"Scale":1.0,"Maximized":false}""");
+        var moved=Open();
+        var visible=Bounds(moved);
+        Check(System.Windows.Forms.Screen.AllScreens.Any(s=>s.WorkingArea.Contains(visible.X+20,visible.Y+20)),
+            "missing monitor restores title bar inside available desktop");
+        moved.Close();
+        File.WriteAllText(state,"invalid");
+        var fallback=Open();
+        Check(fallback.IsVisible && fallback.WindowState==WindowState.Normal,"invalid window settings fall back safely");
+        fallback.Close();
+    }
+
     static void Screen()
     {
         nint foreground=0;
@@ -260,10 +331,14 @@ static class Program
         Click("EffectTab");
         main.Effects.BuffPage.IsSelected=true;
         Snapshot(main,"fresh-buffs");
+        Check(main.Effects.AreaText.Text=="버프 영역 미지정","buff area missing label");
         main.Effects.DebuffPage.IsSelected=true;
         Snapshot(main,"fresh-debuffs");
+        Check(main.Effects.AreaText.Text=="디버프 영역 미지정" && fresh.Alerts.Debuffs.Rules.Count(r=>r.Alert.Enabled)==7,
+            "debuff area missing label and optional rules off");
         main.Effects.BoostPage.IsSelected=true;
         Snapshot(main,"fresh-tuairim");
+        Check(!main.Alerts.Boss.Running && main.Effects.BoostRegion.Text=="투아림 영역 미지정","no scan when all regions are unset");
         Click("OverlayTab");
         Snapshot(main,"empty");
         Check(main.OverlayCoach.IsVisible,"empty profile shows first overlay coach");

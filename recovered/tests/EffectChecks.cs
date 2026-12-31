@@ -96,7 +96,9 @@ internal static class EffectChecks
         var late=new TuairimTracker();
         Check(!late.Observe(99,99,0) && !late.Observe(100,99,200) && !late.Observe(100,99,400) &&
             !late.Observe(99,99,600) && !late.Observe(99,99,800),"no late alarm on full or falling gauge");
-        var chargeOnly=new EffectScan(new(){TuairimEnabled=true},960,540);
+        Check(!new EffectScan(new(){TuairimEnabled=true},960,540).HasWork && TuairimGauge.Region(null,960,540)==null,
+            "no Tuairim sampling without a user-selected region");
+        var chargeOnly=new EffectScan(new(){TuairimEnabled=true,TuairimArea=new(new(450,240,100,32),960,540)},960,540);
         Check(chargeOnly.HasWork && !chargeOnly.NeedsBoss && chargeOnly.ReadTuairim(new byte[960*540*4],960,new(0,0,960,540))==null &&
             TuairimGauge.Region(new(new(450,240,100,32),960,540),1160,640)==new RectData(550,290,100,32),
             "standalone gauge ignores blank frames and follows the client center");
@@ -266,7 +268,7 @@ internal static class EffectChecks
         var pixels=new byte[width*height*4];
         image.CopyPixels(pixels,width*4,0);
         var settings=new AlertSettings();
-        var gauge=new EffectScan(new(){TuairimEnabled=true},width,height);
+        var gauge=new EffectScan(new(){TuairimEnabled=true,TuairimArea=new(new(2080,1085,80,32),width,height)},width,height);
         var percent=gauge.ReadTuairim(pixels,width,new(0,0,width,height));
         Check(percent==(width==3840?100:90),"Tuairim reference "+width+" result="+percent);
         var bar=BossBarDetector.Find(image,new(1500,height-265,840,200),default).First();
@@ -554,6 +556,9 @@ internal static class EffectChecks
                 panel.BoostEnable.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             }
             SetBoost(true);
+            Check(!tabs.Boss.Running && panel.BoostRegion.Text=="투아림 영역 미지정" && panel.BoostCoach.IsVisible &&
+                !panel.BoostReading.IsVisible && !panel.BoostClear.IsVisible,"enabled gauge waits for a selected region");
+            CompletePick(panel.BoostPick,new(40,40,80,32),false);
             Wait(()=>tabs.Boss.Running && panel.BoostReading.Text.Contains("수치 확인"),"gauge-only window capture");
             Check(tabs.Boss.Readout.Text=="체력 영역 미지정","gauge-only capture preserves missing HP prompt");
             Check(panel.BoostThreshold.Value==90 && profile.TuairimThreshold==90,"default boost alert at 90%");
@@ -563,13 +568,15 @@ internal static class EffectChecks
             panel.BoostThreshold.Value=95;
             Check(profile.TuairimThreshold==95 && panel.BoostNumber.Text=="95","slider updates boost threshold");
             snapshot(main,"tuairim");
-            Check(panel.BoostCoach.IsVisible,"optional gauge coach before automatic reading");
+            Check(!panel.BoostCoach.IsVisible && panel.BoostClear.IsVisible,"manual gauge selection enables clearing");
             panel.Receive(new(null,"",null,"",0,SampledAt:Environment.TickCount64+1000,Effects:[],TuairimPercent:95),target);
             panel.Receive(new(null,"",null,"",0,SampledAt:Environment.TickCount64+1200,Effects:[],TuairimPercent:96),target);
             panel.UpdateTarget();
-            Check(!panel.BoostCoach.IsVisible,"automatic gauge reading hides coach");
             Check(ActiveNotice("투아림 부스트") && Application.Current.Windows.OfType<BossNotice>()
                 .Any(n=>n.IsVisible && n.Hp.Text=="96%" && n.ActionText.Text.Contains("4%")),"live percent on boost preview");
+            Click(panel.BoostClear);
+            Check(!tabs.Boss.Running && profile.TuairimArea==null && panel.BoostCoach.IsVisible &&
+                panel.BoostRegion.Text.Contains("미지정"),"clearing the gauge stops sampling and restores missing prompt");
             SetBoost(false);
             panel.BuffPage.IsSelected=true;pump();
             panel.FilterBox.Text="라데카";pump();

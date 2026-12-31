@@ -205,7 +205,8 @@ public partial class EffectPanel : UserControl
         AutoArea.Visibility=boss && !automatic && EffectArea.Above(settings.Health)!=null ? Visibility.Visible:Visibility.Collapsed;
         Pick.Content=needHealth?"체력 영역 지정":area==null?"영역 지정":"영역 변경";
         Pick.IsEnabled=target!=null && !minimized;
-        AreaText.Text=needHealth?"보스 체력 확인 필요":area==null ? boss?"디버프 영역 미지정":"버프 목록 미지정":
+        AreaText.Text=area==null ? boss?"디버프 영역 미지정":"버프 영역 미지정":
+            needHealth ? settings.Health==null?"보스 체력 영역 미지정":"보스 체력 영역 재지정 필요" :
             $"{(automatic?"체력바 위 자동":"직접 지정")}   ·   {area.Box.Width} × {area.Box.Height} px";
         AreaText.ToolTip=area==null?null:$"X {area.Box.X}   Y {area.Box.Y}";
         bool ready=target!=null && !minimized && NativeMethods.GetClientRect(target.Handle,out var client) &&
@@ -363,7 +364,7 @@ public partial class EffectPanel : UserControl
     internal void Receive(BossReading reading,Target target)
     {
         if(reading.Effects==null) { Pause();return; }
-        if(settings.TuairimEnabled) ReadBoost(reading,target);
+        if(settings.ScanTuairim) ReadBoost(reading,target);
         var missing=new List<EffectRule>();
         foreach(var sample in reading.Effects.OrderByDescending(s=>s.Boss))
         {

@@ -13,13 +13,7 @@ internal static class TuairimGauge
 
     internal static RectData? Region(EffectArea? custom,int width,int height)
     {
-        if(custom!=null && !Valid(custom)) return null;
-        if(custom==null)
-        {
-            if(width<40 || height<13) return null;
-            return DisplayGeometry.Clamp(new(width/2+145,height/2-16,Math.Min(width,108),Math.Min(height,148)),
-                new(0,0,width,height));
-        }
+        if(custom==null || !Valid(custom)) return null;
         var r=custom.Box;
         var box=r with {X=r.X+width/2-custom.Width/2,Y=r.Y+height/2-custom.Height/2};
         return box.X>=0 && box.Y>=0 && box.X+box.Width<=width && box.Y+box.Height<=height ? box : null;

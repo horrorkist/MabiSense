@@ -93,7 +93,7 @@ internal sealed class EffectScan
                             .SelectMany(n=>new[]{Scale(rule,n,false),Scale(rule,n,true)}).ToArray();
             }
         }
-        if(settings.TuairimEnabled) gauge=TuairimGauge.Region(settings.TuairimArea,width,height);
+        if(settings.ScanTuairim) gauge=TuairimGauge.Region(settings.TuairimArea,width,height);
         Add(settings.Buffs,settings.Buffs.Area,false);
         if(settings.Health is {} hp && hp.ClientWidth==width && hp.ClientHeight==height)
             Add(settings.Debuffs,settings.DebuffArea,true);
