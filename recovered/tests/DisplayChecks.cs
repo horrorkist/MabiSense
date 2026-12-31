@@ -1,0 +1,211 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using System.Windows.Automation;
+using GameOverlayCapture;
+using GameOverlayCapture.Models;
+using GameOverlayCapture.Services;
+
+internal static class DisplayChecks
+{
+    private static void Check(bool condition,string name)
+    {
+        if(!condition) throw new Exception(name);
+        Console.WriteLine("PASS "+name);
+    }
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject parent) where T:DependencyObject
+    {
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(parent);i++)
+        {
+            var child=VisualTreeHelper.GetChild(parent,i);
+            if(child is T found)yield return found;
+            foreach(var nested in Descendants<T>(child))yield return nested;
+        }
+    }
+
+    private static void Click(Button button)=>button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    private static void Open(Window window,Action pump)
+    {
+        window.WindowStartupLocation=WindowStartupLocation.Manual;
+        window.Left=-5000;
+        window.Top=50;
+        window.ShowActivated=false;
+        window.ShowInTaskbar=false;
+        window.Show();
+        pump();
+    }
+
+    internal static void Run(string folder,Action<Window,string> snapshot,Action pump)
+    {
+        InterfacePalette.Find(InterfacePalette.DefaultHex).Apply(Application.Current.Resources);
+        var a=new Layer{Label="A"};
+        var b=new Layer{Label="B",Hidden=true};
+        var c=new Layer{Label="C"};
+        var group=new Layer{Label="상태",IsGroup=true,CellSize=64,Columns=3,Gap=8,Members=[a,b,c],Locked=false};
+        var profile=new GameProfile{Layers=[group]};
+        var draft=DisplaySettings.Draft(profile);
+        Check(profile.Display==null && group.Layout==null && CaptureLayout.Bounds(group).Width==208,"legacy profile retained on draft");
+        var item=draft.Get(group.Id) with {Compact=true,Place=new("client",Pin.Bottom,Pin.Bottom,0,-16)};
+        draft.Items[group.Id]=item;
+        var client=new RectData(-1920,60,1920,1080);
+        var projected=CaptureLayout.Project(profile,client,1.5,null,draft.Items)[group.Id];
+        Check(projected==new RectData(-1028,1052,136,64) && group.Layout==null,"compact group with DPI and negative monitor origin");
+        var copy=draft.Copy();
+        copy.Items["combat"]=new();
+        Check(copy.Get("combat")!=draft.Get("combat"),"undo draft isolated");
+        draft.ApplyTo(profile,true);
+        Check(profile.Display==null && group.Layout?.Compact==true && CaptureLayout.Tiles(group)[2].X==72 &&
+            a.SourceRect==c.SourceRect && group.Members.SequenceEqual(new[]{a,b,c}),"capture-only apply preserves alerts, order and sources");
+        b.Hidden=false;
+        Check(CaptureLayout.Tiles(group)[2].X==144,"member returns to original position");
+        profile.Alerts.Health=new(new(1120,985,90,34),1920,1080,new(720,985,166,34));
+        var boss=DisplayGeometry.Boss(profile,client)!;
+        Check(boss==new RectData(-1200,1045,490,34) &&
+            DisplayGeometry.Place(draft.Get("debuff").Place,boss,120,50,1.5)==new RectData(-689,1037,120,50),"boss link uses name and HP extents");
+        var layout=DisplaySettings.Recommended();
+        var basis=layout.Get("combat").Style;
+        var stage=BossPresets.Stages.First(s=>s.Id=="g-w2");
+        var pattern=stage.Events.First(p=>p.Hp==70);
+        string key=DisplaySettings.RuleKey(stage,pattern);
+        layout.Overrides[key]=StylePatch.Between(basis,basis with {Scale=130,Template="{체력} · {행동}"});
+        layout.Items["combat"]=layout.Get("combat") with {Style=basis with {FadeOut=650}};
+        Check(layout.Resolve("combat",key) is {Scale:130,FadeOut:650} && layout.Get("combat").Style.Scale==110,"sparse rule style inherits revised group fade");
+        var effect=profile.Alerts.Buffs.Rules.First();
+        layout.Overrides[effect.Id]=new(){Visible=false};
+        profile.Display=layout;
+        string special="group:"+Guid.NewGuid().ToString("N");
+        layout.Groups[special]=new("buff","유지 버프");
+        layout.Items[special]=layout.Get("buff") with {Style=new(){Scale=145}};
+        layout.Routes[effect.Id]=special;
+        var path=Path.Combine(folder,"display.json");
+        ProfileService.Export(profile,path);
+        var saved=new ProfileService(folder,1).ReadProfile(path);
+        Check(saved.Display!.Resolve("combat",key).Scale==130 && !saved.Display.Resolve("buff",saved.Alerts.Buffs.Rules.First().Id).Visible &&
+            saved.Layers.Single().Layout==group.Layout,"round-trip rule keys, group link and screen-only suppression");
+        Check(saved.Display.GroupKey("buff",effect.Id)==special &&
+            saved.Display.Resolve("buff",effect.Id) is {Scale:145,Visible:false} &&
+            saved.Display.GroupKey("debuff",effect.Id)=="debuff","additional group routing and style inheritance");
+        var invalid=ProfileService.Copy(profile);
+        invalid.Layers[0].Layout=item with {Place=new(group.Id)};
+        bool refused=false;
+        try {ProfileService.Validate(invalid);}catch(InvalidDataException){refused=true;}
+        Check(refused,"reject cyclical link on import");
+        var testStyle=new NoticeStyle{Duration=1000,FadeIn=500,FadeOut=1000};
+        Check(testStyle.Normalized().FadeOut==500,"motion durations bounded");
+        foreach(var shape in Enum.GetValues<NoticeShape>())
+        {
+            var visual=NoticeVisual.ForBoss(layout.Resolve("combat",key) with {Shape=shape},stage,pattern);
+            visual.Measure(new(double.PositiveInfinity,double.PositiveInfinity));
+            visual.Play();visual.Stop();
+            Check(visual.DesiredSize.Width>0 && visual.DesiredSize.Height>0 && visual.ActionText.Text.Contains("70%"),"notice "+shape);
+        }
+        var window=new LayoutEditorWindow(profile,0,"combat");
+        Open(window,pump);
+        Click(window.Recommend);
+        window.SampleCount.SelectedIndex=3;
+        Click(window.PlayAll);
+        pump();
+        Check(window.Result.Get("combat").Style.FadeOut==350 && profile.Display.Get("combat").Style.FadeOut==650,
+            "preview does not mutate active profile");
+        Click(window.UndoButton);
+        Check(window.Result.Get("combat").Style.FadeOut==650 && window.Result.Overrides.ContainsKey(key),"editor undo preserves per-rule overrides");
+        window.SampleCount.SelectedIndex=1;
+        window.Targets.SelectedIndex=window.Targets.Items.Count-1;
+        Check(window.Targets.SelectedItem.ToString()!.Contains("유지 버프"),"extra group visible in editor");
+        window.Targets.SelectedIndex=0;
+        window.Inspect.IsChecked=true;
+        window.Inspect.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        snapshot(window,"display-editor");
+        Click(window.CancelButton);
+        Check(profile.Display==layout && !window.IsVisible,"cancel discards draft");
+
+        var dialog=new PatternAlertWindow(stage,pattern,profile.Alerts,[]);
+        dialog.ConfigureDisplay(profile,"combat",key,stage);
+        Open(dialog,pump);
+        Exception? error=null;
+        dialog.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>
+        {
+            var style=dialog.OwnedWindows.OfType<Window>().Single();
+            try
+            {
+                var zoom=Descendants<Slider>(style).Single(x=>AutomationProperties.GetName(x)=="크기");
+                zoom.Value=150;
+                snapshot(style,"rule-style");
+                Click(Descendants<Button>(style).First(x=>Equals(x.Content,"적용")));
+            }
+            catch(Exception ex) { error=ex;style.Close(); }
+        }));
+        Click(dialog.StyleButton);
+        if(error!=null)throw error;
+        Check(layout.Resolve("combat",key).Scale==130,"nested rule draft remains pending");
+        dialog.CommitDisplay();
+        Check(layout.Resolve("combat",key).Scale==150,"nested rule style committed");
+        dialog.Close();
+
+        // The same display group can route a rule without changing its sound or condition.
+        var preview=new Window{Width=1050,Height=720};
+        Open(preview,pump);
+        var presenter=new NoticePresenter();
+        try
+        {
+            var hwnd=new System.Windows.Interop.WindowInteropHelper(preview).Handle;
+            BossNotice[] Visible()=>Application.Current.Windows.OfType<BossNotice>().Where(w=>w.IsVisible).ToArray();
+            presenter.PresentEffect(profile,hwnd,effect,false,false,sampledAt:1);
+            Check(Visible().Length==0,"silent visual layer suppresses only opted-out rule");
+            layout.Overrides.Remove(effect.Id);
+            layout.Items["buff"]=layout.Get("buff") with {Limit=1};
+            presenter.PresentEffect(profile,hwnd,effect,false,false,sampledAt:2);
+            var second=profile.Alerts.Buffs.Rules[1];
+            presenter.PresentEffect(profile,hwnd,second,false,false,sampledAt:3);
+            Check(Visible().Length==2 && Visible().Single(w=>w.Pattern.Text==effect.Name).Visual.StyleSettings.Scale==145,
+                "custom display group has independent alert slots");
+            var third=profile.Alerts.Buffs.Rules[2];
+            layout.Overrides[third.Id]=new(){Priority=0};
+            presenter.PresentEffect(profile,hwnd,third,false,false,sampledAt:4);
+            Check(Visible().Length==2 && Visible().All(n=>n.Pattern.Text!=third.Name),"overflow respects priority");
+            presenter.Present(profile,hwnd,stage,pattern,false,100);
+            presenter.Present(profile,hwnd,stage,stage.Events.First(),false,99);
+            Check(Visible().Length==3 && Visible().Any(w=>w.Pattern.Text==pattern.Pattern),"separate combat slot rejects stale event");
+        }
+        finally { presenter.Stop();preview.Close(); }
+
+        var folder2=Path.Combine(folder,"draft-profile");
+        var main=new MainWindow(folder2,false);
+        Open(main,pump);
+        main.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>
+        {
+            var editor=main.OwnedWindows.OfType<LayoutEditorWindow>().Single();
+            try
+            {
+                Click(editor.Recommend);
+                var inspector=(LayoutInspector)editor.InspectorView.Content;
+                var groupEditor=inspector.Children.OfType<Expander>().Last();
+                var box=(StackPanel)groupEditor.Content;
+                box.Children.OfType<TextBox>().Single().Text="긴급 경고";
+                Click(box.Children.OfType<DockPanel>().Single().Children.OfType<Button>().Last());
+                Check(editor.Result.Groups.Values.Any(g=>g.Name=="긴급 경고"),"create secondary combat group in editor");
+                Click(editor.UndoButton);
+                Check(editor.Result.Groups.Count==0,"undo group creation");
+                Click(editor.ApplyButton);
+            }
+            catch(Exception ex){error=ex;editor.DialogResult=true;}
+        }));
+        Click(main.EditDisplay);
+        if(error!=null)throw error;
+        Check(((GameProfile)main.Profiles.SelectedItem).Display?.Get("combat").Style.FadeOut==350,
+            "apply from main header to active profile");
+        main.Close();
+        var follower=new Layer{Layout=new LayoutItem{Place=new(group.Id)}};
+        profile.Layers.Add(follower);
+        layout.Items["buff"]=layout.Get("buff") with {Place=new(group.Id)};
+        using var manager=new OverlayManager(new Library{Profiles=[profile]},()=>0);
+        manager.Remove([group]);
+        Check(follower.Layout?.Place.Target=="absolute" && layout.Get("buff").Place.Target=="client","deleted group releases capture and alert links");
+    }
+}

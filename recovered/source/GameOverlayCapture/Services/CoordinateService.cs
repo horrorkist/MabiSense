@@ -39,20 +39,7 @@ public static class CoordinateService
         return r with { X = work.Left + 32, Y = work.Top + 32 };
     }
 
-    public static RectData Bounds(Layer layer)
-    {
-        if (!layer.IsGroup) return layer.WindowRect;
-        int count = Math.Max(1, layer.Members.Count);
-        int cols = Math.Min(layer.Columns, count);
-        int rows = (count + cols - 1) / cols;
-        int span = layer.CellSize + layer.Gap;
-        return layer.WindowRect with { Width = cols * span - layer.Gap, Height = rows * span - layer.Gap };
-    }
-
-    public static RectData Tile(Layer layer, int index)
-    {
-        if (!layer.IsGroup) return layer.WindowRect with { X=0, Y=0 };
-        int span = layer.CellSize + layer.Gap;
-        return new(index % layer.Columns * span, index / layer.Columns * span, layer.CellSize, layer.CellSize);
-    }
+    // Always validate against the fully expanded size, even when hidden slots collapse.
+    public static RectData Bounds(Layer layer) => CaptureLayout.Bounds(layer,full:true);
+    public static RectData Tile(Layer layer, int index) => CaptureLayout.Tile(layer,index);
 }

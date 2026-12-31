@@ -217,6 +217,31 @@ public partial class MainWindow : Window
         SelectTab(EffectTab,effects);
     }
 
+    private void EditDisplayClick(object sender,RoutedEventArgs e)
+    {
+        if(picking || exiting) return;
+        var profile=Active;
+        string key=Effects.IsVisible ? Effects.DisplayKey :
+            Workspace.IsVisible && Selected.FirstOrDefault() is {} layer ? manager.Root(layer).Id : "combat";
+        var game=manager.Targets.GameTarget(profile,Targets.SelectedItem as Target);
+        manager.SetPicking(true);
+        try
+        {
+            var editor=new LayoutEditorWindow(profile,game?.Handle??0,key){Owner=this};
+            ConfigureScrolling(editor);
+            if(editor.ShowDialog()!=true || exiting || Active!=profile) return;
+            editor.Result.ApplyTo(profile,editor.UseLegacy);
+            Alerts.Boss.Notices.DismissBoss();
+            Alerts.Boss.Notices.DismissEffects();
+            manager.Sync();
+        }
+        catch(Exception ex)
+        {
+            MessageBox.Show(this,ex.Message,"화면 배치 편집",MessageBoxButton.OK,MessageBoxImage.Warning);
+        }
+        finally { if(!exiting) manager.SetPicking(false); }
+    }
+
     private void UpdateProfiles()
     {
         loading = true;
@@ -224,6 +249,7 @@ public partial class MainWindow : Window
         Profiles.ItemsSource = library.Profiles;
         Profiles.SelectedIndex = library.Selected;
         ProfileName.Text = Active.Name;
+        Alerts.Boss.DisplayProfile=Active;
         Effects.UseProfile(Active.Alerts);
         Alerts.UseProfile(Active.Alerts);
         RefreshCombatTarget();

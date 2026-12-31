@@ -1,7 +1,7 @@
-using System;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
-using System.Windows.Threading;
+using GameOverlayCapture.Models;
 using GameOverlayCapture.Native;
 using GameOverlayCapture.Services;
 
@@ -9,25 +9,12 @@ namespace GameOverlayCapture;
 
 public partial class BossNotice : Window
 {
-    private readonly DispatcherTimer timer = new(){ Interval=TimeSpan.FromMilliseconds(120) };
     private readonly nint handle;
-    private nint anchor;
-    private long until;
-    private int slot=-1;
-
-    internal void PresentEffect(nint hwnd,Models.EffectRule rule,bool boss,bool demo,int index)
-    {
-        slot=index;
-        anchor=hwnd;
-        until=Environment.TickCount64+3200;
-        Caption.Text=(demo?"시험  ·  ":"")+(boss?"보스 디버프":"내 버프")+"  /  "+rule.Condition;
-        EffectImage.Source=rule.Icon;
-        Pattern.Text=rule.Name;
-        ActionText.Text=rule.Message;
-        if(!IsVisible) Show();
-        timer.Start();
-        Place();
-    }
+    internal NoticeVisual Visual => (NoticeVisual)Frame.Child;
+    internal TextBlock Hp => Visual.Hp;
+    internal TextBlock Pattern => Visual.Pattern;
+    internal TextBlock Caption => Visual.Caption;
+    internal TextBlock ActionText => Visual.ActionText;
 
     internal BossNotice()
     {
@@ -36,42 +23,29 @@ public partial class BossNotice : Window
         long flags=NativeMethods.GetWindowLongPtr(handle,NativeMethods.GWL_EXSTYLE).ToInt64();
         NativeMethods.SetWindowLongPtr(handle,NativeMethods.GWL_EXSTYLE,(nint)(flags|
             NativeMethods.WS_EX_TRANSPARENT|NativeMethods.WS_EX_TOOLWINDOW|NativeMethods.WS_EX_NOACTIVATE));
-        timer.Tick+=(_,_)=>Place();
-        Closed+=(_,_)=>timer.Stop();
     }
 
-    internal void Present(nint hwnd,BossStage stage,BossPattern pattern,bool demo)
+    internal void Prepare(NoticeVisual visual)
     {
-        anchor=hwnd;
-        until=Environment.TickCount64+3800;
-        Caption.Text=(demo ? "시험  ·  " : "")+stage.Dungeon+"  /  "+stage.Stage;
-        Hp.Text=pattern.Hp+"%";
-        Pattern.Text=pattern.Pattern;
-        ActionText.Text=pattern.Action;
-        if (!IsVisible) Show();
-        timer.Start();
-        Place();
+        Frame.Child=visual;
+        visual.Measure(new(double.PositiveInfinity,double.PositiveInfinity));
     }
 
-    private void Place()
+    internal void Place(RectData bounds,bool reduceMotion)
     {
-        POINT origin=new();
-        if (Environment.TickCount64>=until || !NativeMethods.IsWindowVisible(anchor) || NativeMethods.IsIconic(anchor)
-            || !NativeMethods.GetClientRect(anchor,out var bounds) || !NativeMethods.ClientToScreen(anchor,ref origin))
+        if(!IsVisible)
         {
-            Dismiss();
-            return;
+            CoordinateService.Place(handle,bounds);
+            Show();
+            Visual.Play(reduceMotion);
         }
-        double dpi=CoordinateService.Scale(anchor);
-        int width=CoordinateService.Pixels(Width,dpi), height=CoordinateService.Pixels(Height,dpi);
-        int y=bounds.Height/7;
-        if(slot>=0) y=Math.Min(Math.Max(0,bounds.Height-height),y+(slot+1)*(height+8));
-        CoordinateService.Place(handle,new(origin.X+(bounds.Width-width)/2,origin.Y+y,width,height));
+        CoordinateService.Place(handle,bounds);
     }
 
     internal void Dismiss()
     {
-        timer.Stop();
         if(IsVisible) Hide();
+        if(Frame.Child is NoticeVisual visual) visual.Stop();
+        Frame.Child=null;
     }
 }

@@ -42,6 +42,13 @@ static class Program
         try
         {
             var app = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+            if(args is ["--display"])
+            {
+                Directory.CreateDirectory(dir);
+                Console.WriteLine(dir);
+                DisplayChecks.Run(dir,Snapshot,Pump);
+                return 0;
+            }
             if(args is ["--effect-frame",var path])
             {
                 EffectChecks.Logic();
@@ -117,6 +124,7 @@ static class Program
                 TargetWindowService.SelectGame("path",[a with {Path="other"}],[a])==a,"unique overlay or linked game only");
             Storage();
             LayerNameChecks.Run();
+            DisplayChecks.Run(dir,Snapshot,Pump);
             ReorderChecks.Run();
             AlertChecks.Run(dir, Snapshot, Pump);
             EffectChecks.Logic();

@@ -23,7 +23,8 @@ public partial class BossPanel : UserControl
     private BossPattern? latestPattern;
     private readonly ConditionalWeakTable<AlertSettings,Encounter> fights=new();
     private readonly AlertPreview player=new();
-    private BossNotice? notice;
+    internal NoticePresenter Notices { get; } = new();
+    internal GameProfile DisplayProfile { get; set; } = new();
     private SoundCatalog catalog=null!;
     private AlertSettings settings=null!;
     private BossSettings Options=>Rule.Boss;
@@ -240,9 +241,13 @@ public partial class BossPanel : UserControl
             sounds=catalog.Scan();
             var dialog=new PatternAlertWindow(stage,row.Event,profile,sounds) {Owner=Window.GetWindow(this)};
             if(dialog.Owner is MainWindow main) main.ConfigureScrolling(dialog);
+            dialog.ConfigureDisplay(DisplayProfile,"combat",DisplaySettings.RuleKey(stage,row.Event),stage);
             editor=dialog;
             if(dialog.ShowDialog()==true && profile==settings && dialog.Result is {} result)
+            {
+                dialog.CommitDisplay();
                 SavePattern(stage,row.Event,result);
+            }
         }
         catch(Exception ex) { Last.Text="알람 설정 오류  ·  "+ex.Message; }
         finally { editor=null; }
@@ -460,7 +465,7 @@ public partial class BossPanel : UserControl
             return;
         }
         if(Stage==active) UpdateRows(pattern);
-        Notify(active,pattern,target.Handle,false);
+        Notify(active,pattern,target.Handle,false,reading.SampledAt,reading.BossName);
     }
 
     private void TestPattern(object sender,RoutedEventArgs e)
@@ -471,13 +476,13 @@ public partial class BossPanel : UserControl
         Notify(Stage,row.Event,hwnd,true);
     }
 
-    private void Notify(BossStage stage,BossPattern pattern,nint anchor,bool demo)
+    private void Notify(BossStage stage,BossPattern pattern,nint anchor,bool demo,long? sampledAt=null,string? bossName=null)
     {
         var options=settings.Pattern(stage,pattern);
         if(!demo && !options.Enabled) return;
         pattern=pattern with { Action=options.Action(pattern) };
         if(stage==Stage) Last.Text=$"{(demo ? "시험" : DateTime.Now.ToString("HH:mm:ss"))}  ·  {pattern.Hp}%  {pattern.Pattern}  ·  {pattern.Action}";
-        (notice??=new BossNotice()).Present(anchor,stage,pattern,demo);
+        Notices.Present(DisplayProfile,anchor,stage,pattern,demo,sampledAt,bossName);
         editor?.StopPreview();
         stopPreview();
         player.Stop();
@@ -505,7 +510,7 @@ public partial class BossPanel : UserControl
     private void DismissNotice()
     {
         if(audioPriority==3) player.Stop();
-        notice?.Dismiss();
+        Notices.DismissBoss();
     }
 
     internal void Stop()
@@ -519,7 +524,6 @@ public partial class BossPanel : UserControl
             State.Text="감지 중지";
         }
         player.Stop();
-        notice?.Close();
-        notice=null;
+        Notices.Stop();
     }
 }

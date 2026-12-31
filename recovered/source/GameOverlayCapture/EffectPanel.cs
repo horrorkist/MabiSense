@@ -30,7 +30,7 @@ public partial class EffectPanel : UserControl
     }
 
     private readonly Dictionary<EffectRule,EffectTracker> trackers=new();
-    private readonly List<BossNotice> notices=[];
+    internal string DisplayKey=>boss?"debuff":"buff";
     private Row[] rows=[];
     private AlertSettings settings=null!;
     private BossPanel host=null!;
@@ -303,10 +303,13 @@ public partial class EffectPanel : UserControl
         try
         {
             sounds=catalog.Scan();
+            if(adding) rule=rule with {Id=Guid.NewGuid().ToString("N")};
             var dialog=new PatternAlertWindow(rule,boss,settings.Volume,sounds){Owner=Main};
+            dialog.ConfigureDisplay(host.DisplayProfile,DisplayKey,rule.Id);
             Main.ConfigureScrolling(dialog);
             editor=dialog;
             if(dialog.ShowDialog()!=true || dialog.EffectResult is not {} edited || settings!=profile) return;
+            dialog.CommitDisplay();
             if(adding)
             {
                 if(group.Rules.Count==0 && edited.Alert.Enabled) group.Enabled=true;
@@ -327,6 +330,8 @@ public partial class EffectPanel : UserControl
         var row=(Row)((Button)sender).DataContext;
         if(MessageBox.Show(Main,$"‘{row.Rule.Name}’ 아이콘과 알람 설정을 삭제할까요?",Heading.Text,MessageBoxButton.YesNo)!=MessageBoxResult.Yes) return;
         Group.Rules.Remove(row.Rule);
+        host.DisplayProfile.Display?.Overrides.Remove(row.Rule.Id);
+        host.DisplayProfile.Display?.Routes.Remove(row.Rule.Id);
         SaveChanges();
     }
 
@@ -356,20 +361,14 @@ public partial class EffectPanel : UserControl
                 var rule=sample.Rule;
                 if(rule.When==EffectTiming.Both)
                     rule=rule with { Timing=sample.Present==true ? EffectTiming.Gain : EffectTiming.Loss };
-                Notify(target.Handle,rule,sample.Boss,false);
+                Notify(target.Handle,rule,sample.Boss,false,sample.Seconds!=null?sample.TimeLabel:null,reading.SampledAt);
             }
         }
     }
 
-    private void Notify(nint handle,EffectRule rule,bool debuff,bool demo)
+    private void Notify(nint handle,EffectRule rule,bool debuff,bool demo,string? remaining=null,long? sampledAt=null)
     {
-        var popup=notices.FirstOrDefault(n=>!n.IsVisible);
-        if(popup==null)
-        {
-            if(notices.Count==3) popup=notices[2];
-            else notices.Add(popup=new BossNotice());
-        }
-        popup.PresentEffect(handle,rule,debuff,demo,notices.IndexOf(popup));
+        host.Notices.PresentEffect(host.DisplayProfile,handle,rule,debuff,demo,remaining,sampledAt);
         Feedback.Text=$"{(demo?"시험":DateTime.Now.ToString("HH:mm:ss"))}  ·  {rule.Name}  ·  {rule.Condition}  ·  {rule.Message}";
         if(rule.Alert.Sound==PatternAlert.Silent || settings.Volume==0) return;
         try
@@ -390,7 +389,6 @@ public partial class EffectPanel : UserControl
     internal void Stop()
     {
         Pause();
-        foreach(var popup in notices) popup.Close();
-        notices.Clear();
+        host?.Notices.DismissEffects();
     }
 }

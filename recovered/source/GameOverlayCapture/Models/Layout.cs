@@ -40,6 +40,8 @@ public sealed class GameProfile
         }
         set=>alerts=value;
     }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public DisplaySettings? Display { get; set; }
     public List<Layer> Layers { get; set; } = [];
     [JsonIgnore] public IEnumerable<Layer> All => Layers.SelectMany(l => l.Members.Prepend(l));
     public override string ToString() => Name;
@@ -72,6 +74,8 @@ public sealed class Layer
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Label { get; set; } = "오버레이";
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public LayoutItem? Layout { get; set; }
     public bool IsGroup { get; set; }
     public List<Layer> Members { get; set; } = [];
     public int Columns { get; set; } = 3;

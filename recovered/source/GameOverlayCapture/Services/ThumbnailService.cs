@@ -19,6 +19,7 @@ public sealed class ThumbnailService(nint destination) : IDisposable
         foreach (var id in handles.Keys.Except(tiles.Select(t => t.Id)).ToArray()) Release(id);
         if (source == 0) return tiles.Length == 0;
         if (!NativeMethods.GetClientRect(destination, out var client)) return false;
+        var cells = CaptureLayout.Tiles(layer);
         for (int i = 0; i < tiles.Length; i++)
         {
             var item = tiles[i];
@@ -28,7 +29,7 @@ public sealed class ThumbnailService(nint destination) : IDisposable
                 handles.Add(item.Id,handle);
             }
             var s = item.SourceRect;
-            var d = CoordinateService.Tile(layer,i);
+            var d = cells[i];
             DWM_THUMBNAIL_PROPERTIES props = new()
             {
                 dwFlags = DwmThumbnailFlags.All,

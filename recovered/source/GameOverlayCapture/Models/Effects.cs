@@ -31,6 +31,7 @@ public enum EffectTiming { Loss, Gain, Both, Expiry }
 public sealed record EffectRule(string Name,int Width,int Height,byte[] Pixels,
     PatternAlert Alert,bool OnGain=false,EffectTiming? Timing=null,string? Arcana=null,int CatalogId=0)
 {
+    public string Id { get; init; } = Guid.NewGuid().ToString("N");
     internal bool Valid => !string.IsNullOrWhiteSpace(Name) && Name.Length<=24 && Alert!=null &&
         (Timing==null || Enum.IsDefined(Timing.Value)) && Width is >=8 and <=80 && Height is >=8 and <=80 && Pixels?.Length==Width*Height*4;
     [JsonIgnore] public BitmapSource Icon

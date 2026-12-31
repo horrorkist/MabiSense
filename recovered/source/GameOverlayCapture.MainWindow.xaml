@@ -2,13 +2,13 @@
  Title="MabiSense" Icon="/MabiSense;component/assets/MabiSense.ico" Width="1060" Height="760" MinWidth="940" MinHeight="610" WindowStartupLocation="CenterScreen" Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}" FontFamily="Malgun Gothic" FontSize="13" UseLayoutRounding="True">
  <Window.Resources><ResourceDictionary Source="Theme.xaml"/></Window.Resources>
  <DockPanel>
-  <Border DockPanel.Dock="Top" Background="{DynamicResource Header}" Padding="24,17">
+  <Border DockPanel.Dock="Top" Background="{DynamicResource Header}" Padding="16,17">
    <DockPanel>
     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-     <TextBlock Text="프로필" Foreground="{DynamicResource OnDark}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-     <ComboBox Name="Profiles" Width="154" SelectionChanged="ProfileSelected"/>
+     <Button Name="EditDisplay" Content="화면 배치 편집" Background="{DynamicResource HeaderTab}" Foreground="White" Margin="0,0,8,0" Click="EditDisplayClick" ToolTip="알림과 캡처 그룹의 화면 위치, 모양, 표시 효과를 편집합니다."/>
+     <ComboBox Name="Profiles" Width="116" ToolTip="프로필" SelectionChanged="ProfileSelected"/>
      <Button Name="Manage" Content="프로필 및 설정" Margin="8,0" Background="{DynamicResource HeaderTab}" Foreground="White" Click="Navigate"/>
-     <Button Content="저장" Width="72" Background="{DynamicResource Glow}" Click="SaveClick"/>
+     <Button Content="저장" Width="60" Background="{DynamicResource Glow}" Click="SaveClick"/>
     </StackPanel>
     <StackPanel Orientation="Horizontal">
      <Image Width="38" Height="38" Margin="0,0,12,0" Source="/MabiSense;component/assets/MabiSense.png" RenderOptions.BitmapScalingMode="HighQuality"/>
@@ -20,7 +20,7 @@
    </DockPanel>
   </Border>
   <DockPanel DockPanel.Dock="Bottom" Margin="24,0,24,14">
-   <TextBlock Text="v0.12.2" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
+   <TextBlock Text="v0.13.0" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
    <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="0,0,8,0"/>
    <TextBlock Name="Feedback" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
   </DockPanel>

@@ -32,7 +32,8 @@
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
      <CheckBox Name="EnabledBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" AutomationProperties.Name="패턴 알람"/>
      <TextBlock Name="RuleLabel" Text="패턴 알람" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" Margin="0,0,8,0" VerticalAlignment="Center"/>
-     <TextBlock Text="화면 안내 문구" FontWeight="Bold" VerticalAlignment="Center"/>
+     <Button Name="StyleButton" Content="화면 스타일" DockPanel.Dock="Left" Padding="10,5" Margin="0,0,9,0" Click="EditStyle" Background="{DynamicResource Selection}" Foreground="{DynamicResource AccentText}"/>
+     <TextBlock Text="안내 문구" FontWeight="Bold" VerticalAlignment="Center"/>
     </DockPanel>
     <TextBox Name="Message" DockPanel.Dock="Top" MaxLength="36" AutomationProperties.Name="화면 안내 문구" ToolTip="비우면 기본 안내 문구를 사용합니다."/>
     <DockPanel DockPanel.Dock="Top" Margin="0,14,0,7">

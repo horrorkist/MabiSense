@@ -12,6 +12,7 @@ public sealed class OverlayManager : IDisposable
     public TargetWindowService Targets { get; }
     private readonly Dictionary<Layer,OverlayWindow> windows = new();
     private readonly Dictionary<Layer,string> statuses = new();
+    private readonly Dictionary<Layer,(RectData Client,double Scale)> lastClient = new();
     public event Action? Changed;
     public event Action<Layer,string>? StatusChanged;
     public event Action<Layer>? Removal;
@@ -36,6 +37,7 @@ public sealed class OverlayManager : IDisposable
             windows[old].Destroy();
             windows.Remove(old);
             statuses.Remove(old);
+            lastClient.Remove(old);
         }
         foreach (var layer in Profile.Layers)
         {
@@ -43,16 +45,22 @@ public sealed class OverlayManager : IDisposable
             {
                 window = new(layer);
                 windows.Add(layer,window);
-                window.Changed += () => { window.Apply(); Present(); Changed?.Invoke(); };
+                window.Moved += (x,y) =>
+                {
+                    if (layer.Layout is {} item)
+                        layer.Layout = MoveTo(layer,item,window.DisplayBounds,x,y);
+                };
+                window.Changed += () => Sync();
                 window.RemoveRequested += item => Removal?.Invoke(item);
             }
-            window.Apply();
+            // Main panel edits remain authoritative even after the layout editor has been used.
+            if (layer.Layout!=null) layer.Layout = DisplaySettings.Capture(layer);
         }
-        Present();
+        Present(refresh:true);
         if (dirty) Changed?.Invoke();
     }
 
-    private bool picking;
+    private bool picking, pendingRefresh;
     public void SetPicking(bool value)
     {
         picking=value;
@@ -64,12 +72,44 @@ public sealed class OverlayManager : IDisposable
         else Targets.Refresh();
     }
 
-    private void Present()
+    private void Present() => Present(refresh:false);
+
+    private void Present(bool refresh)
     {
-        if(picking) return;
+        // The editor applies its draft while capture windows are still hidden.
+        // Reproject absolute positions as well on the first poll after it closes.
+        if (picking) { pendingRefresh |= refresh; return; }
+        refresh |= pendingRefresh;
+        pendingRefresh = false;
+        var projections = new Dictionary<nint,(RectData Client,double Scale,IReadOnlyDictionary<string,RectData> Bounds)>();
+        IReadOnlyDictionary<string,RectData>? disconnected = null;
+        bool linked = Profile.Layers.Any(l=>l.Layout!=null) || Profile.Display!=null;
         foreach (var (layer,window) in windows.ToArray())
         {
-            var status = window.Present(Targets.Resolve(layer,Library.HideInactive));
+            var state = Targets.Resolve(layer,Library.HideInactive);
+            nint handle = state.Handle;
+            if (linked && handle!=0 && !projections.ContainsKey(handle) &&
+                DisplayGeometry.TryClient(handle,out var client))
+            {
+                double scale = CoordinateService.Scale(handle);
+                projections.Add(handle,(client,scale,CaptureLayout.Project(Profile,client,scale,DisplayGeometry.Boss(Profile,client))));
+            }
+            if (projections.TryGetValue(handle,out var projection))
+            {
+                lastClient[layer] = (projection.Client,projection.Scale);
+                if (refresh || layer.Layout is { Place.Target: not "absolute" })
+                    window.Position(projection.Bounds[layer.Id],refresh);
+            }
+            else if (refresh)
+            {
+                var bounds = CaptureLayout.Bounds(layer);
+                if (layer.Layout is { Place.Target: "absolute" })
+                    bounds = (disconnected ??= CaptureLayout.Project(Profile,new(),1,null))[layer.Id];
+                else if (lastClient.ContainsKey(layer))
+                    bounds = bounds with { X=window.DisplayBounds.X, Y=window.DisplayBounds.Y };
+                window.Position(bounds,true);
+            }
+            var status = window.Present(state);
             if (statuses.GetValueOrDefault(layer) == status) continue;
             statuses[layer] = status;
             StatusChanged?.Invoke(layer,status);
@@ -94,7 +134,15 @@ public sealed class OverlayManager : IDisposable
     public void Move(Layer[] items, Layer? group, Layer? before = null)
     {
         if (items.Length == 0 || (before != null && items.Contains(before))) return;
-        if (group != null) ValidateGroupMove(items,group);
+        if (group != null)
+        {
+            ValidateGroupMove(items,group);
+            foreach (var item in items.Where(Profile.Layers.Contains))
+            {
+                UnlinkFollowers(item);
+                item.Layout = null; // A tile's position is owned by its new parent.
+            }
+        }
         if (group == null)
             foreach (var item in items)
                 if (Root(item) != item) Detach(Root(item),item);
@@ -110,17 +158,67 @@ public sealed class OverlayManager : IDisposable
         Sync();
     }
 
-    private static void Detach(Layer parent,Layer child)
+    private RectData Current(Layer root) => windows.TryGetValue(root,out var window)
+        ? window.DisplayBounds : CaptureLayout.Bounds(root);
+
+    private LayoutItem MoveTo(Layer layer,LayoutItem item,RectData current,int x,int y)
+    {
+        if (item.Place.Target=="absolute" || !lastClient.TryGetValue(layer,out var frame))
+            return CaptureLayout.Move(layer,item,current,x,y,1);
+        if (item.Place.Target=="boss" && DisplayGeometry.Boss(Profile,frame.Client)==null)
+            item = item with { Place=NoticeLayout.Fallback };
+        var target = DisplayGeometry.Target(item.Place.Target,Profile,frame.Client,frame.Scale);
+        return CaptureLayout.Move(layer,item,current,x,y,frame.Scale,target);
+    }
+
+    private RectData Cell(Layer parent,Layer child)
     {
         var tile = CoordinateService.Tile(parent,parent.Members.IndexOf(child));
-        child.WindowRect = tile with { X=parent.WindowRect.X + tile.X, Y=parent.WindowRect.Y + tile.Y };
+        var bounds = Current(parent);
+        return tile with { X=bounds.X + tile.X, Y=bounds.Y + tile.Y };
+    }
+
+    private void Detach(Layer parent,Layer child)
+    {
+        child.WindowRect = Cell(parent,child);
+        child.Layout = null;
         child.Locked = parent.Locked;
+    }
+
+    // Remove references before deleting a root or making it a member. Preserve the
+    // follower's screen position even when its parent was following the boss bar.
+    private void UnlinkFollowers(Layer removed)
+    {
+        foreach (var layer in Profile.Layers)
+        {
+            if (layer.Layout?.Place.Target != removed.Id) continue;
+            var current = Current(layer);
+            var item = DisplaySettings.Capture(layer);
+            layer.Layout = CaptureLayout.Move(layer,item with { Place=item.Place with {Target="absolute"} },
+                current,current.X,current.Y,1);
+            layer.WindowRect = current;
+        }
+        if (Profile.Display is not {} display) return;
+        foreach (var (key,item) in display.Items.ToArray())
+        {
+            var place = item.Place;
+            if (place.Target != removed.Id) continue;
+            var next = new Placement("client",Pin.Center,place.Self,0,0);
+            if (lastClient.TryGetValue(removed,out var frame))
+            {
+                var pivot = DisplayGeometry.Place(place,Current(removed),0,0,frame.Scale);
+                next = new Placement("client",Pin.TopLeft,place.Self,
+                    (pivot.X-frame.Client.X)/frame.Scale,(pivot.Y-frame.Client.Y)/frame.Scale);
+            }
+            display.Items[key] = item with { Place=next };
+        }
     }
 
     public void Remove(Layer[] items)
     {
         foreach (var item in items)
         {
+            if (Profile.Layers.Contains(item)) UnlinkFollowers(item);
             if (item.IsGroup)
             {
                 foreach (var child in item.Members) Detach(item,child);
@@ -141,9 +239,11 @@ public sealed class OverlayManager : IDisposable
             to.Pid = from.Pid;
         }
         foreach (var layer in copy.Members.Prepend(copy)) layer.Id = Guid.NewGuid().ToString("N");
-        var r = item.WindowRect;
-        if (Root(item) != item) r = Root(item).WindowRect with { Width=Root(item).CellSize, Height=Root(item).CellSize };
+        var root = Root(item);
+        var r = root == item ? Current(root) : Cell(root,item);
         copy.WindowRect = r with { X=r.X+24, Y=r.Y+24 };
+        if (copy.Layout is {} layout)
+            copy.Layout = MoveTo(root,layout,r,r.X+24,r.Y+24);
         Profile.AddLayer(copy,isCopy:true);
         Sync();
     }

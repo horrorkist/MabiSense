@@ -136,6 +136,7 @@ public partial class PatternAlertWindow : Window
 
     private void Restore(object sender,RoutedEventArgs e)
     {
+        ResetDisplay();
         LoadOptions(effect==null ? PatternAlert.Default : EffectCatalog.Lookup(effect)?.Rule.Alert??PatternAlert.Default);
         if(effect!=null)
         {
