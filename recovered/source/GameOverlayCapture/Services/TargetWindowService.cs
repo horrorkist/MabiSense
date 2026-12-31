@@ -132,15 +132,21 @@ public sealed class TargetWindowService : IDisposable
     internal static Target? SelectGame(string path, IEnumerable<Target> sources, IEnumerable<Target>? windows)
     {
         bool Linked(Target t) => string.Equals(t.Path,path,StringComparison.OrdinalIgnoreCase);
-        var connected = sources.Where(t => path.Length == 0 || Linked(t)).DistinctBy(t => t.Handle).Take(2).ToArray();
-        if (connected.Length != 0) return connected.Length == 1 ? connected[0] : null;
+        var connected = sources.Where(t => path.Length == 0 || Linked(t)).DistinctBy(t => t.Handle).ToArray();
+        if (connected.Length == 1) return connected[0];
+        if (connected.Length > 1)
+        {
+            // A profile may contain captures from auxiliary windows too.
+            var clients = connected.Where(IsMabinogi).Take(2).ToArray();
+            return clients.Length == 1 ? clients[0] : null;
+        }
         if (windows == null) return null;
         if (path.Length != 0)
         {
             var linked = windows.Where(Linked).Take(2).ToArray();
             if (linked.Length!=0) return linked.Length == 1 ? linked[0] : null;
-            if (!System.IO.Path.GetFileName(path).Equals("Client.exe",StringComparison.OrdinalIgnoreCase)) return null;
         }
+        // An imported or older profile can point to a previous installation.
         var games = windows.Where(IsMabinogi).Take(2).ToArray();
         return games.Length == 1 ? games[0] : null;
     }

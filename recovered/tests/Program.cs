@@ -124,6 +124,12 @@ static class Program
                 TargetWindowService.SelectGame("path",[a with {Path="other"}],[a])==a,"unique overlay or linked game only");
             var mabi=new Target(31,32,"마비노기","Mabinogi","","Client");
             var other=mabi with {Handle=33,Pid=34,Path=@"C:\Game\Client.exe"};
+            Check(TargetWindowService.SelectGame("old-path",[],[a,mabi])==mabi &&
+                TargetWindowService.SelectGame("old-path",[],[mabi,other])==null,
+                "stale profile path falls back only to an unambiguous client");
+            Check(TargetWindowService.SelectGame("",[a,mabi],null)==mabi &&
+                TargetWindowService.SelectGame("",[a,mabi,other],null)==null,
+                "ignore auxiliary capture windows without guessing between two clients");
             Check(TargetWindowService.SelectGame("",[],[a,mabi])==mabi &&
                 TargetWindowService.SelectGame("",[],[a with {Title="마비노기"},a with {ProcessName="Client"}])==null &&
                 TargetWindowService.SelectGame("",[],[mabi,other])==null &&
@@ -215,8 +221,8 @@ static class Program
         Check(palette.Items.Count==14 && palette.SelectedIndex==5 &&
             ReferenceEquals(InterfacePalette.Find("missing"),palette.SelectedItem),"14 interface colors and beige fallback");
         Check(string.Join(" ",InterfacePalette.All.Select(p=>p.Name))=="하늘유리 전자제품 인형핑크 투명회색 불꽃개발 아이보리 딸기우유 네온그린 네온핑크 라임오렌지 샌드핑크 도시남자 머스타드 라데카블루","game palette order");
-        string storage=main.Storage.Text;
-        main.Storage.Text=@"%APPDATA%\GameOverlayCapture\library-v2.json";
+        Check(main.Storage.IsVisible && main.Storage.ToolTip is string info && info.Contains("library-v2.json"),
+            "backup help contains profile location");
         Snapshot(main,"settings");
         static double Contrast(Color a,Color b)
         {
@@ -239,7 +245,6 @@ static class Program
         palette.SelectedIndex=-1;
         Check(palette.SelectedIndex==8,"keep an active theme on deselect");
         Snapshot(main,"settings-neon-pink");
-        main.Storage.Text=storage;
         Field<Slider>("WheelLines").Value=2;
         Click("DuplicateProfile");
         Check(profiles.Items.Count==3 && rows.Items.Count==4,"duplicate profile");
@@ -265,11 +270,18 @@ static class Program
             Click("Manage");
             Click("RefreshWindows");
             var target=Field<ComboBox>("Targets").Items.Cast<Target>().Single(x=>x.Title==name);
-            Field<ComboBox>("Targets").SelectedItem=target;
+            main.Targets.SelectedItem=target;
+            int current=profiles.SelectedIndex;
+            profiles.SelectedIndex=0;
+            var games=main.Targets.Items.Cast<Target>().Where(TargetWindowService.IsMabinogi).ToArray();
+            Check(games.Length==1 ? Equals(main.Targets.SelectedItem,games[0]) && main.Alerts.Boss.GameTarget==games[0]
+                : main.Targets.SelectedItem==null,"profile switch reselects the current client immediately");
+            profiles.SelectedIndex=current;
+            main.Targets.SelectedItem=main.Targets.Items.Cast<Target>().Single(x=>x.Handle==target.Handle);
             Click("AlertTab");
             Check(main.Alerts.Boss.GameTarget?.Handle==target.Handle,"reuse selected overlay window");
             Click("OverlayTab");
-            Field<CheckBox>("Square").IsChecked=true;
+            Check(Field<CheckBox>("Square").IsChecked==true,"square capture is enabled by default");
             void WithPicker(Action<RegionPickerWindow> action)
             {
                 Exception? failure=null;
@@ -279,6 +291,7 @@ static class Program
                     try
                     {
                         Check(dialog.WindowState==WindowState.Maximized,"region selection starts maximized");
+                        Check(dialog.Square.IsChecked==true,"picker inherits default square capture");
                         var deadline=DateTime.UtcNow.AddSeconds(6);
                         while(!dialog.Ready && DateTime.UtcNow<deadline) await System.Threading.Tasks.Task.Delay(40);
                         if(!dialog.Ready)
@@ -367,6 +380,10 @@ static class Program
                 finally { hud.StandardInput.Close(); hud.WaitForExit(5000); }
             }
             ((GameProfile)profiles.SelectedItem!).GamePath=target.Path;
+            profiles.SelectedIndex=0;
+            profiles.SelectedIndex=3;
+            Check((main.Targets.SelectedItem as Target)?.Handle==target.Handle &&
+                main.Alerts.Boss.GameTarget?.Handle==target.Handle,"profile restores the same window for overlays and alerts");
             profiles.SelectedIndex=0;
             foreground=new WindowInteropHelper(main).Handle;
             void WaitForPoll()

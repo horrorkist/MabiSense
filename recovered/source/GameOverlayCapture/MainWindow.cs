@@ -88,9 +88,9 @@ public partial class MainWindow : Window
         saveTimer.Tick += (_,_) => Save();
         Auto.IsChecked = library.AutoSave;
         HideInactive.IsChecked = library.HideInactive;
-        Storage.Text = store.FileName;
-        RefreshTargets(this,new());
+        Storage.ToolTip = "저장 시 이전 버전을 백업합니다. 가져온 설정은 새 프로필로 추가됩니다.\n"+store.FileName;
         UpdateProfiles();
+        RefreshTargets(this,new());
         UpdateRows();
         Feedback.Text = store.Notice ?? "준비됨";
         if (useTray)
@@ -199,7 +199,7 @@ public partial class MainWindow : Window
         // open drop-down and a live manual selection untouched.
         if (!Targets.IsDropDownOpen && !ReferenceEquals(target,selected))
         {
-            if (target!=null && TargetWindowService.IsMabinogi(target))
+            if (target!=null)
             {
                 var list = manager.Targets.Windows;
                 Targets.ItemsSource = list;
@@ -207,7 +207,7 @@ public partial class MainWindow : Window
             }
             else if (selected!=null) Targets.SelectedItem = null;
         }
-        if (Alerts.IsVisible || Effects.IsVisible || Alerts.Boss.AutoEnabled)
+        if (Alerts.Boss.GameTarget!=target || Alerts.IsVisible || Effects.IsVisible || Alerts.Boss.AutoEnabled)
             Alerts.Boss.SetTarget(target);
     }
 
@@ -282,7 +282,6 @@ public partial class MainWindow : Window
         Alerts.Boss.DisplayProfile=Active;
         Effects.UseProfile(Active.Alerts);
         Alerts.UseProfile(Active.Alerts);
-        RefreshCombatTarget();
         loading = false;
     }
 
@@ -293,10 +292,13 @@ public partial class MainWindow : Window
 
     private void SwitchTo(int index)
     {
+        Targets.IsDropDownOpen = false;
         Targets.SelectedItem = null;
         library.Selected = index;
         UpdateProfiles();
+        // Resolve the new profile's sources before choosing a client for capture and alerts.
         manager.Sync();
+        RefreshTargets(this,new());
     }
 
     private string Unique(string name)

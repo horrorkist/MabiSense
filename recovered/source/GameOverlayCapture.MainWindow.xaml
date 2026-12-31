@@ -20,7 +20,7 @@
    </DockPanel>
   </Border>
   <DockPanel DockPanel.Dock="Bottom" Margin="24,0,24,14">
-   <TextBlock Text="v0.14.1" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
+   <TextBlock Text="v0.14.2" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
    <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="0,0,8,0"/>
    <TextBlock Name="Feedback" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
   </DockPanel>
@@ -30,8 +30,11 @@
     <Border Style="{StaticResource Card}">
      <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel>
-       <TextBlock Text="새 오버레이" Style="{StaticResource Title}"/>
-       <TextBlock Text="대상 창" Style="{StaticResource Label}" Margin="0,16,0,7" ToolTip="마비노기 창을 자동으로 찾습니다. 직접 선택한 창은 오버레이와 알람 감지에 우선 사용합니다."/>
+       <StackPanel Orientation="Horizontal">
+        <TextBlock Text="새 오버레이" Style="{StaticResource Title}"/>
+        <TextBlock Style="{StaticResource HelpIcon}" ToolTip="추천 영역을 클릭하거나 직접 드래그하세요.&#10;Tab으로 추천 영역과 비교하고 Enter로 확정합니다."/>
+       </StackPanel>
+       <TextBlock Text="대상 창" Style="{StaticResource Label}" Margin="0,16,0,7" ToolTip="시작하거나 프로필을 바꾸면 마비노기 창을 찾습니다.&#10;직접 선택한 창은 오버레이와 알람 감지에 함께 사용합니다."/>
        <DockPanel>
         <Button Name="RefreshWindows" DockPanel.Dock="Right" Content="&#xE72C;" FontFamily="Segoe MDL2 Assets" ToolTip="대상 창 새로고침" Margin="6,0,0,0" Click="RefreshTargets"/>
         <ComboBox Name="Targets" ToolTip="{Binding SelectedItem,RelativeSource={RelativeSource Self}}" MaxDropDownHeight="320"/>
@@ -43,18 +46,11 @@
         <TextBlock Text="불투명도" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"/>
        </DockPanel>
        <Slider Name="Alpha" Minimum="5" Maximum="100" Value="100" IsSnapToTickEnabled="True" TickFrequency="5"/>
-       <CheckBox Name="Square" Content="정방형으로 캡처 (1:1)" Margin="0,16,0,6"/>
+       <CheckBox Name="Square" Content="정방형으로 캡처 (1:1)" IsChecked="True" Margin="0,16,0,6"/>
        <CheckBox Name="Pass" Content="잠그면 게임으로 클릭 전달" IsChecked="True"/>
        <Button Style="{StaticResource Primary}" Height="44" Margin="0,15,0,10" Name="PickButton" Click="Pick">
         <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE722;" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="영역 지정" FontSize="15"/></StackPanel>
        </Button>
-       <TextBlock Style="{StaticResource Hint}" Text="추천 영역을 클릭하거나 직접 드래그하세요. Tab으로 비교하고 Enter로 확정합니다."/>
-       <Border Background="{DynamicResource Hover}" CornerRadius="8" Padding="14" Margin="0,20,0,0">
-        <StackPanel>
-         <TextBlock Text="그룹으로 정리하기" FontWeight="Bold" Foreground="{DynamicResource AccentText}" Margin="0,0,0,5"/>
-         <TextBlock Style="{StaticResource Hint}" Text="같은 창의 정방형 캡처를 그룹에 끌어 놓으세요. 순서도 바꿀 수 있어요."/>
-        </StackPanel>
-       </Border>
       </StackPanel>
      </ScrollViewer>
     </Border>
@@ -63,6 +59,7 @@
       <DockPanel DockPanel.Dock="Top">
        <Button DockPanel.Dock="Right" Content="＋ 새 그룹" Name="NewGroupButton" Click="NewGroup" Foreground="{DynamicResource Accent}" Background="{DynamicResource Selection}"/>
        <TextBlock Text="오버레이" Style="{StaticResource Title}" DockPanel.Dock="Left"/>
+       <TextBlock DockPanel.Dock="Left" Style="{StaticResource HelpIcon}" ToolTip="같은 창의 정방형 캡처를 그룹에 끌어 놓으세요.&#10;드래그로 순서를 바꾸고 Ctrl 또는 Shift로 여러 항목을 선택합니다."/>
        <TextBlock Name="Count" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="10,2,0,0"/>
       </DockPanel>
       <WrapPanel DockPanel.Dock="Top" Margin="0,13,0,9">
@@ -72,10 +69,9 @@
        <Button Content="표시 전환" Tag="hide" Click="ActionClick" Margin="5,0"/>
        <Button Content="복제" Tag="copy" Click="ActionClick"/>
        <Button Content="분리" Tag="detach" Click="ActionClick" Margin="5,0"/>
-       <Button Content="제거" Tag="remove" Click="ActionClick" Foreground="#A53740" Background="#FFEEF0"/>
+       <Button Content="제거" ToolTip="그룹을 제거하면 구성 항목은 개별 오버레이로 남습니다." Tag="remove" Click="ActionClick" Foreground="#A53740" Background="#FFEEF0"/>
       </WrapPanel>
       <StackPanel DockPanel.Dock="Bottom">
-       <TextBlock Style="{StaticResource Hint}" Text="Ctrl 또는 Shift로 여러 항목 선택  ·  그룹을 제거하면 구성 항목이 분리됩니다." Margin="0,9,0,0"/>
        <Border Background="{DynamicResource Hover}" CornerRadius="9" Padding="14" Margin="0,10,0,0" Name="Editor" Visibility="Collapsed">
         <StackPanel>
          <DockPanel>
@@ -147,8 +143,8 @@
           <TextBlock Text="&#xE722;" FontFamily="Segoe MDL2 Assets" FontSize="28" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Accent}"/>
          </Border>
         </Grid>
-        <TextBlock Text="첫 오버레이를 만들어 보세요" HorizontalAlignment="Center" FontSize="17" FontWeight="Bold"/>
-        <TextBlock Text="왼쪽에서 대상 창을 선택하고 영역을 지정하세요." Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+        <TextBlock Text="등록된 오버레이가 없습니다" HorizontalAlignment="Center" FontSize="17" FontWeight="Bold"/>
+        <TextBlock Text="‘영역 지정’으로 첫 오버레이를 추가하세요." Style="{StaticResource Hint}" Margin="0,8,0,0"/>
        </StackPanel>
       </Grid>
      </DockPanel>
@@ -162,7 +158,6 @@
      <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel>
        <TextBlock Text="프로필 관리" Style="{StaticResource Title}"/>
-       <TextBlock Text="상단에서 편집할 프로필을 선택하세요." Style="{StaticResource Hint}" Margin="0,8"/>
        <TextBlock Text="프로필 이름" Style="{StaticResource Label}"/>
        <DockPanel><Button DockPanel.Dock="Right" Content="이름 변경" Name="RenameProfile" Tag="rename" Click="ProfileAction" Margin="8,0,0,0"/><TextBox Name="ProfileName" MaxLength="80"/></DockPanel>
        <WrapPanel Margin="0,12,0,15">
@@ -171,24 +166,27 @@
         <Button Content="삭제" Tag="delete" Click="ProfileAction" Foreground="#A53740"/>
        </WrapPanel>
        <Separator Margin="0,10"/>
-       <TextBlock Text="백업과 이동" Style="{StaticResource Label}"/>
-       <TextBlock Text="저장할 때 이전 버전을 백업합니다. 가져온 레이아웃은 새 프로필로 추가됩니다." Style="{StaticResource Hint}"/>
-       <WrapPanel Margin="0,12,0,16">
+       <StackPanel Orientation="Horizontal" Margin="0,10,0,8">
+        <TextBlock Text="백업과 이동" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <TextBlock Name="Storage" Style="{StaticResource HelpIcon}"/>
+       </StackPanel>
+       <WrapPanel Margin="0,0,0,12">
         <Button Content="가져오기" Tag="import" Click="ProfileAction"/>
         <Button Content="현재 프로필 내보내기" Tag="export" Click="ProfileAction" Margin="6,0"/>
        </WrapPanel>
-       <TextBlock Name="Storage" Style="{StaticResource Hint}"/>
       </StackPanel>
      </ScrollViewer>
     </Border>
     <Border Grid.Column="2" Style="{StaticResource Card}">
      <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel>
-       <TextBlock Text="환경설정" Style="{StaticResource Title}" Margin="0,0,0,12"/>
+       <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+        <TextBlock Text="환경설정" Style="{StaticResource Title}"/>
+        <TextBlock Style="{StaticResource HelpIcon}" ToolTip="창을 닫거나 최소화하면 트레이에서 계속 실행됩니다.&#10;종료하려면 트레이 메뉴에서 ‘완전히 종료’를 선택하세요."/>
+       </StackPanel>
        <CheckBox Name="Auto" Content="변경 내용 자동 저장" Click="Options"/>
        <CheckBox Name="HideInactive" Content="다른 프로그램 사용 중 오버레이 숨기기" Click="Options"/>
        <CheckBox Name="Startup" Content="Windows 시작 시 트레이로 자동 실행" Click="StartupClick"/>
-       <TextBlock Text="창을 닫거나 최소화하면 트레이에서 계속 실행됩니다. 완전히 종료하려면 트레이 메뉴를 이용하세요." Style="{StaticResource Hint}" Margin="0,6,0,16"/>
        <Separator Margin="0,10"/>
        <DockPanel Margin="0,8,0,10">
         <TextBlock Text="대표 색상" FontWeight="SemiBold"/>
@@ -225,8 +223,7 @@
         <TextBlock DockPanel.Dock="Right" Foreground="{DynamicResource Accent}" FontWeight="Bold" Text="{Binding ElementName=WheelLines,Path=Value,StringFormat={}{0:0}줄}"/>
         <TextBlock Text="마우스 휠 스크롤" FontWeight="SemiBold"/>
        </DockPanel>
-       <TextBlock Text="휠을 한 칸 돌릴 때 이동할 줄 수입니다." Style="{StaticResource Hint}" Margin="0,6,0,10"/>
-       <Slider Name="WheelLines" Minimum="1" Maximum="5" TickFrequency="1" TickPlacement="BottomRight"
+       <Slider Name="WheelLines" Margin="0,8,0,0" ToolTip="휠 한 칸당 이동할 줄 수" Minimum="1" Maximum="5" TickFrequency="1" TickPlacement="BottomRight"
                IsSnapToTickEnabled="True" SmallChange="1" LargeChange="1" IsMoveToPointEnabled="True"
                AutomationProperties.Name="마우스 휠 한 칸당 스크롤 줄 수"/>
        <DockPanel Margin="2,0">
