@@ -40,6 +40,22 @@ internal static class BossBarDetector
                 start=x+1;
                 if(width<180 || width>1800) continue;
 
+                // A phase colour change or damage trail can split the top
+                // edge. Recover the native track only when both side walls
+                // and the complete numeric label agree with that geometry.
+                const int native=521;
+                if(width<native && left>0 && left+native<w && y+39<h &&
+                    pixels[(y+12)*w+left-1]<20 && pixels[(y+12)*w+left+native]<20 &&
+                    pixels[(y+28)*w+left-1]<20 && pixels[(y+28)*w+left+native]<20)
+                {
+                    var numbers=new Int32Rect(area.X+left+417,area.Y+y+4,102,31);
+                    if(BossHudDigits.Read(new CroppedBitmap(image,numbers))!=null)
+                    {
+                        yield return new(numbers,new(area.X+left+2,numbers.Y,260,31));
+                        continue;
+                    }
+                }
+
                 // Look for a shared lower edge near the expected 13:1 aspect ratio.
                 int bottom=0, best=0;
                 for(int row=y+width/16;row<=Math.Min(h-1,y+width/10);row++)

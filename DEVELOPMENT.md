@@ -1,6 +1,6 @@
 # MabiSense 개발 안내
 
-현재 배포 버전은 v0.14.16이다. 작업 폴더의 이름에는 초기 버전명이 남아 있다. [보스 체력 감지와 자동 추천](README_v0.9.md), [알람 설정 및 정렬](README_v0.8.md), [영역 지정](README_v0.7.md), [프로필 사용법](README_v0.6.md)을 참고한다.
+현재 배포 버전은 v0.14.17이다. 작업 폴더의 이름에는 초기 버전명이 남아 있다. [보스 체력 감지와 자동 추천](README_v0.9.md), [알람 설정 및 정렬](README_v0.8.md), [영역 지정](README_v0.7.md), [프로필 사용법](README_v0.6.md)을 참고한다.
 
 ## 화면 배치 편집
 
@@ -18,7 +18,7 @@
 - `recovered/source/GameOverlayCapture.csproj`는 Windows x64 WPF 앱이다. 소스와 XAML, 매니페스트, 아이콘을 함께 유지한다.
 - `recovered/tests/Checks.csproj`는 Windows 화면 캡처, 오버레이, 연결과 설정 저장을 검사한다. 사용자 세션의 바탕 화면에서 실행한다. 실행 위치에 `check-*` 폴더를 생성한다.
 - Windows SDK 대상은 22000이며 최소 실행 버전은 19041이다. `WindowSnapshot`과 `BossCapture`는 세션마다 `CaptureSession.StartAsync`를 사용한다. 빌드 20348 이상에서는 최초 캡처 시 UI 스레드에서 [테두리 없는 캡처 권한](https://learn.microsoft.com/uwp/api/windows.graphics.capture.graphicscaptureaccess.requestaccessasync)을 요청한다. 최초 결과를 공유하고 허용된 경우에만 테두리를 끈다. 거부 또는 미지원 시 기본 방식으로 캡처한다.
-- `BossBarDetector`는 마비노기 체력바 테두리를 찾아 왼쪽 이름과 오른쪽 수치 영역을 제안한다. `BossAreaFinder`가 실시간 감지와 같은 OCR로 퍼센트를 확인한다. 테두리를 찾지 못하면 기존 문자 탐색으로 이어진다. `Checks.exe --ocr`에서 디버프 줄과 이동 가능한 버프 창이 함께 보이는 합성 장면을 검사한다.
+- `BossBarDetector`는 마비노기 체력바 테두리를 찾아 왼쪽 이름과 오른쪽 수치 영역을 제안한다. `BossHudDigits`는 기본 크기의 숫자와 소수점, 퍼센트 기호가 모두 일치할 때만 체력을 읽는다. 다른 글꼴이나 배율에서는 Windows OCR을 사용한다. 이름의 흰 획은 3.5배와 4배에서 차례로 확인한다. `BossAreaFinder`가 실시간 감지와 같은 판독 방식으로 퍼센트를 확인한다. 테두리를 찾지 못하면 기존 문자 탐색으로 이어진다. `Checks.exe --ocr`에서 디버프 줄과 이동 가능한 버프 창이 함께 보이는 합성 장면을 검사한다.
 - `recovered/preview`에는 영역 지정과 아이콘 시안, 예시 이미지, 별도 미리보기 프로젝트가 있다.
 - 제품명과 실행 파일 이름은 MabiSense다. 기존 프로젝트 경로와 네임스페이스, 프로필 경로는 호환성을 위해 그대로 사용한다. 아이콘의 원본은 `recovered/preview/Artwork.cs`의 `Logo`다. 빌드한 `CapturePreview.exe --icons`를 빈 작업 폴더에서 실행하면 10개 크기의 ICO, 512px PNG, 비교용 시트를 생성한다. ICO와 PNG는 `recovered/source/assets`에 넣고 앱을 다시 빌드한다.
 - [보스 체력 규칙](design/boss-hp-plan.md)의 `design/boss-hp-presets.json`을 빌드 시 포함한다. 파일을 수정했으면 다시 빌드한다. `BossCapture`가 선택한 HWND에서 이름과 체력을 따로 판독한다. 이름 영역이 없는 프로필에서는 체력 좌표와 겹치는 같은 줄의 체력바에서 이름을 찾는다. `HpGuard`는 같은 보스의 체력이 40%p 이상 급감할 때 다음 판독으로 확인한다. `Encounter`는 600ms 이내에 같은 보스와 단계에서 연속으로 읽은 두 수치 중 큰 값으로 구간 통과를 확정한다. 이미 확정된 최저 체력을 단계별로 보관하고 `BossPattern.TriggerHp`를 통과 표시와 알림에 함께 사용한다. `ReentryDetector`는 체력 표시가 3초 이상 사라진 뒤 처음 돌아온 값이 100%일 때 해당 단계의 기록을 초기화한다. 프로필이 바뀌면 기존 캡처를 취소한다. 활성화된 체력 또는 아이콘 감지에 필요한 영역이 준비되면 공통 캡처를 유지한다. `BossRoute`는 인식한 보스 이름과 탈라 가흐의 수동 난이도로 현재 단계를 결정한다. 글렌 베르나는 불완전한 공상의 0% → 100% 전환과 겨울의 찬탈자 이름으로 본전을 판별한다. 탈라 가흐는 왼쪽 목록의 일반·어려움 버튼으로 난이도를 설정한다. `PatternAlert`는 프로필의 `Patterns`에 단계 ID와 기준 체력으로 구분해 저장한다. 소리가 null이면 던전 기본음을 사용하고 `silent`면 화면만 표시한다. 꺼진 패턴도 통과로 기록하되 알림 대상에서 제외한다. 수동으로 둘러보는 설정 화면과 감지된 단계는 별도로 관리한다.

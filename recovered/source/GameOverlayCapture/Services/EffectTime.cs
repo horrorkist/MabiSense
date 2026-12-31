@@ -27,6 +27,7 @@ internal readonly record struct EffectTime(int? Seconds,bool MinutesOnly=false)
     private static readonly int[] MinutesUnit=[0x80,0xebe,0x8a8,0x8a8,0xba8,0x8a8,0x8be,0x89e,0x80];
     private static readonly int[] M=[0x7fc,0x1c,0x60,0x180,0x600,0x1c0,0x60,0x3c,0x7fc];
     private static readonly int[] CompactFive=[0x43c,0x424,0x424,0x244,0x180];
+    private static readonly int[] CompactSix=[0x3f0,0x408,0x424,0x424,0x3c4];
 
     private static int Error(ReadOnlySpan<int> line,int x,int[] glyph)
     {
@@ -44,6 +45,7 @@ internal readonly record struct EffectTime(int? Seconds,bool MinutesOnly=false)
         {
             int error=Error(line,x,Digits[d]);
             if(compact && d==5) error=Math.Min(error,Error(line,x,CompactFive));
+            if(compact && d==6) error=Math.Min(error,Error(line,x,CompactSix));
             if(error<cost) {cost=error;digit=d;}
             else if(error==cost) digit=-1;
         }
@@ -94,7 +96,9 @@ internal readonly record struct EffectTime(int? Seconds,bool MinutesOnly=false)
         {
             if(Error(line,end-9,M)<=7)
             {
-                int minutes=Digit(line,end-15,out _);
+                // The compact 6 leaves an extra column before the M.
+                int minutes=Digit(line,end-15,out int cost,true);
+                if(Error(line,end-16,CompactSix)<cost) minutes=6;
                 return minutes>0 ? new(minutes*60,true) : default;
             }
         }

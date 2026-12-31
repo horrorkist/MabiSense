@@ -311,20 +311,28 @@ internal static class EffectChecks
         RedTime((x,y)=>Red(strip.X+8+x,strip.Y+24+y),true);
         var active=Read();
         Check(active.All(s=>s.Present==true && s.Seconds==30),"icons and red timers on black, both panels");
-        EffectSample WhiteSeconds(params int[] columns)
+        EffectSample WhiteTime(int offset,params int[] columns)
         {
             int left=strip.X+8;
             Fill(new(left-1,strip.Y+20,18,15),0);
             for(int x=0;x<columns.Length;x++) for(int y=0;y<12;y++)
-                if((columns[x]&(1<<y))!=0) Array.Fill(pixels,(byte)255,At(left+3+x,strip.Y+22+y),3);
+                if((columns[x]&(1<<y))!=0) Array.Fill(pixels,(byte)255,At(left+offset+x,strip.Y+22+y),3);
             return Read().Single(s=>s.Boss);
         }
+        EffectSample WhiteSeconds(params int[] columns)=>WhiteTime(3,columns);
         Check(WhiteSeconds(0x180,0x120,0x118,0x7fc,0x100,0,0x43c,0x424,0x424,0x244,0x180).Seconds==45 &&
             WhiteSeconds(0,8,0x7fc,0,0,0,0,8,0x7fc,0,0).Seconds==11,"white boss seconds without a suffix");
         var thirty=WhiteSeconds(0x404,0x444,0x444,0x3f8,0x100,0,0x3f8,0x404,0x404,0x404,0x3f8);
         var expiry=new EffectTracker();
         Check(thirty.Seconds==30 && !expiry.Observe(thirty,100) && expiry.Observe(thirty,300) &&
             !expiry.Observe(thirty,500) && WhiteSeconds().Seconds==null,"white boss 30 fires once, blank remains unknown");
+        EffectSample Minutes(int[] digit,int gap)
+        {
+            int[] m=[0x7fc,0x1c,0x60,0x180,0x600,0x180,0x60,0x3c,0x7fc];
+            return WhiteTime(1,digit.Concat(new int[gap]).Concat(m).ToArray());
+        }
+        Check(Minutes([0x43c,0x424,0x424,0x244,0x180],1) is {MinutesOnly:true,Seconds:300} &&
+            Minutes([0x3f0,0x408,0x424,0x424,0x3c4],2) is {MinutesOnly:true,Seconds:360},"compact 5M and wider 6M");
         Check(Read(false)[1].State=="보스 확인 대기","visible icon cannot bypass boss identity");
         Stamp(Icon(59),33,38);
         Stamp(Icon(1166),strip.X+8,strip.Y+4);

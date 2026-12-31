@@ -81,8 +81,29 @@ static class BossChecks
         return bmp;
     }
 
+    private static void NativeTrack()
+    {
+        // Foreground columns of a live 50.16 % that generic OCR rejected.
+        int[] ink=[0,4159,8255,8225,8225,8225,6337,4033,768,0,0,1008,4092,6150,8193,8193,8193,6150,8188,1008,
+            0,0,0,28672,28672,0,0,0,0,12,6,16383,16383,0,0,0,0,0,992,4092,6222,8226,8225,8225,4193,8129,1920,
+            0,0,0,0,0,0,0,0,0,28,62,65,8257,14463,3646,1792,448,112,1084,7950,12675,8320,12672,7936];
+        const int w=540,h=52,left=8,top=5;
+        var pixels=new byte[w*h];
+        for(int y=top;y<top+39;y++) Array.Fill(pixels,(byte)55,y*w+left,521);
+        Array.Fill(pixels,(byte)155,top*w+left,415);
+        for(int x=0;x<ink.Length;x++) for(int y=0;y<15;y++)
+            if((ink[x]&(1<<y))!=0) pixels[(top+14+y)*w+left+439+x]=255;
+        BitmapSource Scene()=>BitmapSource.Create(w,h,96,96,PixelFormats.Gray8,null,pixels,w);
+        var bar=BossBarDetector.Find(Scene(),new(0,0,w,h),default).First();
+        Require(bar.Hp==new Int32Rect(left+417,top+4,102,31) &&
+            BossHudDigits.Read(new CroppedBitmap(Scene(),bar.Hp))==50.16m,"recover native digits past a broken bar edge");
+        pixels[(top+26)*w+left+462]=55;
+        Require(BossHudDigits.Read(new CroppedBitmap(Scene(),bar.Hp))==null,"never infer a missing decimal point");
+    }
+
     public static void Run()
     {
+        NativeTrack();
         var stages=BossPresets.Stages;
         var route=new BossRoute();
         var alarms=new AlertSettings();
@@ -134,6 +155,12 @@ static class BossChecks
             Require(Read(stage,1)==null && Read(stage,0)==stage.Events.Last() && Read(stage,0)==null,"multi-threshold jump");
         }
         var bri=stages.Single(s=>s.Id=="b2");
+        var crossing=new Encounter();
+        decimal[] observed=[41.21m,40.54m,40.45m,40.10m,40.06m,40.05m,40.00m,39.92m];
+        long[] times=[0,286,570,849,1130,1405,1692,2527];
+        var hits=observed.Select((hp,i)=>crossing.Observe(bri,hp,times[i],bri.Boss)?.Hp).ToArray();
+        Require(hits[3]==null && hits[4]==40 && hits.Count(h=>h==40)==1,"Brontanas live crossing confirms 40.10 then 40.06 once");
+        Console.WriteLine("PASS native track, strict digit cells and live Brontanas 40% crossing");
         var silent=new Encounter();
         var at50=bri.Events.Single(p=>p.Hp==50);
         alarms.SetPattern(bri,at50,new(false));

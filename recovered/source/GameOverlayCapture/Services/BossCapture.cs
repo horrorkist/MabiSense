@@ -182,8 +182,10 @@ internal static class BossOcr
     {
         // Keep the full label width. Trimming alters Korean word segmentation.
         var mask=WhiteText(image,out _);
-        if(mask!=null && BossPresets.Identify(await ReadAsync(engine,mask,token,4)) is string name)
-            return name;
+        if(mask!=null)
+            foreach(double zoom in new[]{3.5,4})
+                if(BossPresets.Identify(await ReadAsync(engine,mask,token,zoom)) is string name)
+                    return name;
         foreach(double zoom in new[]{3.5,3.0})
             if(BossPresets.Identify(await ReadAsync(engine,image,token,zoom)) is string known)
                 return known;
@@ -192,6 +194,9 @@ internal static class BossOcr
 
     public static async Task<(string Raw,decimal? Hp)> ReadHpAsync(OcrEngine engine,BitmapSource image,CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
+        if(BossHudDigits.Read(image) is decimal exact)
+            return (FormattableString.Invariant($"{exact:0.00} %"),exact);
         image=Trim(image, out bool shortText);
         string raw="";
         // Bright scenery can show through the unfilled end of the bar.
