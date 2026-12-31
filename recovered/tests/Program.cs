@@ -122,6 +122,14 @@ static class Program
                 TargetWindowService.SelectGame("",[a,a with {Handle=20}],null)==null &&
                 TargetWindowService.SelectGame("path",[],[a,a with {Handle=20}])==null &&
                 TargetWindowService.SelectGame("path",[a with {Path="other"}],[a])==a,"unique overlay or linked game only");
+            var mabi=new Target(31,32,"마비노기","Mabinogi","","Client");
+            var other=mabi with {Handle=33,Pid=34,Path=@"C:\Game\Client.exe"};
+            Check(TargetWindowService.SelectGame("",[],[a,mabi])==mabi &&
+                TargetWindowService.SelectGame("",[],[a with {Title="마비노기"},a with {ProcessName="Client"}])==null &&
+                TargetWindowService.SelectGame("",[],[mabi,other])==null &&
+                TargetWindowService.SelectGame("",[mabi],[mabi,other])==mabi &&
+                TargetWindowService.SelectGame(other.Path,[],[mabi,other])==other,
+                "auto-select unique Mabinogi client, preserve overlay and linked client priority");
             Storage();
             LayerNameChecks.Run();
             DisplayChecks.Run(dir,Snapshot,Pump);
@@ -270,6 +278,7 @@ static class Program
                     var dialog=Application.Current.Windows.OfType<RegionPickerWindow>().Single();
                     try
                     {
+                        Check(dialog.WindowState==WindowState.Maximized,"region selection starts maximized");
                         var deadline=DateTime.UtcNow.AddSeconds(6);
                         while(!dialog.Ready && DateTime.UtcNow<deadline) await System.Threading.Tasks.Task.Delay(40);
                         if(!dialog.Ready)

@@ -29,6 +29,7 @@ public sealed class TargetWindowService : IDisposable
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private readonly Dictionary<nint,Connection> states = new();
     private List<Target>? candidates;
+    internal IReadOnlyList<Target> Windows => candidates ??= ListWindows();
     private nint foreground;
     private uint foregroundPid;
     internal bool IsActive(nint hwnd)=>foreground==hwnd || foregroundPid==Environment.ProcessId;
@@ -101,6 +102,16 @@ public sealed class TargetWindowService : IDisposable
         return exact.Count == 1 ? exact[0] : possible.Count == 1 ? possible[0] : null;
     }
 
+    // Protected game processes can expose a class and title without an executable path.
+    internal static bool IsMabinogi(Target window)
+    {
+        bool gameClass = window.Class.Equals("Mabinogi",StringComparison.OrdinalIgnoreCase);
+        bool title = window.Title=="마비노기" || window.Title.Equals("Mabinogi",StringComparison.OrdinalIgnoreCase);
+        bool process = window.ProcessName.Equals("Client",StringComparison.OrdinalIgnoreCase) ||
+            window.ProcessName.Equals("Mabinogi",StringComparison.OrdinalIgnoreCase);
+        return process && (gameClass || title) || gameClass && title && window.ProcessName.Length==0;
+    }
+
     // Reuse the overlay selection and resolved sources. Never guess between game clients.
     internal Target? GameTarget(GameProfile profile, Target? selection)
     {
@@ -112,7 +123,7 @@ public sealed class TargetWindowService : IDisposable
             .Select(l => new Target(l.Handle,l.Pid,l.TargetWindowTitle,l.TargetWindowClass,l.GamePath,l.ProcessName));
         IEnumerable<Target> Candidates()
         {
-            foreach (var window in candidates ??= ListWindows()) yield return window;
+            foreach (var window in Windows) yield return window;
         }
         var target = SelectGame(profile.GamePath,sources,Candidates());
         return target != null && Alive(target.Handle,target.Pid) ? target : null;
@@ -123,9 +134,15 @@ public sealed class TargetWindowService : IDisposable
         bool Linked(Target t) => string.Equals(t.Path,path,StringComparison.OrdinalIgnoreCase);
         var connected = sources.Where(t => path.Length == 0 || Linked(t)).DistinctBy(t => t.Handle).Take(2).ToArray();
         if (connected.Length != 0) return connected.Length == 1 ? connected[0] : null;
-        if (path.Length == 0 || windows == null) return null;
-        var linked = windows.Where(Linked).Take(2).ToArray();
-        return linked.Length == 1 ? linked[0] : null;
+        if (windows == null) return null;
+        if (path.Length != 0)
+        {
+            var linked = windows.Where(Linked).Take(2).ToArray();
+            if (linked.Length!=0) return linked.Length == 1 ? linked[0] : null;
+            if (!System.IO.Path.GetFileName(path).Equals("Client.exe",StringComparison.OrdinalIgnoreCase)) return null;
+        }
+        var games = windows.Where(IsMabinogi).Take(2).ToArray();
+        return games.Length == 1 ? games[0] : null;
     }
 
     public Connection Resolve(Layer layer, bool hideInactive)
@@ -136,7 +153,7 @@ public sealed class TargetWindowService : IDisposable
             NativeMethods.GetWindowThreadProcessId(source.Handle, out uint pid);
             if (source.Handle == 0 || pid == 0 || pid != source.Pid)
             {
-                var found = Match(source, candidates ??= ListWindows());
+                var found = Match(source, Windows);
                 if (found == null || NativeMethods.GetWindowThreadProcessId(found.Handle,out var foundPid) == 0 || foundPid != found.Pid) return new(0, "연결 대기", false);
                 foreach (var item in layer.Tiles) found.Assign(item);
             }

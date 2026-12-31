@@ -1,5 +1,5 @@
 <Window x:Class="GameOverlayCapture.RegionPickerWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="MabiSense  ·  영역 지정" Icon="/MabiSense;component/assets/MabiSense.ico" Width="1150" Height="730" MinHeight="630" MinWidth="880" WindowStartupLocation="CenterScreen" Background="{DynamicResource Header}" Foreground="#EFF7FF" FontFamily="Malgun Gothic" FontSize="13" PreviewKeyDown="Keys">
+ Title="MabiSense  ·  영역 지정" Icon="/MabiSense;component/assets/MabiSense.ico" Width="1150" Height="730" MinHeight="630" MinWidth="880" WindowStartupLocation="CenterScreen" WindowState="Maximized" Background="{DynamicResource Header}" Foreground="#EFF7FF" FontFamily="Malgun Gothic" FontSize="13" PreviewKeyDown="Keys">
  <Window.Resources>
   <Style TargetType="Button">
    <Setter Property="Padding" Value="14,9"/><Setter Property="Background" Value="{DynamicResource PanelDark}"/><Setter Property="Foreground" Value="#EDF6FF"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>

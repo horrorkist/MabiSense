@@ -183,17 +183,32 @@ public partial class MainWindow : Window
 
     private void RefreshTargets(object sender,RoutedEventArgs e)
     {
-        var list = TargetWindowService.ListWindows();
+        manager.Targets.Refresh();
+        var list = manager.Targets.Windows;
         var last = Targets.SelectedItem as Target;
         Targets.ItemsSource = list;
         Targets.SelectedItem = list.FirstOrDefault(w => w.Handle == last?.Handle && w.Pid == last.Pid);
-        manager.Targets.Refresh();
     }
 
     private void RefreshCombatTarget()
     {
-        if (!exiting && !picking && (Alerts.IsVisible || Effects.IsVisible || Alerts.Boss.AutoEnabled))
-            Alerts.Boss.SetTarget(manager.Targets.GameTarget(Active,Targets.SelectedItem as Target));
+        if (exiting || picking) return;
+        var selected = Targets.SelectedItem as Target;
+        var target = manager.Targets.GameTarget(Active,selected);
+        // The same poll also covers a client started after MabiSense. Leave an
+        // open drop-down and a live manual selection untouched.
+        if (!Targets.IsDropDownOpen && !ReferenceEquals(target,selected))
+        {
+            if (target!=null && TargetWindowService.IsMabinogi(target))
+            {
+                var list = manager.Targets.Windows;
+                Targets.ItemsSource = list;
+                Targets.SelectedItem = list.FirstOrDefault(w=>w.Handle==target.Handle && w.Pid==target.Pid);
+            }
+            else if (selected!=null) Targets.SelectedItem = null;
+        }
+        if (Alerts.IsVisible || Effects.IsVisible || Alerts.Boss.AutoEnabled)
+            Alerts.Boss.SetTarget(target);
     }
 
     private void Navigate(object sender,RoutedEventArgs e)

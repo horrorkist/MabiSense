@@ -20,7 +20,7 @@
    </DockPanel>
   </Border>
   <DockPanel DockPanel.Dock="Bottom" Margin="24,0,24,14">
-   <TextBlock Text="v0.14.0" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
+   <TextBlock Text="v0.14.1" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
    <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="0,0,8,0"/>
    <TextBlock Name="Feedback" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
   </DockPanel>
@@ -31,10 +31,7 @@
      <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel>
        <TextBlock Text="새 오버레이" Style="{StaticResource Title}"/>
-       <DockPanel Margin="0,16,0,7" ToolTip="새 오버레이를 캡처할 창입니다. 직접 선택하면 보스 체력 감지에도 우선 사용합니다.">
-        <TextBlock Text="대상 창" Style="{StaticResource Label}" Margin="0"/>
-        <TextBlock Text="기존 오버레이는 자동 연결" Style="{StaticResource Hint}" HorizontalAlignment="Right"/>
-       </DockPanel>
+       <TextBlock Text="대상 창" Style="{StaticResource Label}" Margin="0,16,0,7" ToolTip="마비노기 창을 자동으로 찾습니다. 직접 선택한 창은 오버레이와 알람 감지에 우선 사용합니다."/>
        <DockPanel>
         <Button Name="RefreshWindows" DockPanel.Dock="Right" Content="&#xE72C;" FontFamily="Segoe MDL2 Assets" ToolTip="대상 창 새로고침" Margin="6,0,0,0" Click="RefreshTargets"/>
         <ComboBox Name="Targets" ToolTip="{Binding SelectedItem,RelativeSource={RelativeSource Self}}" MaxDropDownHeight="320"/>
