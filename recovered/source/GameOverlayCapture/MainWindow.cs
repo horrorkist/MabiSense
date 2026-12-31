@@ -36,6 +36,22 @@ public partial class MainWindow : Window
         Height = Math.Min(Height,SystemParameters.WorkArea.Height);
         store = new(directory,System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX);
         library = store.Load();
+        var palette=InterfacePalette.Find(library.ThemeColor);
+        palette.Apply(Application.Current.Resources);
+        PaletteChoices.ItemsSource=InterfacePalette.All;
+        PaletteChoices.SelectedItem=palette;
+        PaletteChoices.SelectionChanged+=(_,_) =>
+        {
+            if (PaletteChoices.SelectedItem is not InterfacePalette choice)
+            {
+                PaletteChoices.SelectedItem=InterfacePalette.Find(library.ThemeColor);
+                return;
+            }
+            if (library.ThemeColor==choice.Hex) return;
+            library.ThemeColor=choice.Hex;
+            choice.Apply(Application.Current.Resources);
+            MarkDirty();
+        };
         ConfigureScrolling(this);
         WheelLines.Value=library.WheelLines;
         WheelLines.ValueChanged+=(_,e)=>
@@ -181,8 +197,13 @@ public partial class MainWindow : Window
         Alerts.Visibility = alarms ? Visibility.Visible : Visibility.Collapsed;
         if (alarms) RefreshCombatTarget();
         Manage.Content = settings ? "← 오버레이" : "프로필 및 설정";
-        OverlayTab.Background = Workspace.Visibility == Visibility.Visible ? Manage.Background : System.Windows.Media.Brushes.Transparent;
-        AlertTab.Background = alarms ? Manage.Background : System.Windows.Media.Brushes.Transparent;
+        static void SelectTab(Button tab,bool selected)
+        {
+            if (selected) tab.SetResourceReference(Control.BackgroundProperty,"HeaderTab");
+            else tab.Background=System.Windows.Media.Brushes.Transparent;
+        }
+        SelectTab(OverlayTab,Workspace.Visibility==Visibility.Visible);
+        SelectTab(AlertTab,alarms);
     }
 
     private void UpdateProfiles()

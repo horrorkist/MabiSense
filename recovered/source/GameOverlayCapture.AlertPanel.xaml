@@ -7,12 +7,12 @@
     <Setter Property="FontSize" Value="12"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-     <Border Name="Tab" CornerRadius="6" Background="#EDF2F7" Padding="6,5">
+     <Border Name="Tab" CornerRadius="6" Background="{DynamicResource Control}" Padding="6,5">
       <ContentPresenter TextElement.FontWeight="SemiBold" HorizontalAlignment="Center"/>
      </Border>
      <ControlTemplate.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tab" Property="Background" Value="#DCECEB"/></Trigger>
-      <Trigger Property="IsChecked" Value="True"><Setter TargetName="Tab" Property="Background" Value="#08756C"/><Setter Property="Foreground" Value="White"/></Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tab" Property="Background" Value="{DynamicResource Selection}"/></Trigger>
+      <Trigger Property="IsChecked" Value="True"><Setter TargetName="Tab" Property="Background" Value="{DynamicResource Accent}"/><Setter Property="Foreground" Value="White"/></Trigger>
      </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
    </Style>
@@ -27,13 +27,13 @@
      <TextBlock Name="PreviewNote" Foreground="#955113" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" Visibility="Collapsed" Margin="0,0,0,6"/>
      <Separator Margin="0,0,0,16"/>
      <DockPanel>
-      <TextBlock DockPanel.Dock="Right" Foreground="#08756C" FontWeight="Bold" Text="{Binding ElementName=Volume,Path=Value,StringFormat={}{0:0}%}"/>
+      <TextBlock DockPanel.Dock="Right" Foreground="{DynamicResource Accent}" FontWeight="Bold" Text="{Binding ElementName=Volume,Path=Value,StringFormat={}{0:0}%}"/>
       <TextBlock Text="전체 음량" FontWeight="SemiBold"/>
      </DockPanel>
      <Slider Name="Volume" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,6,0,14" ValueChanged="VolumeChanged" AutomationProperties.Name="전체 알람 음량"/>
      <DockPanel>
       <Button Name="QuickPlay" DockPanel.Dock="Left" Width="40" Margin="0,0,6,0" Click="QuickPreview" Content="▶" Padding="0" ToolTip="선택한 던전 알람음 미리듣기" AutomationProperties.Name="알람음 미리듣기 또는 정지" IsEnabled="{Binding IsEnabled,ElementName=PreviewCurrent}"/>
-      <Button Name="SoundLibrary" Content="알람음 설정" Click="ToggleLibrary" Height="38" Background="#DDF4EF" Foreground="#096F64"/>
+      <Button Name="SoundLibrary" Content="알람음 설정" Click="ToggleLibrary" Height="38" Background="{DynamicResource Selection}" Foreground="{DynamicResource AccentText}"/>
      </DockPanel>
     </StackPanel>
     <ListBox Name="Dungeons" SelectionChanged="DungeonChanged" BorderThickness="0" Background="Transparent"
@@ -77,18 +77,18 @@
      <Button DockPanel.Dock="Right" Name="AddFiles" Content="＋ 파일 추가" Style="{StaticResource Primary}" Click="AddSounds"/>
      <Button DockPanel.Dock="Right" Name="OpenFolder" Click="OpenSounds" Margin="0,0,7,0">
       <StackPanel Orientation="Horizontal">
-       <Path Stroke="#324B60" StrokeThickness="1.4" StrokeLineJoin="Round" Data="M1,13 V2 H6 L8,4 H15 V6 M1,13 L3,6 H17 L15,13 Z" Margin="0,0,7,0" VerticalAlignment="Center"/>
+       <Path Stroke="{DynamicResource Muted}" StrokeThickness="1.4" StrokeLineJoin="Round" Data="M1,13 V2 H6 L8,4 H15 V6 M1,13 L3,6 H17 L15,13 Z" Margin="0,0,7,0" VerticalAlignment="Center"/>
        <TextBlock Text="폴더 열기"/>
       </StackPanel>
      </Button>
      <TextBlock Text="알람음 보관함" Style="{StaticResource Title}"/>
     </DockPanel>
     <TextBlock DockPanel.Dock="Top" Text="던전 기본음을 선택하세요. 개별 알람음을 지정한 패턴은 그대로 유지됩니다." Style="{StaticResource Hint}" Margin="0,7,0,13"/>
-    <Border DockPanel.Dock="Top" CornerRadius="10" Background="#18334C" Padding="16,13">
+    <Border DockPanel.Dock="Top" CornerRadius="10" Background="{DynamicResource PanelDark}" Padding="16,13">
      <DockPanel>
-      <Button DockPanel.Dock="Right" Name="PreviewCurrent" Content="▶  미리듣기" Background="#75E6CF" Click="PlaySelected" Margin="10,0,0,0" VerticalAlignment="Center"/>
+      <Button DockPanel.Dock="Right" Name="PreviewCurrent" Content="▶  미리듣기" Background="{DynamicResource Glow}" Click="PlaySelected" Margin="10,0,0,0" VerticalAlignment="Center"/>
       <StackPanel>
-       <TextBlock Name="SelectedDungeon" Foreground="#94EBDB" FontWeight="SemiBold" FontSize="12"/>
+       <TextBlock Name="SelectedDungeon" Foreground="{DynamicResource Glow}" FontWeight="SemiBold" FontSize="12"/>
        <TextBlock Name="SelectedSound" Foreground="White" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
       </StackPanel>
      </DockPanel>
@@ -98,7 +98,7 @@
      <ComboBox Name="Category" DockPanel.Dock="Left" Width="126" SelectionChanged="FilterChanged" Margin="0,0,7,0" AutomationProperties.Name="음원 분류"/>
      <Grid>
       <TextBox Name="Filter" TextChanged="FilterChanged" AutomationProperties.Name="파일명 또는 폴더 검색"/>
-      <TextBlock Text="파일명 또는 폴더 검색" Foreground="#63758A" VerticalAlignment="Center" Margin="10,0" IsHitTestVisible="False">
+      <TextBlock Text="파일명 또는 폴더 검색" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="10,0" IsHitTestVisible="False">
        <TextBlock.Style><Style TargetType="TextBlock">
         <Setter Property="Visibility" Value="Collapsed"/>
         <Style.Triggers><DataTrigger Binding="{Binding ElementName=Filter,Path=Text}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
@@ -112,7 +112,7 @@
       <Button Name="StopButton" DockPanel.Dock="Right" Click="StopClick" Content="■  정지" IsEnabled="False" Margin="10,0,0,0"/>
       <StackPanel VerticalAlignment="Center">
        <TextBlock Name="Status" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
-       <TextBlock Text="OGG (Vorbis)  ·  WAV (PCM)  ·  MP3" FontSize="12" Foreground="#536980" Margin="0,3,0,0"/>
+       <TextBlock Text="OGG (Vorbis)  ·  WAV (PCM)  ·  MP3" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,3,0,0"/>
       </StackPanel>
      </DockPanel>
     </StackPanel>
@@ -120,21 +120,21 @@
      <ListBox Name="Sounds" SelectionChanged="SoundChanged" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="던전에 적용할 소리">
       <ListBox.ItemTemplate><DataTemplate>
        <DockPanel>
-        <Button DockPanel.Dock="Right" Background="#E5EDF6" Foreground="#305575" Content="▶" Click="PlayRow" Padding="10,5" VerticalAlignment="Center" ToolTip="적용하지 않고 미리듣기" AutomationProperties.Name="{Binding Title,StringFormat={}{0} 미리듣기}"/>
-        <TextBlock DockPanel.Dock="Right" Text="{Binding Format}" FontSize="11" Foreground="#546A7D" Margin="10,0,16,0" VerticalAlignment="Center"/>
-        <TextBlock DockPanel.Dock="Left" FontFamily="Segoe MDL2 Assets" Foreground="#08756C" FontSize="16" VerticalAlignment="Center" Width="29">
+        <Button DockPanel.Dock="Right" Background="{DynamicResource Control}" Foreground="{DynamicResource AccentText}" Content="▶" Click="PlayRow" Padding="10,5" VerticalAlignment="Center" ToolTip="적용하지 않고 미리듣기" AutomationProperties.Name="{Binding Title,StringFormat={}{0} 미리듣기}"/>
+        <TextBlock DockPanel.Dock="Right" Text="{Binding Format}" FontSize="11" Foreground="{DynamicResource Muted}" Margin="10,0,16,0" VerticalAlignment="Center"/>
+        <TextBlock DockPanel.Dock="Left" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Accent}" FontSize="16" VerticalAlignment="Center" Width="29">
          <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="&#xE767;"/><Style.Triggers>
           <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
            <Setter Property="Text" Value="&#xE73E;"/>
           </DataTrigger>
          </Style.Triggers></Style></TextBlock.Style>
         </TextBlock>
-        <TextBlock DockPanel.Dock="Right" Width="142" Margin="8,0" Text="{Binding Source}" FontSize="12" Foreground="#536980" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Detail}"/>
+        <TextBlock DockPanel.Dock="Right" Width="142" Margin="8,0" Text="{Binding Source}" FontSize="12" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Detail}"/>
         <TextBlock Text="{Binding Title}" ToolTip="{Binding Detail}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
        </DockPanel>
       </DataTemplate></ListBox.ItemTemplate>
      </ListBox>
-     <TextBlock Name="EmptySounds" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Text="일치하는 소리가 없습니다." Foreground="#52667D"/>
+     <TextBlock Name="EmptySounds" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Text="일치하는 소리가 없습니다." Foreground="{DynamicResource Muted}"/>
     </Grid>
    </DockPanel>
   </Border>

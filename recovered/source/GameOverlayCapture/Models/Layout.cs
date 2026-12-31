@@ -11,6 +11,7 @@ public sealed class Library
     public List<GameProfile> Profiles { get; set; } = [new()];
     public int Selected { get; set; }
     public bool AutoSave { get; set; }
+    public string ThemeColor { get; set; } = InterfacePalette.DefaultHex;
     private int wheelLines=1;
     public int WheelLines
     {

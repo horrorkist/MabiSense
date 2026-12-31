@@ -303,7 +303,7 @@ public partial class RegionPickerWindow : Window
     {
         double w=r.Width*Scale,h=r.Height*Scale;
         double x=LeftPad+r.X*Scale,y=TopPad+r.Y*Scale;
-        var brush=BrushOf(recommended?"#FFCA72":"#64EBD0");
+        var brush=recommended ? BrushOf("#FFCA72") : TryFindResource("Glow") as SolidColorBrush ?? BrushOf("#64EBD0");
         void Add(FrameworkElement shape,double left,double top)
         {
             shape.IsHitTestVisible=false;

@@ -179,7 +179,35 @@ static class Program
         Snapshot(main,"workspace");
         ReorderChecks.Preview(main,Snapshot);
         Click("Manage");
+        var palette=main.PaletteChoices;
+        Check(palette.Items.Count==14 && palette.SelectedIndex==5 &&
+            ReferenceEquals(InterfacePalette.Find("missing"),palette.SelectedItem),"14 interface colors and beige fallback");
+        Check(string.Join(" ",InterfacePalette.All.Select(p=>p.Name))=="하늘유리 전자제품 인형핑크 투명회색 불꽃개발 아이보리 딸기우유 네온그린 네온핑크 라임오렌지 샌드핑크 도시남자 머스타드 라데카블루","game palette order");
+        string storage=main.Storage.Text;
+        main.Storage.Text=@"%APPDATA%\GameOverlayCapture\library-v2.json";
         Snapshot(main,"settings");
+        static double Contrast(Color a,Color b)
+        {
+            double l1=InterfacePalette.Luminance(a), l2=InterfacePalette.Luminance(b);
+            return (Math.Max(l1,l2)+.05)/(Math.Min(l1,l2)+.05);
+        }
+        Color Resource(string key)=>((SolidColorBrush)main.FindResource(key)).Color;
+        foreach(var choice in InterfacePalette.All)
+        {
+            palette.SelectedItem=choice;
+            Pump();
+            Check(main.PaletteName.Text==choice.Name && ((SolidColorBrush)main.PaletteName.Foreground).Color==Resource("Accent") &&
+                Resource("Accent")== (Color)ColorConverter.ConvertFromString(choice.Accent) &&
+                Contrast(Colors.White,Resource("Accent"))>=4.5 &&
+                Contrast(Resource("AccentText"),Resource("Selection"))>=4.5 &&
+                Contrast(Resource("Ink"),Resource("Glow"))>=4.5 &&
+                Contrast(Resource("Glow"),Resource("PanelDark"))>=4.5,"live theme and contrast "+choice.Name);
+        }
+        palette.SelectedIndex=8;
+        palette.SelectedIndex=-1;
+        Check(palette.SelectedIndex==8,"keep an active theme on deselect");
+        Snapshot(main,"settings-neon-pink");
+        main.Storage.Text=storage;
         Field<Slider>("WheelLines").Value=2;
         Click("DuplicateProfile");
         Check(profiles.Items.Count==3 && rows.Items.Count==4,"duplicate profile");
@@ -193,6 +221,7 @@ static class Program
         Snapshot(main,"compact");
         profiles.SelectedIndex=3;
         Click("Manage");
+        Check(palette.ActualWidth>=14*26 && palette.IsVisible,"all swatches fit compact settings");
         Field<TextBox>("ProfileName").Text="기본 전투";
         Click("RenameProfile");
         Check(profiles.SelectedItem?.ToString()=="기본 전투","rename profile");
@@ -244,6 +273,7 @@ static class Program
             var end=DateTime.UtcNow.AddMilliseconds(950);
             while (DateTime.UtcNow<end) { Pump(); System.Threading.Thread.Sleep(30); }
             var saved=new ProfileService(dir,1).Load();
+            Check(saved.ThemeColor=="#842559" && main.PaletteChoices.SelectedIndex==8,"theme persists across profiles");
             Check(saved.WheelLines==2,"persist wheel speed across profile changes");
             Check(saved.Current.Name=="기본 전투" && saved.Current.Layers.Count==1,"debounced auto save");
             WithPicker(picker=>
@@ -318,6 +348,9 @@ static class Program
         }
         finally { process.StandardInput.Close(); process.WaitForExit(5000); }
         main.Close();
+        var restored=new MainWindow(dir,false);
+        Check(restored.PaletteChoices.SelectedIndex==8,"restore palette on next launch");
+        restored.Close();
     }
     static Process StartTarget(string name)
     {
