@@ -389,6 +389,6 @@ public partial class EffectPanel : UserControl
     internal void Stop()
     {
         Pause();
-        host?.Notices.DismissEffects();
+        host?.DismissEffects();
     }
 }

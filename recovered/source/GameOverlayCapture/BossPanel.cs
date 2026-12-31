@@ -22,7 +22,7 @@ public partial class BossPanel : UserControl
     private PatternAlertWindow? editor;
     private BossPattern? latestPattern;
     private readonly ConditionalWeakTable<AlertSettings,Encounter> fights=new();
-    private readonly AlertPreview player=new();
+    private readonly AlertChannels audio;
     internal NoticePresenter Notices { get; } = new();
     internal GameProfile DisplayProfile { get; set; } = new();
     private SoundCatalog catalog=null!;
@@ -49,26 +49,26 @@ public partial class BossPanel : UserControl
     internal bool AutoEnabled=>PatternsEnabled || settings!=null &&
         ((settings.Buffs.Active && settings.Buffs.Area!=null) || (settings.Debuffs.Active && settings.DebuffArea!=null && settings.Health!=null));
     private bool captureHealth;
-    private long lastAudio;
-    private int audioPriority;
     internal bool PlayEffect(AlertSound sound,bool debuff,bool demo)
     {
-        int priority=debuff?2:1;
-        long now=Environment.TickCount64;
-        if(!demo && now-lastAudio<250 && audioPriority>=priority) return false;
-        lastAudio=now;
-        audioPriority=priority;
+        if(!audio.PlayEffect(sound,settings.Volume,debuff,demo)) return false;
         editor?.StopPreview();
-        player.Play(sound,settings.Volume);
         return true;
     }
+
+    internal void DismissEffects()
+    {
+        audio.StopEffects();
+        Notices.DismissEffects();
+    }
+
     private const string WaitingForEntry="재입장 대기  ·  100% 확인 시 자동 초기화";
     internal Target? GameTarget {get; private set;}
 
     public BossPanel()
     {
         InitializeComponent();
-        player.Finished+=error=>{ if(error!=null) Last.Text="알람음 재생 실패 · "+error.Message; };
+        audio=new(error=>{ if(error!=null) Last.Text="알람음 재생 실패 · "+error.Message; });
     }
 
     internal void Initialize(string folder,Action dirty,Func<Target,BossAreaFinder,HealthRegion?> selectArea,Action stop)
@@ -175,7 +175,7 @@ public partial class BossPanel : UserControl
             guard.Interrupt();
             DismissNotice();
         }
-        player.SetVolume(settings.Volume);
+        audio.SetVolume(settings.Volume);
         RuleHint.Text=!Rule.Enabled ? "이 던전 알람 꺼짐" : Stage.Id switch
         {
             "t-n" or "t-h" => "왼쪽에서 난이도 선택",
@@ -485,16 +485,14 @@ public partial class BossPanel : UserControl
         Notices.Present(DisplayProfile,anchor,stage,pattern,demo,sampledAt,bossName);
         editor?.StopPreview();
         stopPreview();
-        player.Stop();
+        audio.Combat.Stop();
         if(stage.PreviewOnly || settings.Volume==0 || options.Sound==PatternAlert.Silent) return;
         try
         {
             var selected=options.SoundId(stage.Alert(settings));
             var sound=catalog.Scan().Find(s=>string.Equals(s.Id,selected,StringComparison.OrdinalIgnoreCase));
             if(sound==null) { Last.Text+="  ·  음원 없음"; return; }
-            lastAudio=Environment.TickCount64;
-            audioPriority=3;
-            player.Play(sound,settings.Volume);
+            audio.Combat.Play(sound,settings.Volume);
         }
         catch(Exception ex) { Last.Text+="  ·  소리 오류 "+ex.Message; }
     }
@@ -509,13 +507,14 @@ public partial class BossPanel : UserControl
 
     private void DismissNotice()
     {
-        if(audioPriority==3) player.Stop();
+        audio.Combat.Stop();
         Notices.DismissBoss();
     }
 
     internal void Stop()
     {
-        Effects?.Stop();
+        if(Effects!=null) Effects.Stop();
+        else DismissEffects();
         retryAfter=0;
         if(current!=null)
         {
@@ -523,7 +522,7 @@ public partial class BossPanel : UserControl
             Finish();
             State.Text="감지 중지";
         }
-        player.Stop();
+        audio.Combat.Stop();
         Notices.Stop();
     }
 }

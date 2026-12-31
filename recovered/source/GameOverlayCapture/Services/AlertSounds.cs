@@ -138,3 +138,44 @@ internal sealed class AlertPreview : IDisposable
 
     public void Dispose() => Stop();
 }
+
+// Each category owns its output. Stopping or replacing a sound must never
+// dispose another category's stream, even when they use the same file.
+internal sealed class AlertChannels
+{
+    internal AlertPreview Combat { get; } = new();
+    internal AlertPreview Buff { get; } = new();
+    internal AlertPreview Debuff { get; } = new();
+    private long buffReady, debuffReady;
+
+    internal AlertChannels(Action<Exception?> finished)
+    {
+        Combat.Finished+=finished;
+        Buff.Finished+=finished;
+        Debuff.Finished+=finished;
+    }
+
+    internal bool PlayEffect(AlertSound sound,int volume,bool debuff,bool demo)
+    {
+        ref long ready=ref (debuff ? ref debuffReady : ref buffReady);
+        long now=Environment.TickCount64;
+        if(!demo && now<ready) return false;
+        (debuff ? Debuff : Buff).Play(sound,volume);
+        ready=now+250;
+        return true;
+    }
+
+    internal void SetVolume(int volume)
+    {
+        Combat.SetVolume(volume);
+        Buff.SetVolume(volume);
+        Debuff.SetVolume(volume);
+    }
+
+    internal void StopEffects()
+    {
+        Buff.Stop();
+        Debuff.Stop();
+        buffReady=debuffReady=0;
+    }
+}

@@ -14,6 +14,39 @@ static class AlertChecks
 {
     [System.Runtime.InteropServices.DllImport("winmm.dll")]
     private static extern uint waveOutGetNumDevs();
+    private static void Require(bool ok, string label) { if (!ok) throw new Exception(label); }
+
+    private static void ConcurrentAudio(string work,Action pump)
+    {
+        if(waveOutGetNumDevs()==0) {Console.WriteLine("SKIP no wave output device");return;}
+        var path=Path.Combine(work,"channels.wav");
+        using(var writer=new WaveFileWriter(path,new WaveFormat(44100,16,1)))
+            writer.Write(new byte[176400],0,176400);
+        var sound=new AlertSound("test/channels","Silent","Test",path);
+        Exception? failure=null;
+        var channels=new AlertChannels(error=>failure??=error);
+        try
+        {
+            channels.Combat.Play(sound,50);
+            Require(channels.PlayEffect(sound,50,false,false) && channels.PlayEffect(sound,50,true,false),
+                "combat does not suppress immediate buff and debuff audio");
+            Require(!channels.PlayEffect(sound,50,true,false) && !channels.PlayEffect(sound,50,false,false),
+                "throttle repeat audio within each effect category");
+            channels.SetVolume(30);
+            pump();
+            Require(failure==null && channels.Combat.Playing==sound.Id && channels.Buff.Playing==sound.Id &&
+                channels.Debuff.Playing==sound.Id,"three concurrent wave outputs");
+            channels.Combat.Stop();
+            Require(channels.Buff.Playing!=null && channels.Debuff.Playing!=null,"combat dismissal preserves effect audio");
+            channels.Combat.Play(sound,30);
+            channels.StopEffects();
+            Require(channels.Combat.Playing!=null && channels.Buff.Playing==null && channels.Debuff.Playing==null &&
+                channels.PlayEffect(sound,30,false,false),"reset only effect audio and cooldowns");
+            Console.WriteLine("PASS independent combat, buff and debuff playback using three silent WAV outputs");
+        }
+        finally {channels.Combat.Stop();channels.StopEffects();}
+    }
+
     private static T Child<T>(DependencyObject parent) where T:DependencyObject
     {
         for (int i=0; i<VisualTreeHelper.GetChildrenCount(parent); i++)
@@ -84,7 +117,6 @@ static class AlertChecks
 
     public static void Run(string work, Action<Window,string> snapshot, Action pump)
     {
-        void Require(bool ok, string label) { if (!ok) throw new Exception(label); }
         void Click(Button button) { button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); pump(); }
         string dir = Path.Combine(work,"alerts");
         string extra = Path.GetFullPath("../../DBM_Alerts");
@@ -109,6 +141,7 @@ static class AlertChecks
         var catalog = new SoundCatalog(Path.Combine(dir,"Sounds"), extra);
         var library = new Library {Profiles=[new(),new() { Name="두 번째" }]};
         store.Save(library);
+        ConcurrentAudio(work,pump);
         string wav = Path.Combine(work,"사용자.wav");
         using (var writer = new WaveFileWriter(wav,new WaveFormat(44100,16,1))) writer.Write(new byte[22050],0,22050);
         Require(catalog.Import(wav) == "local/사용자.wav" && catalog.Import(wav) == "local/사용자 2.wav","non-destructive sound import");
