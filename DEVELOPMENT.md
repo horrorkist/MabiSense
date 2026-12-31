@@ -1,6 +1,14 @@
 # MabiSense 개발 안내
 
-현재 배포 버전은 v0.12.2이다. 작업 폴더의 이름에는 초기 버전명이 남아 있다. [보스 체력 감지와 자동 추천](README_v0.9.md), [알람 설정 및 정렬](README_v0.8.md), [영역 지정](README_v0.7.md), [프로필 사용법](README_v0.6.md)을 참고한다.
+현재 배포 버전은 v0.13.0이다. 작업 폴더의 이름에는 초기 버전명이 남아 있다. [보스 체력 감지와 자동 추천](README_v0.9.md), [알람 설정 및 정렬](README_v0.8.md), [영역 지정](README_v0.7.md), [프로필 사용법](README_v0.6.md)을 참고한다.
+
+## 화면 배치 편집
+
+[설계안](design/notice-layout-plan.md)과 [초기 시안](design/notice-layout-lab.html)을 참고한다. 제품에서는 LayoutEditorWindow가 프로필 복사본으로 화면을 구성하고 적용 시 검증한다. GameProfile.Display가 비어 있으면 기존 배치를 유지한다. Display.Items가 비어 있고 Overrides만 있는 경우에는 해당 규칙에만 사용자 스타일을 적용한다. 전투는 단계 ID와 체력, 효과는 EffectRule.Id로 재생 설정을 찾는다. Routes는 기본 표시 그룹에서 다른 그룹으로 옮긴 규칙만 기록한다.
+
+- NoticePresenter가 수명과 우선순위, NoticeVisual이 화면 표현, NoticeLayout이 동시 배치와 충돌 회피를 담당한다. 실제 감지와 사운드는 BossPanel·EffectPanel에서 처리한다.
+- DisplayGeometry는 물리 픽셀 사각형과 DIP 간격을 사용한다. CaptureLayout의 타일 계산은 가상 화면, DWM 썸네일과 그룹 분리에서 공유한다. 캡처 소스와 표시 위치는 별도로 유지한다.
+- `Checks.exe --display`로 새 편집기, 적용과 되돌리기, 표시 그룹, 개별 예외, 좌표, 만료 시간 제약과 화면 알림을 검사할 수 있다. 전체 테스트에도 포함된다.
 
 ## 작업 위치
 
