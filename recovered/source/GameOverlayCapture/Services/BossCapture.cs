@@ -75,8 +75,7 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
             return newer;
         }
         using var session=pool.CreateCaptureSession(item);
-        session.IsCursorCaptureEnabled=false;
-        session.StartCapture();
+        await CaptureSession.StartAsync(session,token).ConfigureAwait(false);
         var pixels=new byte[checked(size.Width*size.Height*4)];
         var buffer=pixels.AsBuffer();
         long since=Environment.TickCount64;

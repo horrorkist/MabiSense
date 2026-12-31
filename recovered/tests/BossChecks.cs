@@ -283,6 +283,27 @@ static class BossChecks
         });
     }
 
+    private static void CheckCaptureBorder(Target target, Action pump)
+    {
+        using var device=WindowSnapshot.CreateDevice();
+        var item=WindowSnapshot.Item(target.Handle);
+        using var pool=Windows.Graphics.Capture.Direct3D11CaptureFramePool.CreateFreeThreaded(device,
+            Windows.Graphics.DirectX.DirectXPixelFormat.B8G8R8A8UIntNormalized,1,item.Size);
+        using var session=pool.CreateCaptureSession(item);
+        var opening=Task.Run(()=>CaptureSession.StartAsync(session,default));
+        var timer=Stopwatch.StartNew();
+        while(!opening.IsCompleted && timer.ElapsedMilliseconds<15000) { pump();System.Threading.Thread.Sleep(15); }
+        if(!opening.IsCompleted) throw new TimeoutException("Windows capture permission timed out");
+        opening.GetAwaiter().GetResult();
+        Require(!session.IsCursorCaptureEnabled,"WGC cursor off");
+        if(OperatingSystem.IsWindowsVersionAtLeast(10,0,20348))
+        {
+            bool allowed=CaptureSession.BorderlessAllowed.GetAwaiter().GetResult();
+            Console.WriteLine($"WGC borderless allowed={allowed}, required={session.IsBorderRequired}");
+            Require(!allowed || !session.IsBorderRequired,"WGC honors border preference when allowed");
+        }
+    }
+
     public static void Live(string root,Func<string,Process> start,Action<Window,string> snapshot,Action pump)
     {
         string dir=Path.Combine(root,"boss");
@@ -317,6 +338,7 @@ static class BossChecks
         try
         {
             main.Show();
+            CheckCaptureBorder(target,pump);
             Click(main.AlertTab);
             Require(main.Alerts.Dungeons.SelectedIndex==1 && panel.IsVisible &&
                 panel.Stages.SelectedItem is BossStage { Id:"b2" },"restore selected dungeon");

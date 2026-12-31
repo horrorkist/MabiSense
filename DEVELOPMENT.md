@@ -1,11 +1,12 @@
 # MabiSense 개발 안내
 
-현재 배포 버전은 v0.10.2이다. 작업 폴더의 이름에는 초기 버전명이 남아 있다. [보스 체력 감지와 자동 추천](README_v0.9.md), [알람 설정 및 정렬](README_v0.8.md), [영역 지정](README_v0.7.md), [프로필 사용법](README_v0.6.md)을 참고한다.
+현재 배포 버전은 v0.10.3이다. 작업 폴더의 이름에는 초기 버전명이 남아 있다. [보스 체력 감지와 자동 추천](README_v0.9.md), [알람 설정 및 정렬](README_v0.8.md), [영역 지정](README_v0.7.md), [프로필 사용법](README_v0.6.md)을 참고한다.
 
 ## 작업 위치
 
 - `recovered/source/GameOverlayCapture.csproj`는 Windows x64 WPF 앱이다. 소스와 XAML, 매니페스트, 아이콘을 함께 유지한다.
 - `recovered/tests/Checks.csproj`는 Windows 화면 캡처, 오버레이, 연결과 설정 저장을 검사한다. 사용자 세션의 바탕 화면에서 실행한다. 실행 위치에 `check-*` 폴더를 생성한다.
+- Windows SDK 대상은 22000이며 최소 실행 버전은 19041이다. `WindowSnapshot`과 `BossCapture`는 세션마다 `CaptureSession.StartAsync`를 사용한다. 빌드 20348 이상에서는 최초 캡처 시 UI 스레드에서 [테두리 없는 캡처 권한](https://learn.microsoft.com/uwp/api/windows.graphics.capture.graphicscaptureaccess.requestaccessasync)을 요청한다. 최초 결과를 공유하고 허용된 경우에만 테두리를 끈다. 거부 또는 미지원 시 기본 방식으로 캡처한다.
 - `BossBarDetector`는 마비노기 체력바 테두리를 찾아 왼쪽 이름과 오른쪽 수치 영역을 제안한다. `BossAreaFinder`가 실시간 감지와 같은 OCR로 퍼센트를 확인한다. 테두리를 찾지 못하면 기존 문자 탐색으로 이어진다. `Checks.exe --ocr`에서 디버프 줄과 이동 가능한 버프 창이 함께 보이는 합성 장면을 검사한다.
 - `recovered/preview`에는 영역 지정과 아이콘 시안, 예시 이미지, 별도 미리보기 프로젝트가 있다.
 - 제품명과 실행 파일 이름은 MabiSense다. 기존 프로젝트 경로와 네임스페이스, 프로필 경로는 호환성을 위해 그대로 사용한다. 아이콘의 원본은 `recovered/preview/Artwork.cs`의 `Logo`다. 빌드한 `CapturePreview.exe --icons`를 빈 작업 폴더에서 실행하면 10개 크기의 ICO, 512px PNG, 비교용 시트를 생성한다. ICO와 PNG는 `recovered/source/assets`에 넣고 앱을 다시 빌드한다.
@@ -32,7 +33,7 @@ $dotnet = if (Test-Path '.\analysis_tools\dotnet\dotnet.exe') {
 Push-Location .\recovered\tests
 try {
     & $dotnet build .\Checks.csproj -c Release -r win-x64 --self-contained true
-    if ($LASTEXITCODE -eq 0) { & '.\bin\Release\net8.0-windows10.0.19041.0\win-x64\Checks.exe' }
+    if ($LASTEXITCODE -eq 0) { & '.\bin\Release\net8.0-windows10.0.22000.0\win-x64\Checks.exe' }
 } finally { Pop-Location }
 ```
 

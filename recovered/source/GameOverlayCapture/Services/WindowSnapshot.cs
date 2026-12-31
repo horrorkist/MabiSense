@@ -92,8 +92,7 @@ internal static class WindowSnapshot
         using var device=CreateDevice();
         using var pool=Direct3D11CaptureFramePool.CreateFreeThreaded(device,DirectXPixelFormat.B8G8R8A8UIntNormalized,1,size);
         using var session=pool.CreateCaptureSession(item);
-        session.IsCursorCaptureEnabled=false;
-        session.StartCapture();
+        await CaptureSession.StartAsync(session,token).ConfigureAwait(false);
         long deadline=Environment.TickCount64+3000;
         while(Environment.TickCount64<deadline)
         {
