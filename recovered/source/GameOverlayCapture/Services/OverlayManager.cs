@@ -226,6 +226,7 @@ public sealed class OverlayManager : IDisposable
         foreach (var (key,item) in display.Items.ToArray()) display.Items[key]=Rebase(item);
         if(display.Missing!=null) display.Missing=Rebase(display.Missing);
         if(display.Boost!=null) display.Boost=Rebase(display.Boost);
+        if(display.Party!=null) display.Party=Rebase(display.Party);
     }
 
     public void Remove(Layer[] items)

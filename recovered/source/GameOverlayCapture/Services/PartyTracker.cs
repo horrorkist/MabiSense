@@ -130,10 +130,15 @@ internal sealed class PartyTracker
             }
         foreach(var sample in samples)
         {
-            if(!members.TryGetValue(sample.Row,out var member) || member.Row.IsSelf!=sample.IsSelf ||
+            if(!members.TryGetValue(sample.Row,out var member) || member.Row.Life!=sample.Life || member.Row.IsSelf!=sample.IsSelf ||
                 BitOperations.PopCount(member.Row.NameBits^sample.NameBits)>6)
                 members[sample.Row]=member=new(sample);
             member.Last=nowMs;
+            if(sample.Life!=PartyLife.Alive)
+            {
+                member.Row=sample with { MusicId=null, March=false, SupportIds=[], MusicIds=[], DimIds=[], ExpiringIds=[], MissingIds=[] };
+                continue;
+            }
             // Vivace and Battlefield occupy a single logical slot. Keep the
             // existing song while both appear during a switch.
             int? song=sample.MusicId;

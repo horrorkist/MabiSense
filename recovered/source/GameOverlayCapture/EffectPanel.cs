@@ -33,7 +33,7 @@ public partial class EffectPanel : UserControl
     internal bool Editing {get;set;}
     private bool boost=>Groups.SelectedItem==BoostPage;
     private bool party=>Groups.SelectedItem==PartyPage;
-    internal string DisplayKey=>boost?"boost":boss?"debuff":"buff";
+    internal string DisplayKey=>party?"party":boost?"boost":boss?"debuff":"buff";
     private Row[] rows=[];
     private AlertSettings settings=null!;
     private BossPanel host=null!;
@@ -438,6 +438,7 @@ public partial class EffectPanel : UserControl
         trackers.Clear();
         ResetParty();
         host?.Notices.ClearMissing();
+        host?.Notices.ClearParty();
         boostState="게이지 확인 대기";
         boostTracker.Interrupt();
         foreach(var row in rows) if(row.Rule.Alert.Enabled) row.Show("대기");

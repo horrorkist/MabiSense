@@ -149,6 +149,8 @@ internal partial class LayoutEditorWindow
 
         if(Key=="missing" || !isolate && profile.Alerts.ShowMissingDebuffs && profile.Alerts.Debuffs.Active)
             DrawMissing();
+        if(Key=="party" || !isolate && profile.Alerts.Party is {Enabled:true,ShowOverlay:true})
+            DrawParty();
 
         // Match the runtime collision priority, so the most urgent lane keeps its place.
         if(play==null)
@@ -175,7 +177,7 @@ internal partial class LayoutEditorWindow
         UpdateStatus();
         PlayOne.Content=play==Key ? "■ 중지" : "▷ 선택 재생";
         PlayAll.Content=play=="*" ? "■ 중지" : "▷ 전체 재생";
-        PlayOne.IsEnabled=current.Layer==null && Key!="missing" && play!="*" && Mode!=PreviewMode.Empty && Item.Style.Visible;
+        PlayOne.IsEnabled=current.Layer==null && !DisplaySettings.Persistent(Key) && play!="*" && Mode!=PreviewMode.Empty && Item.Style.Visible;
         PlayAll.IsEnabled=(play==null || play=="*") && Mode!=PreviewMode.Empty &&
             PreviewLanes().Any(group=>Result.Get(group).Style.Visible);
         if(play!=null) StartPlayback(play);
@@ -277,6 +279,21 @@ internal partial class LayoutEditorWindow
     {
         foreach(var group in Result.Lanes()) yield return group;
         if(Key=="boost" || profile.Alerts.TuairimEnabled) yield return "boost";
+    }
+
+    private void DrawParty()
+    {
+        PartySample[] rows=[
+            new(1,192,true,[511,513],true),
+            new(2,680,true,[512,515]){ExpiringIds=[193,515]},
+            new(3,null,true,[511,512,513,515]){MissingIds=[680]},
+            new(4,192,false,[]){MissingIds=[193]}];
+        var item=Result.Get("party");
+        if(item.Place.Target=="boss" && bar==null) item=item with {Place=NoticeLayout.Fallback};
+        var r=PartyWindow.Bounds(item,rows.Length,client,TargetBox(item.Place.Target),dpi);
+        occupied.Add(r);
+        Put(new Viewbox{Child=PartyWindow.Panel(item,rows),Stretch=Stretch.Fill,Tag="party"},r,
+            choices.First(c=>c.Key=="party"));
     }
 
     private void DrawMissing()

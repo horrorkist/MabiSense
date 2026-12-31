@@ -22,7 +22,8 @@ internal partial class LayoutEditorWindow : Window
     private readonly nint clientHandle;
     private readonly GameProfile profile;
     private readonly List<Choice> choices = [new("combat","전투 알림"),new("buff","내 버프"),new("debuff","보스 디버프"),
-        new("missing","미적용 디버프"),new("boost","투아림")];
+        new("missing","미적용 디버프"),new("boost","투아림"),new("party","파티원 버프 현황")];
+    private readonly int captureTab;
     private readonly List<Snapshot> history=[];
     private readonly DispatcherTimer replay = new();
     private LayoutInspector inspector=null!;
@@ -47,6 +48,7 @@ internal partial class LayoutEditorWindow : Window
         profile=new() { Layers=ProfileService.Copy(source.Layers), Alerts=source.Alerts };
         Result=DisplaySettings.Draft(source);
         UseLegacy=source.Display is null or {Items.Count:0};
+        captureTab=choices.Count;
         choices.AddRange(profile.Layers.Select(l=>new Choice(l.Id,l.Label,l)));
         choices.AddRange(CustomChoices());
         current=choices.FirstOrDefault(c=>c.Key==selectedKey)??choices[0];
@@ -58,10 +60,10 @@ internal partial class LayoutEditorWindow : Window
         Search.TextChanged+=(_,_)=>Filter();
         Targets.DropDownOpened+=(_,_)=>TargetCoach.HideFor(profile);
         Targets.SelectionChanged+=(_,_)=>{ if(!choosing && Targets.SelectedItem is Choice c) Select(c); };
-        for(int i=0;i<6;i++)
+        for(int i=0;i<=captureTab;i++)
         {
-            var tab=new Button {Content=i==5?"캡처":choices[i].Label,Margin=new Thickness(0,0,4,0),
-                Padding=new Thickness(10,7,10,7),Tag=i,IsEnabled=i<5 || profile.Layers.Count>0};
+            var tab=new Button {Content=i==captureTab?"캡처":choices[i].Key=="party"?"파티 현황":choices[i].Label,Margin=new Thickness(0,0,4,0),
+                Padding=new Thickness(8,7,8,7),Tag=i,IsEnabled=i<captureTab || profile.Layers.Count>0};
             tab.Click+=(_,_)=>Select(choices[(int)tab.Tag]);
             if(!tab.IsEnabled) tab.ToolTip="오버레이를 만든 후 편집할 수 있습니다.";
             Tabs.Children.Add(tab);
@@ -147,12 +149,12 @@ internal partial class LayoutEditorWindow : Window
         Filter();
         foreach(Button tab in Tabs.Children)
         {
-            bool selected=(int)tab.Tag==(current.Layer!=null ? 5 : choices.FindIndex(c=>c.Key==Result.Kind(Key)));
+            bool selected=(int)tab.Tag==(current.Layer!=null ? captureTab : choices.FindIndex(c=>c.Key==Result.Kind(Key)));
             tab.SetResourceReference(BackgroundProperty,selected?"Selection":"Control");
             tab.SetResourceReference(ForegroundProperty,selected?"AccentText":"Ink");
         }
         HideMiddle.IsEnabled=selection.Layer is { IsGroup:true,Members.Count:>1 };
-        Inspect.IsEnabled=selection.Layer==null && Key!="missing";
+        Inspect.IsEnabled=selection.Layer==null && !DisplaySettings.Persistent(Key);
         if(!Inspect.IsEnabled) Inspect.IsChecked=false;
         PlayOne.IsEnabled=selection.Layer==null;
         SimulateHide();
@@ -241,7 +243,7 @@ internal partial class LayoutEditorWindow : Window
         Remember();
         var preset=DisplaySettings.Recommended();
         if(!legacy)
-            foreach(var key in DisplaySettings.Kinds.Append("missing").Append("boost"))
+            foreach(var key in DisplaySettings.Kinds.Append("missing").Append("boost").Append("party"))
                 Result.Items[key]=preset.Get(key);
         UseLegacy=legacy;
         if(legacy)

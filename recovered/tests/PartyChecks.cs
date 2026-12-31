@@ -57,6 +57,17 @@ internal static class PartyChecks
         tracker.Reset();
         Check(Hold(silent,6).Length==0 && Hold(silent with {NameBits=ulong.MaxValue},6).Length==0,
             "a replacement member has a fresh confirmation interval");
+        tracker.Reset();
+        var dead=silent with {Life=PartyLife.Dead};
+        Check(Hold(silent,7).Length==0 && Hold(dead,20).Length==0 &&
+            tracker.Rows.Single() is {Life:PartyLife.Dead,MissingIds:[],ExpiringIds:[]},
+            "death cancels a pending initial missing alert");
+        Check(Enumerable.Range(0,16).SelectMany(i=>See(i%2==0?dead:player with {Life=PartyLife.Dead})).Count()==0,
+            "residual music and support icons cannot trigger a warning on a black bar");
+        Check(Hold(silent,7).Length==0 && Hold(silent,6).Length==2 && Hold(silent,12).Length==0,
+            "revival starts a fresh confirmation and alerts only once");
+        Check(Hold(silent with {Life=PartyLife.Unknown},16).Length==0,
+            "an unreadable bar does not alert");
         Synthetic();
     }
 
@@ -107,6 +118,27 @@ internal static class PartyChecks
             {Row:3,MusicId:192,March:false,SupportIds:[]}],"independent numbered rows at nonzero client offset");
         Check(PartyScan.Read(p,stride,client).Length==0 && PartyScan.Read(p,stride,client,area with {Width=150}).Length==0,
             "auto requires party title and clipped columns cannot look missing");
+        void EmptyBar(int y)
+        {
+            for(int x=17;x<=118;x++)
+                for(int dy=12;dy<16;dy++)
+                    Fill(x,y+dy,dy==12 || x==17 || x==118?0xaaaabb:0x050505);
+        }
+        EmptyBar(26);
+        var down=PartyScan.Read(p,stride,client,area);
+        Check(down is [{Life:PartyLife.Alive},{Life:PartyLife.Dead},{Life:PartyLife.Alive,Row:3}],
+            "black middle bar does not hide the next player");
+        var tracker=new PartyTracker();
+        var alerts=Enumerable.Range(0,12).SelectMany(i=>tracker.Observe(down,i*200)).ToArray();
+        Check(alerts is [{Row:1,CatalogId:680},{Row:3,CatalogId:193}],
+            "only living members trigger missing music");
+        for(int x=17;x<=118;x++) Fill(x,26+12,0);
+        Check(PartyScan.Read(p,stride,client,area) is [{Life:PartyLife.Alive},{Life:PartyLife.Dead},{Life:PartyLife.Alive,Row:3}],
+            "a dark scene behind the middle black bar preserves row numbers");
+        EmptyBar(26);
+        EmptyBar(4);
+        Check(PartyScan.Read(p,stride,client,area) is [{Life:PartyLife.Dead},{Life:PartyLife.Dead},{Row:3,Life:PartyLife.Alive}],
+            "manual area keeps the first two rows when both are down");
         Array.Clear(p);
         Check(PartyScan.Read(p,stride,client,area).Length==0,"covered panel is unknown");
     }
@@ -121,10 +153,14 @@ internal static class PartyChecks
         foreach(var area in new RectData?[]{null,new(5,168,280,60)})
         {
             var rows=PartyScan.Read(pixels,w,new(0,0,w,h),area);
-            Check(rows is [{IsSelf:true,Row:1}] && rows[0].March==music && (music
+            Check(rows is [{IsSelf:true,Row:1,Life:PartyLife.Alive}] && rows[0].March==music && (music
                 ? rows[0].MusicIds.SequenceEqual(new[]{192,680}) && rows[0].DimIds.SequenceEqual(new[]{511,512,513,515})
                 : rows[0].MusicId==null && rows[0].SupportIds.Length==0),
                 (area==null?"auto":"manual")+" "+Path.GetFileName(path));
         }
+        for(int y=182;y<=184;y++) Array.Clear(pixels,(y*w+18)*4,100*4);
+        foreach(var area in new RectData?[]{null,new(5,168,280,60)})
+            Check(PartyScan.Read(pixels,w,new(0,0,w,h),area) is [{Life:PartyLife.Dead,Row:1}],
+                (area==null?"auto":"manual")+" simulated black bar "+Path.GetFileName(path));
     }
 }

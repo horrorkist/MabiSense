@@ -95,6 +95,7 @@ public sealed class AlertSettings
 public sealed class PartyBuffSettings
 {
     public bool Enabled {get;set;}
+    public bool ShowOverlay {get;set;}=true;
     public bool IncludeSelf {get;set;}
     public bool Music {get;set;}=true;
     public bool March {get;set;}=true;

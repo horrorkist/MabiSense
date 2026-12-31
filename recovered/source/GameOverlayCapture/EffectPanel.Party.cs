@@ -29,6 +29,7 @@ public partial class EffectPanel
         PartyMarch.IsChecked=options.March;
         PartySupport.IsChecked=options.Support;
         PartySelf.IsChecked=options.IncludeSelf;
+        PartyOverlay.IsChecked=options.ShowOverlay;
         loadingParty=true;
         try
         {
@@ -66,6 +67,8 @@ public partial class EffectPanel
         options.March=PartyMarch.IsChecked==true;
         options.Support=PartySupport.IsChecked==true;
         options.IncludeSelf=PartySelf.IsChecked==true;
+        options.ShowOverlay=PartyOverlay.IsChecked==true;
+        if(!options.ShowOverlay) host.Notices.ClearParty();
         if(options.Enabled && host.GameTarget is {} target && string.IsNullOrEmpty(host.DisplayProfile.GamePath))
             host.DisplayProfile.GamePath=target.Path;
         if(sender==PartyEnable) SaveChanges();
@@ -122,6 +125,7 @@ public partial class EffectPanel
         var options=settings.Party;
         var now=reading.SampledAt??Environment.TickCount64;
         var alerts=partyTracker.Observe(reading.Party??[],now);
+        if(!Editing) host.Notices.UpdateParty(host.DisplayProfile,target.Handle,partyTracker.Rows);
         if(party && IsVisible) RenderParty();
         foreach(var group in alerts.Where(a=>options.Watches(a.CatalogId) && (options.IncludeSelf || !a.IsSelf))
             .GroupBy(a=>(a.CatalogId,a.Missing)))
@@ -161,8 +165,7 @@ public partial class EffectPanel
     {
         var options=settings.Party;
         var members=partyTracker.Rows;
-        string key=$"{options.Enabled}/{options.IncludeSelf}/"+string.Join(";",members.Select(m=>
-            $"{m.Row}/{m.IsSelf}/{m.MusicId}/{m.March}/{string.Join(',',m.SupportIds)}/{string.Join(',',m.ExpiringIds)}/{string.Join(',',m.MissingIds)}"));
+        string key=$"{options.Enabled}/{options.IncludeSelf}/"+PartyWindow.Signature(members);
         if(key==partyView) return;
         partyView=key;
         PartyRows.Children.Clear();
@@ -204,6 +207,13 @@ public partial class EffectPanel
             }
             Image PartyIcon(int id)=>new(){Source=PartyScan.Icon(id),Width=20,Height=20,Margin=new(0,0,6,0),ToolTip=PartyScan.Name(id)};
             Cell(Label(member.Row+(member.IsSelf?"번 · 나":"번")),0);
+            if(member.Life!=PartyLife.Alive)
+            {
+                row.Opacity=.48;
+                for(int col=1;col<4;col++) Cell(Label("—"),col);
+                PartyRows.Children.Add(row);
+                continue;
+            }
             Slot(1,member.MusicId,680);
             Slot(2,member.March?193:null,193);
             var support=new WrapPanel();

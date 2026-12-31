@@ -991,9 +991,16 @@ internal static class EffectChecks
             Check(panel.PartyRows.Children.Count==4 && panel.PartyCount.Text=="4명" &&
                 panel.PartyFeedback.Text.Contains("미적용"),"party list shows members and missing music alerts");
             snapshot(main,"party-buffs");
+            var partyHud=Application.Current.Windows.OfType<PartyWindow>().Single();
+            Check(partyHud.IsVisible && !partyHud.IsHitTestVisible && !partyHud.ShowActivated &&
+                panel.DisplayKey=="party","persistent party HUD is independent of timed notices");
+            snapshot(partyHud,"party-overlay");
+            panel.PartyOverlay.IsChecked=false;
+            panel.PartyOverlay.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Check(!partyHud.IsVisible && profile.Party.Enabled,"hiding party HUD leaves alerts enabled");
             ProfileService.Export((GameProfile)main.Profiles.SelectedItem,exported);
             var party=store.ReadProfile(exported).Alerts.Party;
-            Check(party.Enabled && party.Sound==PatternAlert.Silent && !party.IncludeSelf,"portable party preferences");
+            Check(party.Enabled && !party.ShowOverlay && party.Sound==PatternAlert.Silent && !party.IncludeSelf,"portable party preferences");
             profile.Party.Enabled=false;
             panel.Pause();
         }

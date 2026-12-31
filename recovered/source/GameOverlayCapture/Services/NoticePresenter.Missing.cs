@@ -9,12 +9,12 @@ using GameOverlayCapture.Native;
 
 namespace GameOverlayCapture.Services;
 
-internal sealed class MissingWindow : Window
+internal abstract class HudWindow : Window
 {
     private readonly Viewbox frame=new();
     private readonly nint handle;
 
-    internal MissingWindow()
+    protected HudWindow()
     {
         WindowStyle=WindowStyle.None;
         AllowsTransparency=true;
@@ -29,13 +29,17 @@ internal sealed class MissingWindow : Window
             NativeMethods.WS_EX_TRANSPARENT|NativeMethods.WS_EX_TOOLWINDOW|NativeMethods.WS_EX_NOACTIVATE));
     }
 
-    internal void SetIcons(Canvas panel)=>frame.Child=panel;
+    internal void SetPanel(FrameworkElement panel)=>frame.Child=panel;
     internal void Place(RectData r)
     {
         CoordinateService.Place(handle,r);
         if(!IsVisible) { Show();CoordinateService.Place(handle,r); }
     }
 
+}
+
+internal sealed class MissingWindow : HudWindow
+{
     internal static Canvas Icons(EffectRule[] rules,LayoutItem item)
     {
         int columns=Math.Min(item.Columns,rules.Length);
@@ -92,7 +96,7 @@ internal sealed partial class NoticePresenter
         missingRules=rules;
         missingLayout=item;
         missingWindow??=new();
-        missingWindow.SetIcons(MissingWindow.Icons(rules,item));
+        missingWindow.SetPanel(MissingWindow.Icons(rules,item));
         timer.Start();
         Refresh();
     }
@@ -115,6 +119,6 @@ internal sealed partial class NoticePresenter
         missingRules=[];
         missingLayout=null;
         missingWindow?.Hide();
-        if(active.Count==0) timer.Stop();
+        if(Idle) timer.Stop();
     }
 }

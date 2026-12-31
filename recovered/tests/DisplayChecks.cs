@@ -164,6 +164,19 @@ internal static class DisplayChecks
             pump();
             Check(Has("missing") && !editor.PlayOne.IsEnabled,"editable persistent missing-icon strip");
             snapshot(Window.GetWindow(editor.Stage),"missing-placement");
+            editor.Targets.SelectedIndex=5;
+            pump();
+            Check(Has("party") && !editor.PlayOne.IsEnabled,"party HUD can be edited while disabled");
+            snapshot(Window.GetWindow(editor.Stage),"party-placement");
+            Viewbox PartyBox()=>editor.Stage.Children.OfType<Viewbox>().Single(v=>Equals(v.Tag,"party"));
+            var before=PartyBox();
+            var size=Descendants<Slider>(editor.InspectorView).Single(x=>AutomationProperties.GetName(x)=="크기");
+            size.Value=120;
+            pump();
+            var after=PartyBox();
+            Check(after.Width>before.Width && Math.Abs(Canvas.GetLeft(before)+before.Width-Canvas.GetLeft(after)-after.Width)<1 &&
+                editor.Result.Get("party").Style.Scale==120 && editor.Result.Get("buff").Style.Scale!=120,
+                "resizing party HUD keeps its right anchor and independent buff settings");
             editor.Targets.SelectedIndex=4;
             pump();
             Check(client.Y!=0 && !Has("투아림") && editor.RegionHint.Text.Contains("투아림 영역 미지정") &&
@@ -416,6 +429,7 @@ internal static class DisplayChecks
         var hud=DisplaySettings.Draft(hudProfile);
         hud.Items["missing"]=hud.Get("missing") with {Columns=5,CellSize=44};
         hud.Items["boost"]=hud.Get("boost") with {Place=new(Y:105)};
+        hud.Items["party"]=hud.Get("party") with {Place=new(X:155,Y:130),Style=new(){Scale=125,Opacity=75}};
         hud.ApplyTo(hudProfile,true);
         hudProfile.Alerts.TuairimEnabled=true;
         hudProfile.Alerts.TuairimThreshold=87;
@@ -423,6 +437,8 @@ internal static class DisplayChecks
         var hudFile=Path.Combine(folder,"hud.json");
         ProfileService.Export(hudProfile,hudFile);
         var savedHud=new ProfileService(folder,1).ReadProfile(hudFile);
+        Check(savedHud.Display?.Party is {Place.X:155,Place.Y:130,Style.Scale:125,Style.Opacity:75},
+            "independent party position and scale survive a profile round trip");
         Check(savedHud.Display is {Items.Count:0,Missing.Columns:5,Missing.CellSize:44,Boost.Place.Y:105} &&
             savedHud.Alerts.TuairimEnabled && savedHud.Alerts.TuairimThreshold==87 && savedHud.Alerts.TuairimArea==hudProfile.Alerts.TuairimArea,
             "HUD placements and gauge crop round trip without changing classic alerts");
@@ -513,8 +529,10 @@ internal static class DisplayChecks
         using var manager=new OverlayManager(new Library{Profiles=[profile]},()=>0);
         layout.Boost=layout.Get("boost") with {Place=new(group.Id)};
         layout.Missing=layout.Get("missing") with {Place=new(group.Id)};
+        layout.Party=layout.Get("party") with {Place=new(group.Id)};
         manager.Remove([group]);
         Check(layout.Boost.Place.Target=="client" && layout.Missing.Place.Target=="client","deleted group releases HUD links");
+        Check(layout.Party.Place.Target=="client","deleted group releases party HUD link");
         Check(follower.Layout?.Place.Target=="absolute" && layout.Get("buff").Place.Target=="client","deleted group releases capture and alert links");
     }
 }

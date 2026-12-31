@@ -6,8 +6,11 @@ using GameOverlayCapture.Models;
 
 namespace GameOverlayCapture.Services;
 
+internal enum PartyLife { Alive, Dead, Unknown }
+
 internal sealed record PartySample(int Row,int? MusicId,bool March,int[] SupportIds,bool IsSelf=false)
 {
+    internal PartyLife Life {get;init;}=PartyLife.Alive;
     internal int[] ExpiringIds {get;init;}=[];
     internal int[] MissingIds {get;init;}=[];
     internal int[] MusicIds {get;init;}=[];
@@ -66,6 +69,26 @@ internal static class PartyScan
             return pixels[i+2]>150 && pixels[i+1]<100 && pixels[i]>95 &&
                 pixels[i+2]-pixels[i+2+pitch]>=15 && pixels[i+2+pitch]-pixels[i+2+2*pitch]>=20;
         }
+        // The party HP strip spans 100 x 3 px. The first and last columns
+        // are shaded caps. Check the fill independently of any lingering icons.
+        PartyLife Life(int x,int y)
+        {
+            if(Health(x+1,y)) return PartyLife.Alive;
+            int black=0;
+            for(int dx=1;dx<99;dx++)
+            {
+                int i=At(x+dx,y+13);
+                if(!Dark(i) || !Dark(i+pitch) || !Dark(i+2*pitch)) continue;
+                black++;
+            }
+            return black>=94 ? PartyLife.Dead : PartyLife.Unknown;
+        }
+        bool BlackStart(int x,int y)
+        {
+            int i=At(x,y+13);
+            return Dark(i) && !Dark(i-4) && !Dark(i+400) &&
+                !Dark(i+200-pitch) && Life(x,y)==PartyLife.Dead;
+        }
         bool Label(int x,int y,out bool self,out ulong bits)
         {
             int yellow=0,white=0,number=0;
@@ -100,18 +123,34 @@ internal static class PartyScan
         if(origin<0 && area!=null)
             for(int y=top;y<=bottom-16 && origin<0;y++)
                 for(int x=left+10;x<=right-230;x++)
-                    if(Health(x,y) && !Health(x-1,y) && Health(x+3,y) && Label(x,y,out _,out _))
+                    if((Health(x,y) && !Health(x-1,y) || BlackStart(x,y)) && Label(x,y,out _,out _))
                     {
                         // The native HP strip starts with one shaded cap.
                         int cap=At(x-1,y+15);
-                        origin=x>left+10 && pixels[cap+2] is >100 and <160 &&
+                        origin=Health(x,y) && x>left+10 && pixels[cap+2] is >100 and <160 &&
                             pixels[cap+1]<65 && pixels[cap]>65 ? x-1 : x;
                         start=y;
                         break;
                     }
         if(origin<0) return [];
+        // A black strip can merge into a dark scene. Where its edge is lost,
+        // use the next intact strip and the intervening labels to infer pitch.
+        int RowPitch()
+        {
+            for(int distance=1;distance<=3;distance++)
+                for(int dy=16;dy<=34 && start+distance*dy<=bottom-16;dy++)
+                {
+                    int y=start+distance*dy;
+                    if(!(Health(origin+1,y) || BlackStart(origin,y)) || !Label(origin,y,out _,out _)) continue;
+                    bool valid=true;
+                    for(int n=1;n<distance;n++)
+                        if(!Label(origin,start+n*dy,out _,out _)) {valid=false;break;}
+                    if(valid) return dy;
+                }
+            return 0;
+        }
         var rows=new List<PartySample>();
-        int step=0;
+        int step=RowPitch();
         for(int y=start;y<=bottom-16 && rows.Count<16;)
         {
             if(!Label(origin,y,out bool self,out ulong bits)) break;
@@ -124,18 +163,13 @@ internal static class PartyScan
                 active.Add(id);
                 if(faint) dim.Add(id);
             }
-            if(active.Count==0 && !Health(origin+1,y)) break;
+            var life=Life(origin,y);
+            if(active.Count==0 && life==PartyLife.Unknown && step==0) break;
             int[] music=active.Where(id=>id is 192 or 680).Distinct().ToArray();
             rows.Add(new(rows.Count+1,music.Length>0 ? music[0] : null,active.Contains(193),
-                active.Where(SupportIds.Contains).Distinct().ToArray(),self){NameBits=bits,MusicIds=music,DimIds=dim.ToArray()});
-            if(step==0)
-            {
-                for(int dy=16;dy<=34 && y+dy<=bottom-16;dy++)
-                    if(Health(origin+1,y+dy) && Label(origin,y+dy,out _,out _)) {step=dy;break;}
-                if(step==0) break;
-            }
+                active.Where(SupportIds.Contains).Distinct().ToArray(),self){Life=life,NameBits=bits,MusicIds=music,DimIds=dim.ToArray()});
+            if(step==0) break;
             y+=step;
-            if(y<=bottom-16 && !Health(origin+1,y)) break;
         }
         return rows.ToArray();
     }

@@ -340,6 +340,7 @@ public partial class MainWindow : Window
         manager.SetPicking(true);
         Effects.Editing=true;
         Alerts.Boss.Notices.ClearMissing();
+        Alerts.Boss.Notices.ClearParty();
         try
         {
             var editor=new LayoutEditorWindow(profile,game?.Handle??0,key,manager.Targets.ReadForeground){Owner=this};

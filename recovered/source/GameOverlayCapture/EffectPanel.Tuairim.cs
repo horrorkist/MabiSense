@@ -17,7 +17,7 @@ public partial class EffectPanel
     private nint boostTarget;
     private bool loadingBoost;
 
-    private void EditHud(object sender,RoutedEventArgs e)=>Main.OpenLayout(boost?"boost":"missing");
+    private void EditHud(object sender,RoutedEventArgs e)=>Main.OpenLayout(party?"party":boost?"boost":"missing");
 
     private void ToggleMissing(object sender,RoutedEventArgs e)
     {

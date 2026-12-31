@@ -37,6 +37,11 @@ internal sealed class LayoutInspector : StackPanel
             Range("한 줄 개수",1,24,1,()=>value.Columns,i=>Set(value with {Columns=i}),"개");
             Range("간격",0,32,1,()=>value.Gap,i=>Set(value with {Gap=i}));
         }
+        else if(key=="party")
+        {
+            Range("크기",60,160,5,()=>StyleValue.Scale,i=>StyleEdit(StyleValue with {Scale=i}),"%");
+            Range("배경 불투명도",0,100,5,()=>StyleValue.Opacity,i=>StyleEdit(StyleValue with {Opacity=i}),"%");
+        }
         else if(layer==null) Appearance(key,ruleOnly);
         if(!ruleOnly)
         {

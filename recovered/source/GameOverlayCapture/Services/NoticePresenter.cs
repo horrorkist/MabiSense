@@ -76,7 +76,7 @@ internal sealed partial class NoticePresenter
     private void Refresh()
     {
         Expire();
-        if((active.Count==0 && missingRules.Length==0) || profile==null) return;
+        if(Idle || profile==null) return;
         if(!NativeMethods.IsWindowVisible(anchor) || !DisplayGeometry.TryClient(anchor,out var client))
         {
             Stop();
@@ -92,6 +92,7 @@ internal sealed partial class NoticePresenter
         }
         RectData? boss=DisplayGeometry.Boss(profile,client);
         if(missingRules.Length>0) occupied.Add(PlaceMissing(profile,client,dpi));
+        if(partyCount>0) occupied.Add(PlaceParty(profile,client,dpi));
         if(display is {Items.Count:>0})
         {
             if(boss!=null) occupied.Add(boss);
@@ -117,13 +118,14 @@ internal sealed partial class NoticePresenter
         active.Remove(e);
         e.Window.Dismiss();
         free.Push(e.Window);
-        if(active.Count==0 && missingRules.Length==0) timer.Stop();
+        if(Idle) timer.Stop();
     }
 
     internal void DismissBoss()=>Dismiss(true);
     internal void DismissEffects()
     {
         ClearMissing();
+        ClearParty();
         Dismiss(false);
     }
     private void Dismiss(bool boss)
@@ -136,6 +138,9 @@ internal sealed partial class NoticePresenter
     {
         timer.Stop();
         ClearMissing();
+        ClearParty();
+        partyWindow?.Close();
+        partyWindow=null;
         missingWindow?.Close();
         missingWindow=null;
         foreach(var e in active.ToArray()) Release(e);
