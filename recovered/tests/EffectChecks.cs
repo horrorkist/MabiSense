@@ -71,7 +71,7 @@ internal static class EffectChecks
             .Count(r=>EffectScan.SameIcon(r,Icon(id)))==1;
         Check(new[]{192,193,680,511,177,63,1150,435,1040,1186,1225,645,406,407,408,59,1164,1165,1166,392,504,912,913,211,1138,1026}.All(Included)
             && catalog.Where(e=>e.Rule.Arcana!=null).All(e=>Included(e.Id)) &&
-            buffs.Concat(debuffs).All(r=>r.Valid && r.Alert.Enabled && r.When==Icon(r.CatalogId).When),
+            buffs.Concat(debuffs).All(r=>r.Valid && r.Alert.Enabled==(r.CatalogId is not (1026 or 1176)) && r.When==Icon(r.CatalogId).When),
             $"unique default effects ({buffs.Count} buffs, {debuffs.Count} debuffs) including Hanged Man");
         Check(catalog.Single(e=>e.Id==1026).Matches("매달린남자") && Icon(1026).Name.Contains("공통"),"shared card shown by name");
         var migrated=new AlertSettings();
@@ -109,6 +109,21 @@ internal static class EffectChecks
         existing.Normalize(true);
         Check(debuffs.Count==9 && Included(1176) && existing.Rules.Count==2 && existing.Rules[1].CatalogId==1176
             && existing.Rules[1].When==EffectTiming.Expiry && existing.Rules[1].Alert.Sound==null,"add Dissonance once without restoring other defaults");
+        Check(!existing.Rules[1].Alert.Enabled,"Dissonance off when added to legacy list");
+        var enabledPair=new EffectGroup {DefaultsAdded=true,DefaultRevision=1,Enabled=true,Rules=[
+            Icon(1026) with {CatalogId=0,Alert=new()},Icon(1176) with {Alert=new()}]};
+        enabledPair.Normalize(true);
+        Check(!enabledPair.Active && enabledPair.Enabled && enabledPair.Rules.Count==2 &&
+            enabledPair.Rules.All(r=>!r.Alert.Enabled),"disable both unchanged defaults without touching master switch");
+        enabledPair.Rules[0]=enabledPair.Rules[0] with {Alert=new()};
+        enabledPair.Rules.RemoveAt(1);
+        var optedIn=ProfileService.Copy(enabledPair);
+        optedIn.Normalize(true);
+        Check(optedIn.Active && optedIn.Rules.Single().CatalogId==1026,"keep manual opt-in and deletion across reload");
+        var userSound=Icon(1176) with {Alert=new(true,"tone/2")};
+        var configured=new EffectGroup {DefaultsAdded=true,DefaultRevision=1,Rules=[userSound]};
+        configured.Normalize(true);
+        Check(configured.Rules.Single()==userSound,"keep customized active Dissonance and missing Hanged Man");
         existing.Rules.RemoveAt(1);
         existing=ProfileService.Copy(existing);
         existing.Normalize(true);
@@ -198,6 +213,10 @@ internal static class EffectChecks
             defaults.Buffs.SelectedArcana="다크 메이지";
             defaults.Buffs.Area=settings.Buffs.Area;
             defaults.Buffs.Enabled=defaults.Debuffs.Enabled=true;
+            var initial=new EffectScan(defaults,width,height).Read(pixels,width,new(0,0,width,height),new(null,"",100,"",0,"고목의 페타크"),default);
+            Check(initial.Count(s=>s.Boss)==7 && initial.All(s=>s.Rule.CatalogId is not (1026 or 1176)),
+                "optional debuffs excluded from scan by default");
+            defaults.Debuffs.Rules=defaults.Debuffs.Rules.Select(r=>r with {Alert=new()}).ToList();
             var allScan=new EffectScan(defaults,width,height);
             var watch=Stopwatch.StartNew();
             var all=allScan.Read(pixels,width,new(0,0,width,height),new(null,"",100,"",0,"고목의 페타크"),default);
@@ -474,6 +493,10 @@ internal static class EffectChecks
             editor.Show();pump();
             Check(editor.Condition.SelectedIndex==(int)EffectTiming.Expiry && editor.Choices.SelectedItem?.GetType().GetProperty("Source")?.GetValue(editor.Choices.SelectedItem)?.ToString()=="Debuff",
                 "Dissonance editor uses Debuff as default preview");
+            Check(editor.EnabledBox.IsChecked==false,"Dissonance editor initially disabled");
+            editor.EnabledBox.IsChecked=true;
+            Click(editor.Defaults);
+            Check(editor.EnabledBox.IsChecked==false,"restore disables optional debuff");
             snapshot(editor,"dissonance");
             editor.Close();
             snapshot(main,"default-debuffs");

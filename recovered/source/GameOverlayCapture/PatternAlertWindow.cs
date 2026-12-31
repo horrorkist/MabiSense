@@ -136,7 +136,7 @@ public partial class PatternAlertWindow : Window
 
     private void Restore(object sender,RoutedEventArgs e)
     {
-        LoadOptions(PatternAlert.Default);
+        LoadOptions(effect==null ? PatternAlert.Default : EffectCatalog.Lookup(effect)?.Rule.Alert??PatternAlert.Default);
         if(effect!=null)
         {
             Condition.SelectedIndex=(int)EffectCatalog.Recommend(effect,debuff);

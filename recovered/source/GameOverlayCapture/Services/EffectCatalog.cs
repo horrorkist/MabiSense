@@ -68,18 +68,29 @@ internal static class EffectCatalog
 
     internal static void AddDefaults(EffectGroup group,bool boss)
     {
-        // Profiles that already had the original defaults receive only newer effects.
-        // Respect previous deletions and existing choices including muted rules.
-        const int revision=1;
+        // Never re-add a deleted effect or reapply an old default after a user opted in.
+        const int revision=2;
         if(group.DefaultsAdded && (!boss || group.DefaultRevision>=revision)) return;
         var defaults=(boss ? bossDefaults : selfDefaults).Value;
         foreach(var rule in defaults)
         {
-            if(group.DefaultsAdded && rule.CatalogId!=1176) continue;
-            if(group.Rules.Count>=EffectGroup.MaxRules) break;
-            if(group.Rules.Any(r=>r.Name.Replace(" ","")==rule.Name.Replace(" ","") ||
-                EffectScan.SameIcon(r,rule))) continue;
-            group.Rules.Add(rule with {Pixels=rule.Pixels.ToArray()});
+            if(group.DefaultsAdded && rule.Alert.Enabled) continue;
+            int index=group.Rules.FindIndex(r=>r.Name.Replace(" ","")==rule.Name.Replace(" ","") ||
+                EffectScan.SameIcon(r,rule));
+            if(index>=0)
+            {
+                var saved=group.Rules[index];
+                // Only the unmodified v0.12.1 defaults are changed. Older rules
+                // may predate CatalogId, so also verify the original name and icon.
+                if(boss && !rule.Alert.Enabled && saved.Alert==PatternAlert.Default &&
+                   saved.Name==rule.Name && saved.When==rule.When && saved.Pixels.AsSpan().SequenceEqual(rule.Pixels))
+                    group.Rules[index]=saved with {CatalogId=rule.CatalogId,Alert=rule.Alert};
+                continue;
+            }
+            // Dissonance was first added in revision 1.
+            if(group.DefaultsAdded && (group.DefaultRevision>=1 || rule.CatalogId!=1176)) continue;
+            if(group.Rules.Count<EffectGroup.MaxRules)
+                group.Rules.Add(rule with {Pixels=rule.Pixels.ToArray()});
         }
         group.DefaultsAdded=true;
         if(boss) group.DefaultRevision=revision;
@@ -162,7 +173,8 @@ internal static class EffectCatalog
             }
             bool boss=row[0]=="boss";
             string? arcana=!boss && Arcanas.Contains(row[2]) ? row[2] : null;
-            var rule=new EffectRule(row[3],16,16,pixels,new(),Timing:Enum.Parse<EffectTiming>(row[6]),Arcana:arcana,CatalogId:id);
+            var alert=boss && id is 1026 or 1176 ? new PatternAlert(false) : PatternAlert.Default;
+            var rule=new EffectRule(row[3],16,16,pixels,alert,Timing:Enum.Parse<EffectTiming>(row[6]),Arcana:arcana,CatalogId:id);
             result.Add(new(boss,id,row[2],rule,row[5],arcana==null ? null : row[7],row.ElementAtOrDefault(7)=="legacy"));
         }
         return result.ToArray();
