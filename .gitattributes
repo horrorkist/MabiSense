@@ -1,0 +1,17 @@
+* text=auto
+.gitattributes text eol=lf
+.gitignore text eol=lf
+*.cs text eol=lf
+*.csproj text eol=lf
+*.xaml text eol=lf
+*.manifest text eol=lf
+*.md text eol=lf
+*.html text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.png binary
+*.ico binary
+*.ogg binary
+# Preserve upstream attribution files and the original file hashes.
+DBM_Alerts/**/*.txt -text -whitespace
+DBM_Alerts/LICENSE -text -whitespace

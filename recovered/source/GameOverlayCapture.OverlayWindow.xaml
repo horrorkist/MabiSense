@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window x:Class="GameOverlayCapture.OverlayWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Overlay" WindowStyle="None" AllowsTransparency="True" Background="#00FFFFFF" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize" Topmost="True" xmlns:gameoverlaycapture="clr-namespace:GameOverlayCapture;assembly=MabiSense">
+  <Grid Name="RootGrid" Background="#01000000">
+    <TextBlock Name="Empty" Foreground="White" Background="#DB17273D" Text="빈 그룹" HorizontalAlignment="Center" VerticalAlignment="Center" />
+    <Thumb Name="Grip" Width="15" Height="15" Cursor="SizeNWSE" HorizontalAlignment="Right" VerticalAlignment="Bottom" DragDelta="Resize" Background="#00C8FF"/>
+    <Border IsHitTestVisible="False" Name="EditBorder" BorderBrush="#FF00C8FF" BorderThickness="2" Visibility="Collapsed" />
+    <FrameworkElement.ContextMenu>
+      <ContextMenu>
+        <MenuItem Header="편집 모드 켜기/끄기" Click="ToggleEditMode_Click" />
+        <MenuItem Name="Exact" Header="정확한 크기 지정..." Click="SetExactSize_Click" />
+        <MenuItem Header="투명도 +10%" Click="IncreaseOpacity_Click" />
+        <MenuItem Header="투명도 -10%" Click="DecreaseOpacity_Click" />
+        <Separator />
+        <MenuItem Name="Remove" Header="이 오버레이 제거" Click="RemoveOverlay_Click" />
+      </ContextMenu>
+    </FrameworkElement.ContextMenu>
+  </Grid>
+</Window>

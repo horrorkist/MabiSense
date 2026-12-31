@@ -1,0 +1,92 @@
+﻿[
+    {
+        "path":  "DBM-Core/sounds/AirHorn.ogg",
+        "size":  27290,
+        "sha":  "a782682f5fbe609b2a2221dba3548545f974cbb6"
+    },
+    {
+        "path":  "DBM-Core/sounds/BlakbyrdAlerts/Alert1.ogg",
+        "size":  29572,
+        "sha":  "ea5f05a835e9cceaeea0e8cc19cc176cf79c42dc"
+    },
+    {
+        "path":  "DBM-Core/sounds/BlakbyrdAlerts/Alert2.ogg",
+        "size":  24703,
+        "sha":  "2f118baffda0918c758fed52b60e994cecafe87a"
+    },
+    {
+        "path":  "DBM-Core/sounds/BlakbyrdAlerts/Alert3.ogg",
+        "size":  16696,
+        "sha":  "8cff2937eb02c38a65c7a6d084884fcbadccc0f3"
+    },
+    {
+        "path":  "DBM-Core/sounds/ClassicSupport/BLACK_Illidan_04.ogg",
+        "size":  35866,
+        "sha":  "0e2e87098d9362bbea69e35262c2b7fe5e398077"
+    },
+    {
+        "path":  "DBM-Core/sounds/ClassicSupport/HoodWolfTransformPlayer01.ogg",
+        "size":  36768,
+        "sha":  "54101238de159b181ca9e15940fe1c2ac55dbdc0"
+    },
+    {
+        "path":  "DBM-Core/sounds/ClassicSupport/KILJAEDEN02.ogg",
+        "size":  15410,
+        "sha":  "998a792e92a0595730101ea0ef978fb92c43184c"
+    },
+    {
+        "path":  "DBM-Core/sounds/ClassicSupport/UR_Algalon_BHole01.ogg",
+        "size":  23268,
+        "sha":  "645b3aa9fad46cb43940a3ad30b515b1eb510c4b"
+    },
+    {
+        "path":  "DBM-Core/sounds/ClassicSupport/VO_703_Illidan_Stormrage_03.ogg",
+        "size":  43681,
+        "sha":  "30a4a14f70923786e8b4a37021a8bca2d7c4480c"
+    },
+    {
+        "path":  "DBM-Core/sounds/Creative Commons Sampling Plus 1.0.txt",
+        "size":  10998,
+        "sha":  "3ec1534fe841158b11a6eef3d76a1a222e42b466"
+    },
+    {
+        "path":  "DBM-Core/sounds/SoundClips/beware.ogg",
+        "size":  12154,
+        "sha":  "9aefe51736871644cf8271b376cbca0c284faa43"
+    },
+    {
+        "path":  "DBM-Core/sounds/SoundClips/beware_with_reverb.ogg",
+        "size":  18837,
+        "sha":  "55b3ef0182949639ffd3b3c0b4e55296d7807524"
+    },
+    {
+        "path":  "DBM-Core/sounds/SoundClips/dontdie.ogg",
+        "size":  14008,
+        "sha":  "f371ec7e432d5a53811503e74b79bdca948dab02"
+    },
+    {
+        "path":  "DBM-Core/sounds/SoundClips/incredible.ogg",
+        "size":  19590,
+        "sha":  "2a7f4b1b2aed7309e4d9eda1a91d1a03153cdf9a"
+    },
+    {
+        "path":  "DBM-Core/sounds/alarmclockbeeps.ogg",
+        "size":  50050,
+        "sha":  "e1b975c8095b3a01a7925557b9c086f7dda25923"
+    },
+    {
+        "path":  "DBM-Core/sounds/blip_8.ogg",
+        "size":  15926,
+        "sha":  "23d8cd2ae95901ef16f4621c1977964328dcaba2"
+    },
+    {
+        "path":  "DBM-Core/sounds/license info.txt",
+        "size":  2464,
+        "sha":  "25d9d0de57059854cfde4f7126e7805eef5eac43"
+    },
+    {
+        "path":  "LICENSE",
+        "size":  519,
+        "sha":  "6c03debc6900e4ad2b1eb83f01235ad477827d1d"
+    }
+]

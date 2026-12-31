@@ -1,0 +1,55 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace GameOverlayCapture;
+
+public partial class App : Application
+{
+	protected override void OnStartup(StartupEventArgs e)
+	{
+		base.OnStartup(e);
+		// Exercise bundled XAML, icon resources and native dependencies without reading user profiles.
+        if (e.Args.Contains("--check-ui"))
+        {
+            try
+            {
+                var test = new MainWindow(System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N")), false)
+                    { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
+                test.Show();
+                test.UpdateLayout();
+                using var icon = GetResourceStream(new Uri("assets/MabiSense.ico",UriKind.Relative)).Stream;
+                using var trayIcon = new System.Drawing.Icon(icon, System.Windows.Forms.SystemInformation.SmallIconSize);
+                var dialog = new RegionPickerWindow(new Services.Target(0,0,"UI", "", "", ""),false);
+                if (test.Title != "MabiSense" || !dialog.Title.StartsWith("MabiSense", StringComparison.Ordinal)
+                    || test.Icon == null || dialog.Icon == null || dialog.Mark.Source == null || trayIcon.Handle == IntPtr.Zero)
+                    throw new InvalidOperationException("MabiSense UI resources failed to load.");
+                dialog.Close();
+                _ = global::Windows.Graphics.Capture.GraphicsCaptureSession.IsSupported();
+                test.Close();
+                Shutdown(0);
+            }
+            catch { Shutdown(1); }
+            return;
+        }
+        base.DispatcherUnhandledException += delegate(object _, DispatcherUnhandledExceptionEventArgs args)
+		{
+			MessageBox.Show($"처리되지 않은 오류가 발생했습니다:\n\n{args.Exception}", "MabiSense - 오류", MessageBoxButton.OK, MessageBoxImage.Hand);
+			args.Handled = true;
+		};
+		AppDomain.CurrentDomain.UnhandledException += delegate(object _, UnhandledExceptionEventArgs args)
+		{
+			MessageBox.Show($"치명적 오류로 프로그램이 종료됩니다:\n\n{args.ExceptionObject}", "MabiSense - 치명적 오류", MessageBoxButton.OK, MessageBoxImage.Hand);
+		};
+		MainWindow mainWindow = new MainWindow();
+		if (Enumerable.Contains(e.Args, "--minimized"))
+		{
+			mainWindow.ShowInTaskbar = false;
+		}
+		else
+		{
+			mainWindow.Show();
+		}
+	}
+}

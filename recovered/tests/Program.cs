@@ -1,0 +1,363 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using GameOverlayCapture;
+using GameOverlayCapture.Models;
+using GameOverlayCapture.Native;
+using GameOverlayCapture.Services;
+using GameOverlayCapture.ViewModels;
+
+static class Program
+{
+    static readonly string dir = Path.Combine(Environment.CurrentDirectory,"check-"+Guid.NewGuid().ToString("N"));
+    static void Check(bool ok,string name)
+    {
+        if (!ok) throw new Exception(name);
+        Console.WriteLine("PASS " + name);
+    }
+    static void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => {}, DispatcherPriority.ApplicationIdle);
+    static void Snapshot(Window w,string name)
+    {
+        w.UpdateLayout();
+        Pump();
+        var bitmap = new RenderTargetBitmap((int)w.ActualWidth,(int)w.ActualHeight,96,96,PixelFormats.Pbgra32);
+        bitmap.Render(w);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(Path.Combine(dir,name+".png"));
+        encoder.Save(stream);
+    }
+    [STAThread]
+    static int Main(string[] args)
+    {
+        try
+        {
+            var app = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+            if (args.Length>0)
+            {
+                var w = new Window { Title=args[0], Width=320, Height=240, Left=480, Top=180,
+                    Topmost=true, ShowActivated=false, ShowInTaskbar=false, Background=Brushes.CadetBlue };
+                w.Show();
+                if(args[0].StartsWith("HUD"))
+                {
+                    var image=new BitmapImage(new Uri(Path.GetFullPath("../preview/example.png")));
+                    var dpi=VisualTreeHelper.GetDpi(w);
+                    NativeMethods.GetClientRect(new WindowInteropHelper(w).Handle,out var client);
+                    w.Width+=(image.PixelWidth-client.Width)/dpi.DpiScaleX;
+                    w.Height+=(image.PixelHeight-client.Height)/dpi.DpiScaleY;
+                    w.Content=new Image { Source=image, Stretch=Stretch.Fill };
+                    w.UpdateLayout();
+                }
+                if(args[0].StartsWith("Capture"))
+                {
+                    NativeMethods.GetClientRect(new WindowInteropHelper(w).Handle,out var bounds);
+                    var pixels = new int[bounds.Width*bounds.Height];
+                    for(int y=0;y<bounds.Height;y++)
+                    for(int x=0;x<bounds.Width;x++)
+                    {
+                        bool tile=x>=128 && x<200 && y>=96 && y<168;
+                        bool inner=x>=130 && x<198 && y>=98 && y<166;
+                        pixels[y*bounds.Width+x]=inner ? 0x174255 : tile ? 0xF0FFFF : 0x223248;
+                    }
+                    w.Content=new Image { Source=BitmapSource.Create(bounds.Width,bounds.Height,96,96,PixelFormats.Bgr32,null,pixels,bounds.Width*4),Stretch=Stretch.Fill };
+                    w.UpdateLayout();
+                }
+                Console.WriteLine(new WindowInteropHelper(w).Handle);
+                Console.Out.Flush();
+                var timeout = new DispatcherTimer { Interval=TimeSpan.FromSeconds(30) };
+                timeout.Tick += (_,_)=>app.Shutdown();
+                timeout.Start();
+                System.Threading.Tasks.Task.Run(Console.ReadLine).ContinueWith(_=>app.Dispatcher.InvokeAsync(app.Shutdown));
+                return app.Run();
+            }
+            Directory.CreateDirectory(dir);
+            Console.WriteLine(dir);
+            var a = new Target(10,11,"Same","Class","path","process");
+            Check(TargetWindowService.Match(new Layer { TargetWindowTitle="Same",GamePath="path" },[a,a with {Handle=20}])==null,"ambiguous targets stay disconnected");
+            Storage();
+            Screen();
+            ConnectionTest();
+            Console.WriteLine("ALL CHECKS PASSED");
+            return 0;
+        }
+        catch (Exception e) { Console.Error.WriteLine(e); return 1; }
+    }
+    static void Storage()
+    {
+        var svc = new ProfileService(dir,1.5);
+        var legacy = Path.Combine(dir,"profiles.json");
+        const string old = """[{"Id":"x","Label":"기존","WindowRect":{"X":20,"Y":40,"Width":100,"Height":80},"SnapToGrid":true}]""";
+        File.WriteAllText(legacy,old);
+        var single = svc.ReadProfile(legacy);
+        Check(single.Layers[0].WindowRect == new RectData(30,60,150,120),"v0.5 legacy DIP conversion");
+        const string grouped = """
+        {"StandaloneOverlays":[],"Groups":[
+          {"Name":"버프","Columns":2,"CellSize":64,"Gap":5,"Members":[
+           {"Id":"a","Label":"가","TargetWindowTitle":"test"},
+           {"Id":"b","Label":"나","TargetWindowTitle":"test"}],
+           "Cooldowns":[{"Id":"c"}],"ItemOrder":["b","c","a"]},
+          {"Name":"timer","Members":[],"Cooldowns":[{"Id":"c2"}]}]}
+        """;
+        File.WriteAllText(legacy,grouped);
+        var library=svc.Load();
+        Check(library.Current.Layers.Single().Members.Select(x=>x.Id).SequenceEqual(new[]{"b","a"}),"ordered group migration");
+        Check(File.ReadAllText(legacy)==grouped && Directory.GetFiles(dir,"*.original-*").Length==1,"original preserved and copied");
+        string json=File.ReadAllText(svc.FileName);
+        Check(!json.Contains("Cooldown") && !json.Contains("Grid") && !json.Contains("ItemOrder"),"obsolete data removed");
+        library.Profiles.Add(single);
+        library.Selected=1; library.AutoSave=true; library.HideInactive=false; library.AutoSwitch=true;
+        svc.Save(library);
+        var loaded=svc.Load();
+        Check(loaded.Current.Layers.Single().WindowRect.Width==150 && loaded.AutoSave && !loaded.HideInactive && loaded.AutoSwitch,"profile/settings round trip");
+        svc.Save(library);
+        File.WriteAllText(svc.FileName,"broken");
+        Check(svc.Load().Profiles.Count==2 && Directory.GetFiles(dir,"*.damaged-*").Length==1,"backup recovery");
+        var export=Path.Combine(dir,"export.json");
+        ProfileService.Export(single,export);
+        Check(svc.ReadProfile(export).Layers.Single().Label=="기존","export / import");
+        var clipped=CoordinateService.FromSelection(new Rect(10,10,100,100),1.5,new(0,0,30,40),true);
+        Check(clipped==new RectData(15,15,15,15),"square clipping with scaling");
+    }
+    static void Screen()
+    {
+        nint foreground=0;
+        var main=new MainWindow(dir,false,()=>foreground) { ShowActivated=false,ShowInTaskbar=false,Left=-3000,Top=0,WindowStartupLocation=WindowStartupLocation.Manual };
+        main.Show();
+        Pump();
+        T Field<T>(string name) where T:FrameworkElement => (T)main.FindName(name);
+        void Click(string name) { Field<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Pump(); }
+        var profiles=Field<ComboBox>("Profiles");
+        var rows=Field<ListBox>("Rows");
+        profiles.SelectedIndex=0;
+        Click("NewGroupButton");
+        Check(rows.Items.Count==4,"unified rows and add group");
+        rows.SelectedIndex=0;
+        rows.UnselectAll(); rows.SelectedIndex=0;
+        Field<TextBox>("ItemName").Text="레이드 버프";
+        Click("EditButton");
+        Check(((LayerRow)rows.Items[0]).Name=="레이드 버프","editor applies group rename");
+        Click("UnlockButton");
+        Check(rows.Items.Cast<LayerRow>().All(x=>!x.Root.Locked),"bulk unlock includes groups");
+        Click("LockButton");
+        Check(rows.Items.Cast<LayerRow>().All(x=>x.Root.Locked),"bulk lock includes groups");
+        Snapshot(main,"workspace");
+        Click("Manage");
+        Snapshot(main,"settings");
+        Click("DuplicateProfile");
+        Check(profiles.Items.Count==3 && rows.Items.Count==4,"duplicate profile");
+        Click("CreateProfile");
+        Check(profiles.Items.Count==4 && rows.Items.Count==0,"create and switch profile");
+        Click("Manage");
+        Snapshot(main,"empty");
+        main.Width=940; main.Height=610;
+        profiles.SelectedIndex=0;
+        rows.SelectedIndex=0;
+        Snapshot(main,"compact");
+        profiles.SelectedIndex=3;
+        Click("Manage");
+        Field<TextBox>("ProfileName").Text="기본 전투";
+        Click("RenameProfile");
+        Check(profiles.SelectedItem?.ToString()=="기본 전투","rename profile");
+        string name="Capture"+Guid.NewGuid().ToString("N");
+        using var process=StartTarget(name);
+        try
+        {
+            Click("Manage");
+            Click("Manage");
+            var games=Field<ComboBox>("Games");
+            var target=games.Items.Cast<Target>().Single(x=>x.Title==name);
+            games.SelectedItem=target;
+            Click("LinkGame");
+            Check(((GameProfile)profiles.SelectedItem!).GamePath==target.Path && target.Path.Length>0,"link game executable");
+            Click("Manage");
+            Field<ComboBox>("Targets").SelectedItem=target;
+            Field<CheckBox>("Square").IsChecked=true;
+            void WithPicker(Action<RegionPickerWindow> action)
+            {
+                Exception? failure=null;
+                main.Dispatcher.InvokeAsync(async () =>
+                {
+                    var dialog=Application.Current.Windows.OfType<RegionPickerWindow>().Single();
+                    try
+                    {
+                        var deadline=DateTime.UtcNow.AddSeconds(6);
+                        while(!dialog.Ready && DateTime.UtcNow<deadline) await System.Threading.Tasks.Task.Delay(40);
+                        if(!dialog.Ready)
+                            throw new Exception(((TextBlock)dialog.FindName("Status")).Text+" / "+((TextBlock)dialog.FindName("Hint")).Text);
+                        action(dialog);
+                    }
+                    catch(Exception ex) { failure=ex; }
+                    finally { if(dialog.IsVisible) dialog.Close(); }
+                },DispatcherPriority.ApplicationIdle);
+                Click("PickButton");
+                if(failure!=null) throw failure;
+            }
+            WithPicker(picker=>
+            {
+                TextBox Box(string id)=>(TextBox)picker.FindName(id);
+                Box("XTextBox").Text="20";
+                Box("YTextBox").Text="20";
+                Box("WidthTextBox").Text="64";
+                var key=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(picker),0,Key.Enter)
+                    { RoutedEvent=Keyboard.PreviewKeyDownEvent };
+                picker.RaiseEvent(key);
+                if (picker.IsVisible) picker.Close();
+            });
+            Check(rows.Items.Count==1 && ((LayerRow)rows.Items[0]).Item.SourceRect==new RectData(20,20,64,64),"capture picker manual input and confirm");
+            var end=DateTime.UtcNow.AddMilliseconds(950);
+            while (DateTime.UtcNow<end) { Pump(); System.Threading.Thread.Sleep(30); }
+            var saved=new ProfileService(dir,1).Load();
+            Check(saved.Current.Name=="기본 전투" && saved.Current.Layers.Count==1,"debounced auto save");
+            WithPicker(picker=>
+            {
+                TextBox Box(string name)=>(TextBox)picker.FindName(name);
+                Box("XTextBox").Text="117";
+                Box("YTextBox").Text="85";
+                Box("WidthTextBox").Text="94";
+                Check(((Button)picker.FindName("Compare")).IsEnabled,"recommendation from real window frame");
+                Snapshot(picker,"picker");
+                void Keypress(Key value) => picker.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(picker),0,value)
+                    {RoutedEvent=Keyboard.PreviewKeyDownEvent});
+                Keypress(Key.Tab);
+                Check(Box("WidthTextBox").Text=="72" && Box("XTextBox").Text=="128" && Box("YTextBox").Text=="96","DPI client crop and Tab");
+                Keypress(Key.Tab);
+                Check(Box("WidthTextBox").Text=="94","restore manual selection");
+                Keypress(Key.Tab);
+                Keypress(Key.Right);
+                Check(Box("XTextBox").Text=="129","one pixel nudge");
+                Keypress(Key.Left);
+                Keypress(Key.Enter);
+            });
+            Check(rows.Items.Count==2 && ((LayerRow)rows.Items[1]).Item.SourceRect==new RectData(128,96,72,72),"suggestion creates real overlay");
+            WithPicker(picker=>picker.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(picker),0,Key.Escape)
+                {RoutedEvent=Keyboard.PreviewKeyDownEvent}));
+            Check(rows.Items.Count==2,"escape cancels creation");
+            using(var hud=StartTarget("HUD-"+Guid.NewGuid().ToString("N")))
+            {
+                try
+                {
+                    Click("Manage");
+                    Click("Manage");
+                    var targets=Field<ComboBox>("Targets");
+                    targets.SelectedItem=targets.Items.Cast<Target>().Single(x=>x.Pid==hud.Id);
+                    WithPicker(picker=>
+                    {
+                        Check(!Application.Current.Windows.OfType<OverlayWindow>().Any(w=>w.IsVisible),"existing overlays hidden during selection");
+                        TextBox Box(string name)=>(TextBox)picker.FindName(name);
+                        Box("XTextBox").Text="423";
+                        Box("YTextBox").Text="517";
+                        Box("WidthTextBox").Text="94";
+                        Snapshot(picker,"hud");
+                        ((Button)picker.FindName("Compare")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Check(Box("XTextBox").Text=="434" && Box("WidthTextBox").Text=="72","HUD fixture recommendation");
+                        ((Button)picker.FindName("RefreshButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        var deadline=DateTime.UtcNow.AddSeconds(5);
+                        while(!picker.Ready && DateTime.UtcNow<deadline) { Pump(); System.Threading.Thread.Sleep(15); }
+                        Check(picker.Ready && Box("XTextBox").Text=="" && !((Button)picker.FindName("Confirm")).IsEnabled,"refresh target clears stale crop");
+                        picker.Close();
+                    });
+                    Check(Application.Current.Windows.OfType<OverlayWindow>().Count(w=>w.IsVisible)==2,"restore overlays after picker close");
+                }
+                finally { hud.StandardInput.Close(); hud.WaitForExit(5000); }
+            }
+            profiles.SelectedIndex=0;
+            foreground=new WindowInteropHelper(main).Handle;
+            void WaitForPoll()
+            {
+                var until=DateTime.UtcNow.AddMilliseconds(600);
+                while (DateTime.UtcNow<until) { Pump(); System.Threading.Thread.Sleep(25); }
+            }
+            WaitForPoll();
+            foreground=target.Handle;
+            WaitForPoll();
+            Check(profiles.SelectedIndex==3,"automatic profile switching on game focus");
+        }
+        finally { process.StandardInput.Close(); process.WaitForExit(5000); }
+        main.Close();
+    }
+    static Process StartTarget(string name)
+    {
+        var start = new ProcessStartInfo(Environment.ProcessPath!,name)
+        { UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardInput=true };
+        var p=Process.Start(start)!;
+        if (p.StandardOutput.ReadLine()==null) throw new Exception("fixture failed");
+        return p;
+    }
+    [DllImport("user32.dll")] static extern nint GetDC(nint handle);
+    [DllImport("user32.dll")] static extern int ReleaseDC(nint handle,nint dc);
+    [DllImport("gdi32.dll")] static extern uint GetPixel(nint dc,int x,int y);
+    static bool IsFixtureColor(Layer layer)
+    {
+        for(int i=0;i<8;i++)
+        {
+            Pump();
+            System.Threading.Thread.Sleep(55);
+            var dc=GetDC(0);
+            uint sample=GetPixel(dc,layer.WindowRect.X+28,layer.WindowRect.Y+28);
+            ReleaseDC(0,dc);
+            if (Math.Abs((sample&255)-95d)<5 && Math.Abs(((sample>>8)&255)-158d)<5 && Math.Abs((sample>>16)-160d)<5) return true;
+        }
+        return false;
+    }
+    static void ConnectionTest()
+    {
+        string name="Fixture"+Guid.NewGuid().ToString("N");
+        var first=new Layer { TargetWindowTitle=name,Label="One" };
+        var second=new Layer { TargetWindowTitle=name,Label="Two", WindowRect=new(300,150,120,120) };
+        var group=new Layer { IsGroup=true,Columns=2,Gap=8,CellSize=64 };
+        var lib=new Library { HideInactive=false };
+        lib.Current.Layers.AddRange([first,second,group]);
+        using var m=new OverlayManager(lib);
+        Check(m.Status(first)=="연결 대기","wait before target launch");
+        using var p=StartTarget(name);
+        try
+        {
+            m.Targets.Refresh(); Pump();
+            Console.WriteLine(m.Status(first));
+            Check(m.Status(first)=="연결됨" && first.Pid==p.Id,"connect and DWM register/update");
+            NativeMethods.GetWindowRect(first.Handle,out var fixture);
+            Console.WriteLine($"Fixture bounds {fixture.Left} {fixture.Top} {fixture.Width} {fixture.Height}");
+            Check(IsFixtureColor(new Layer {WindowRect=new(fixture.Left+22,fixture.Top+50,120,120)}),"fixture ready");
+            Check(IsFixtureColor(first),"live thumbnail shows fixture color");
+            var overlay=Application.Current.Windows.OfType<OverlayWindow>().Single(w=>w.Layer==first);
+            nint hwnd=new WindowInteropHelper(overlay).Handle;
+            Check(NativeMethods.GetClientRect(hwnd,out var rc) && rc.Width==120,"physical size");
+            Check((NativeMethods.GetWindowLongPtr(hwnd,-20)&32)!=0,"locked click-through");
+            first.Locked=false; m.Sync();
+            Check((NativeMethods.GetWindowLongPtr(hwnd,-20)&32)==0,"edit hit testing");
+            second.SourceRect=new(0,0,90,120);
+            try { m.Move([first,second],group); } catch(InvalidOperationException) {}
+            Check(group.Members.Count==0 && m.WindowCount==3,"atomic invalid group rejection");
+            second.SourceRect=new(0,0,120,120);
+            m.Move([first,second],group);
+            Check(m.WindowCount==1 && m.Status(group)=="연결됨","group render");
+            Check(IsFixtureColor(group),"live group shows fixture color");
+            m.Move([second],group,first);
+            Check(group.Members.First()==second,"group reorder");
+            m.Remove([group]);
+            Check(first.WindowRect.X-second.WindowRect.X==72 && m.WindowCount==2,"ungroup preserves cell positions");
+            first.Hidden=true; m.Sync();
+            Check(m.Status(first)=="숨김","hide");
+            first.Hidden=false;
+        }
+        finally { p.StandardInput.Close(); p.WaitForExit(5000); }
+        m.Targets.Refresh();
+        Check(m.Status(first)=="연결 대기","disconnect");
+        using var next=StartTarget(name);
+        try
+        {
+            m.Targets.Refresh();
+            Check(m.Status(first)=="연결됨" && first.Pid==next.Id,"reconnect after restart");
+        }
+        finally { next.StandardInput.Close(); next.WaitForExit(5000); }
+    }
+}

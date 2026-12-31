@@ -1,0 +1,321 @@
+using System;
+using System.Threading;
+using GameOverlayCapture.Native;
+using GameOverlayCapture.Services;
+using GameOverlayCapture.Models;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+
+using RectI=System.Windows.Int32Rect;
+
+namespace GameOverlayCapture;
+
+public partial class RegionPickerWindow : Window
+{
+    BitmapSource? source;
+    RegionDetector? detector;
+    RectI? manual, suggestion, hover;
+    Point? drag;
+    bool applied,typing,invalid;
+    RectI? Selected=>applied?suggestion:manual;
+    RectI? Display=>Selected??hover;
+    bool IsSquare=>Square.IsChecked==true;
+    double Scale=>source==null?1:Math.Min(Stage.ActualWidth/source.PixelWidth,Stage.ActualHeight/source.PixelHeight);
+    double LeftPad=>(Stage.ActualWidth-source!.PixelWidth*Scale)/2;
+    double TopPad=>(Stage.ActualHeight-source!.PixelHeight*Scale)/2;
+    static SolidColorBrush BrushOf(string color)=>new((Color)ColorConverter.ConvertFromString(color));
+
+    private readonly Target target;
+    private CancellationTokenSource? capture;
+    private bool analysisFailed;
+    public RectData? Result { get; private set; }
+    public bool Ready => source != null && detector != null;
+
+    public RegionPickerWindow(Target target,bool lockSquare)
+    {
+        InitializeComponent();
+        this.target=target;
+        Square.IsChecked=lockSquare;
+        Width=Math.Min(Width,SystemParameters.WorkArea.Width);
+        Height=Math.Min(Height,SystemParameters.WorkArea.Height);
+        Label.Text=target.Title;
+        Loaded+=Refresh;
+        Closed+=(_,_)=>capture?.Cancel();
+    }
+
+    private void Cancel(object sender,RoutedEventArgs e) => Close();
+
+    private async void Refresh(object sender,RoutedEventArgs e)
+    {
+        if (!RefreshButton.IsEnabled) return;
+        capture?.Cancel();
+        using var request = new CancellationTokenSource();
+        capture=request;
+        var token=request.Token;
+        analysisFailed=false;
+        RefreshButton.IsEnabled=false;
+        source=null;
+        detector=null;
+        Scene.Source=null;
+        Loading.Visibility=Visibility.Visible;
+        Loading.Text="대상 창을 불러오는 중입니다…";
+        Reset(sender,e);
+        try
+        {
+            var bitmap=await Task.Run(()=>WindowSnapshot.CaptureAsync(target,token),token);
+            if(token.IsCancellationRequested) return;
+            source=bitmap;
+            Scene.Source=bitmap;
+            Loading.Visibility=Visibility.Collapsed;
+            Label.Text=$"{target.Title}   ·   {bitmap.PixelWidth} × {bitmap.PixelHeight} px";
+            RefreshButton.IsEnabled=true;
+            Paint();
+            if ((long)bitmap.PixelWidth*bitmap.PixelHeight>20000000)
+            {
+                analysisFailed=true;
+                Paint();
+                return;
+            }
+            var result=await Task.Run(()=>new RegionDetector(bitmap,token),token);
+            if(token.IsCancellationRequested) return;
+            detector=result;
+            if(!invalid)
+            {
+                if(manual is RectI r) Select(r);
+                else
+                {
+                    if(Surface.IsMouseOver && Suggest.IsChecked==true)
+                    {
+                        var p=ToPixel(Mouse.GetPosition(Surface));
+                        if(Inside(p)) hover=detector.Suggest((int)p.X,(int)p.Y,null,IsSquare);
+                    }
+                    Paint();
+                }
+            }
+        }
+        catch(Exception ex) when (!token.IsCancellationRequested)
+        {
+            if(source==null)
+            {
+                Loading.Text="대상 창을 불러오지 못했습니다.\n창을 복원하고 F5를 누르세요.";
+                Hint.Text="화면을 갱신하거나 취소하고 대상 창을 다시 선택하세요.";
+                Status.Text=ex.Message;
+            }
+            else
+            {
+                analysisFailed=true;
+                if(!invalid) Paint();
+            }
+        }
+        catch(Exception) when(token.IsCancellationRequested) {}
+        finally
+        {
+            if(capture==request)
+            {
+                RefreshButton.IsEnabled=true;
+                capture=null;
+            }
+        }
+    }
+
+    void Select(RectI rect)
+    {
+        manual=rect;
+        hover=null;
+        applied=invalid=false;
+        suggestion=Suggest.IsChecked==true?detector?.Suggest(rect.X+rect.Width/2,rect.Y+rect.Height/2,rect,IsSquare):null;
+        if(suggestion==manual) suggestion=null;
+        Paint();
+    }
+
+    void Changed(object sender,RoutedEventArgs e)
+    {
+        if(source==null) return;
+        if(Selected is RectI r)
+        {
+            if(IsSquare) r.Width=r.Height=Math.Min(r.Width,r.Height);
+            Select(r);
+        }
+        else Reset(this,new());
+        Surface.Focus();
+    }
+
+    void Reset(object sender,RoutedEventArgs e)
+    {
+        manual=suggestion=hover=null;
+        applied=invalid=false;
+        drag=null;
+        Surface.ReleaseMouseCapture();
+        Surface.Focus();
+        Paint();
+    }
+
+    void Toggle(object sender,RoutedEventArgs e)
+    {
+        if(invalid||suggestion==null) return;
+        applied=!applied;
+        Paint();
+        Surface.Focus();
+    }
+
+    void Finish(object sender,RoutedEventArgs e)
+    {
+        if(invalid || source==null || Selected is not RectI r) return;
+        if(!NativeMethods.GetClientRect(target.Handle,out var client) ||
+           client.Width!=source.PixelWidth || client.Height!=source.PixelHeight ||
+           NativeMethods.IsIconic(target.Handle) || NativeMethods.GetWindowThreadProcessId(target.Handle,out uint pid)==0 || pid!=target.Pid)
+        {
+            Status.Text="대상 창이 변경됐습니다. F5로 화면을 갱신하고 다시 선택하세요.";
+            return;
+        }
+        Result=new(r.X,r.Y,r.Width,r.Height);
+        DialogResult=true;
+    }
+
+    void Manual(object sender,TextChangedEventArgs e)
+    {
+        if(typing||source==null) return;
+        typing=true;
+        try
+        {
+            if(IsSquare && (sender==WidthTextBox||sender==HeightTextBox)) (sender==WidthTextBox?HeightTextBox:WidthTextBox).Text=((TextBox)sender).Text;
+            if(int.TryParse(XTextBox.Text,out int x)&&int.TryParse(YTextBox.Text,out int y)&&int.TryParse(WidthTextBox.Text,out int w)&&int.TryParse(HeightTextBox.Text,out int h)
+               && x>=0&&y>=0&&w>0&&h>0&&x<=source.PixelWidth-w&&y<=source.PixelHeight-h&&(!IsSquare||w==h))
+                Select(new(x,y,w,h));
+            else
+            {
+                invalid=true;
+                Confirm.IsEnabled=Compare.IsEnabled=false;
+                Status.Text="이미지 안의 유효한 위치와 크기를 입력하세요.";
+            }
+        }
+        finally {typing=false;}
+    }
+
+    void Keys(object sender,KeyEventArgs e)
+    {
+        if(e.Key==Key.Escape) Cancel(this,new());
+        else if(e.Key==Key.F5) Refresh(this,new());
+        else if(source==null) return;
+        else if(e.Key==Key.Enter) Finish(this,new());
+        else if(Keyboard.FocusedElement is TextBox) return;
+        else if(e.Key==Key.Tab && suggestion!=null) Toggle(this,new());
+        else if(Selected is RectI r && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
+        {
+            int step=Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)?10:1;
+            int dx=e.Key==Key.Left?-step:e.Key==Key.Right?step:0;
+            int dy=e.Key==Key.Up?-step:e.Key==Key.Down?step:0;
+            r.X=Math.Clamp(r.X+dx,0,source.PixelWidth-r.Width);
+            r.Y=Math.Clamp(r.Y+dy,0,source.PixelHeight-r.Height);
+            Select(r);
+        }
+        else return;
+        e.Handled=true;
+    }
+
+    Point ToPixel(Point p)
+    {
+        return new(Math.Floor((p.X-LeftPad)/Scale),Math.Floor((p.Y-TopPad)/Scale));
+    }
+    bool Inside(Point p)=>source!=null&&p.X>=0&&p.Y>=0&&p.X<source.PixelWidth&&p.Y<source.PixelHeight;
+    void Start(object sender,MouseButtonEventArgs e)
+    {
+        if(source==null || Scale<=0) return;
+        var p=ToPixel(e.GetPosition(Surface));
+        if(!Inside(p)) return;
+        Surface.Focus();
+        drag=p;
+        Surface.CaptureMouse();
+    }
+    void Move(object sender,MouseEventArgs e)
+    {
+        if(source==null || Scale<=0) return;
+        var p=ToPixel(e.GetPosition(Surface));
+        if(drag is Point a)
+        {
+            int dx=(int)(Math.Clamp(p.X,0,source.PixelWidth)-a.X);
+            int dy=(int)(Math.Clamp(p.Y,0,source.PixelHeight)-a.Y);
+            if(IsSquare)
+            {
+                int n=Math.Min(Math.Abs(dx),Math.Abs(dy));
+                dx=Math.Sign(dx)*n; dy=Math.Sign(dy)*n;
+            }
+            if(Math.Abs(dx)>=3&&Math.Abs(dy)>=3) Select(new((int)a.X+Math.Min(0,dx),(int)a.Y+Math.Min(0,dy),Math.Abs(dx),Math.Abs(dy)));
+        }
+        else if(manual==null&&Suggest.IsChecked==true&&!invalid)
+        {
+            var found=Inside(p)?detector?.Suggest((int)p.X,(int)p.Y,null,IsSquare):null;
+            if(hover!=found) {hover=found;Paint();}
+        }
+    }
+    void Leave(object sender,MouseEventArgs e)
+    {
+        if(drag==null&&hover!=null) {hover=null;Paint();}
+    }
+    void End(object sender,MouseButtonEventArgs e)
+    {
+        if(source==null || Scale<=0) return;
+        var p=ToPixel(e.GetPosition(Surface));
+        if(drag is Point a && (a-p).Length<3 && Inside(p) && Suggest.IsChecked==true &&
+            detector?.Suggest((int)p.X,(int)p.Y,null,IsSquare) is RectI box) Select(box);
+        drag=null;
+        Surface.ReleaseMouseCapture();
+    }
+    void Resized(object sender,SizeChangedEventArgs e) { if(source!=null&&!invalid) Paint(); }
+
+    void Outline(RectI r,bool recommended)
+    {
+        double w=r.Width*Scale,h=r.Height*Scale;
+        double x=LeftPad+r.X*Scale,y=TopPad+r.Y*Scale;
+        var brush=BrushOf(recommended?"#FFCA72":"#64EBD0");
+        void Add(FrameworkElement shape,double left,double top)
+        {
+            shape.IsHitTestVisible=false;
+            Canvas.SetLeft(shape,left);Canvas.SetTop(shape,top);
+            Surface.Children.Add(shape);
+        }
+        var border=new Rectangle { Width=w+4,Height=h+4,Stroke=brush,StrokeThickness=2 };
+        if(recommended) border.StrokeDashArray=new DoubleCollection{3,2};
+        Add(border,x-2,y-2);
+        if(recommended) return;
+        foreach(double px in new[]{x-1,x+w+1})
+            foreach(double py in new[]{y-1,y+h+1})
+                Add(new Rectangle { Width=7,Height=7,RadiusX=1,RadiusY=1,Fill=brush },px-3.5,py-3.5);
+        Add(new Border{ Background=brush,CornerRadius=new(4),Padding=new(7,3,7,3),
+            Child=new TextBlock{Text=$"{r.Width} × {r.Height}",FontSize=12,FontWeight=FontWeights.Bold,Foreground=BrushOf("#102737")}},
+            Math.Clamp(x-2,0,Math.Max(0,Stage.ActualWidth-106)),y>34?y-32:y+6);
+    }
+    void Paint()
+    {
+        if(!typing&&!invalid)
+        {
+            typing=true;
+            var r=Selected;
+            XTextBox.Text=r?.X.ToString()??"";YTextBox.Text=r?.Y.ToString()??"";
+            WidthTextBox.Text=r?.Width.ToString()??"";HeightTextBox.Text=r?.Height.ToString()??"";
+            typing=false;
+        }
+        XTextBox.IsEnabled=YTextBox.IsEnabled=WidthTextBox.IsEnabled=HeightTextBox.IsEnabled=source!=null;
+        Square.IsEnabled=Suggest.IsEnabled=ResetButton.IsEnabled=source!=null;
+        Surface.Children.Clear();
+        if(Selected is RectI s) Outline(s,false);
+        if((manual==null?hover:applied?null:suggestion) is RectI candidate) Outline(candidate,true);
+        Crop.Source=source!=null && Display is RectI c?new CroppedBitmap(source,c):null;
+        SizeLabel.Text=Display is RectI b?$"{b.Width} × {b.Height} px":"";
+        Confirm.IsEnabled=Selected!=null&&!invalid;
+        Compare.IsEnabled=suggestion!=null&&!invalid;
+        Compare.Content=applied?"직접 선택으로 복귀   Tab":"추천 적용   Tab";
+        Hint.Text=analysisFailed?"추천을 사용할 수 없습니다. 직접 드래그하세요.":Suggest.IsChecked!=true?"직접 선택 모드입니다.":detector==null?"이미지 경계를 분석하고 있습니다.":
+            applied?"추천 영역을 적용했습니다. 다시 누르면 원래 선택으로 돌아갑니다.":
+            suggestion is RectI box?$"추천   {box.Width} × {box.Height} px\n점선 안의 영역과 비교해 보세요.":
+            hover!=null?"테두리를 찾았습니다. 클릭하면 이 영역이 선택됩니다.":
+            manual==null?"아이콘이나 상태 바 위에 마우스를 올려보세요.":"가까운 다른 후보가 없습니다. 직접 선택을 유지합니다.";
+        Status.Text=source==null?"선택한 창의 화면을 가져오는 중입니다.":Selected==null?"이미지를 드래그하거나 추천 영역을 클릭하세요.":applied?"추천 영역을 보고 있습니다.":"직접 선택한 영역을 보고 있습니다.";
+    }
+
+}

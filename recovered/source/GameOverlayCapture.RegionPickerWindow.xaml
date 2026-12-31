@@ -1,0 +1,78 @@
+<Window x:Class="GameOverlayCapture.RegionPickerWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="MabiSense  ·  영역 지정" Icon="/MabiSense;component/assets/MabiSense.ico" Width="1150" Height="730" MinHeight="630" MinWidth="880" WindowStartupLocation="CenterScreen" Background="#0C1624" Foreground="#EFF7FF" FontFamily="Malgun Gothic" FontSize="13" PreviewKeyDown="Keys">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Padding" Value="14,9"/><Setter Property="Background" Value="#2B4058"/><Setter Property="Foreground" Value="#EDF6FF"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/></Border>
+    <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value=".78"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Sub" TargetType="TextBlock"><Setter Property="Foreground" Value="#AEC2D7"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+  <Style TargetType="TextBox"><Setter Property="Background" Value="#0E1C2E"/><Setter Property="Foreground" Value="#F6FAFF"/><Setter Property="BorderBrush" Value="#354961"/><Setter Property="Padding" Value="7,6"/><Setter Property="CaretBrush" Value="#67E6CF"/><Setter Property="FontSize" Value="14"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FontFamily" Value="Consolas"/></Style>
+ </Window.Resources>
+ <DockPanel Background="#0C1624">
+  <Border DockPanel.Dock="Top" Background="#15253A" Padding="22,14">
+   <DockPanel>
+    <Button DockPanel.Dock="Right" Name="RefreshButton" Click="Refresh" Content="화면 갱신   F5"/>
+    <Button DockPanel.Dock="Right" Click="Cancel" Background="#15253A" Content="취소" Margin="0,0,10,0"/>
+    <Image Name="Mark" Source="/MabiSense;component/assets/MabiSense.png" RenderOptions.BitmapScalingMode="HighQuality" Height="36" Width="36" Margin="0,0,12,0"/>
+    <TextBlock Text="영역 지정" FontWeight="Bold" FontSize="19" VerticalAlignment="Center"/>
+    <TextBlock Name="Label" Style="{StaticResource Sub}" Margin="18,0,8,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+   </DockPanel>
+  </Border>
+  <Border DockPanel.Dock="Bottom" Background="#15253A" Padding="22,12">
+   <DockPanel>
+    <TextBlock DockPanel.Dock="Right" Foreground="#8CA7C1" Text="확정 후 실시간 표시"/>
+    <TextBlock Text="드래그  직접 선택      ·      Tab  추천 비교      ·      방향키  1px 이동      ·      Enter  확정      ·      Esc  취소" Style="{StaticResource Sub}"/>
+   </DockPanel>
+  </Border>
+  <Border DockPanel.Dock="Right" Background="#15253A" Width="280" Padding="20,14,20,16">
+   <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel>
+     <DockPanel>
+      <TextBlock DockPanel.Dock="Right" Name="SizeLabel" Foreground="#6FE7CF" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <TextBlock Text="미리보기" FontSize="17" FontWeight="Bold"/>
+     </DockPanel>
+     <Border BorderBrush="#344B62" BorderThickness="1" Margin="0,14,0,14" Background="#091520" CornerRadius="9" Height="154" Padding="12">
+      <Image Name="Crop" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+     </Border>
+     <CheckBox Name="Suggest" Foreground="#F4FAFF" Content="영역 추천" IsChecked="True" VerticalContentAlignment="Center" Click="Changed"/>
+     <Border Background="#20364E" Padding="12" CornerRadius="8" Margin="0,10,0,16">
+      <StackPanel>
+       <TextBlock Name="Hint" Foreground="#FCD087" TextWrapping="Wrap" LineHeight="19" MinHeight="38"/>
+       <Button Name="Compare" Background="#37516B" Content="추천 적용   Tab" Click="Toggle" Margin="0,9,0,0"/>
+      </StackPanel>
+     </Border>
+     <DockPanel>
+      <CheckBox DockPanel.Dock="Right" Name="Square" VerticalAlignment="Center" Foreground="#D8E6F5" Content="1:1 고정" VerticalContentAlignment="Center" Click="Changed"/>
+      <TextBlock Text="좌표와 크기" FontWeight="SemiBold"/>
+     </DockPanel>
+     <Grid Margin="0,10,0,15">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition/><ColumnDefinition Width="32"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="6"/><RowDefinition/></Grid.RowDefinitions>
+      <TextBlock Text="X" Style="{StaticResource Sub}"/><TextBox Name="XTextBox" Grid.Column="1" TextChanged="Manual"/>
+      <TextBlock Text="Y" Grid.Column="2" HorizontalAlignment="Center" Style="{StaticResource Sub}"/><TextBox Name="YTextBox" Grid.Column="3" TextChanged="Manual"/>
+      <TextBlock Text="W" Grid.Row="2" Style="{StaticResource Sub}"/><TextBox Name="WidthTextBox" Grid.Row="2" Grid.Column="1" TextChanged="Manual"/>
+      <TextBlock Text="H" Grid.Row="2" Grid.Column="2" HorizontalAlignment="Center" Style="{StaticResource Sub}"/><TextBox Name="HeightTextBox" Grid.Row="2" Grid.Column="3" TextChanged="Manual"/>
+     </Grid>
+     <Button Name="Confirm" Content="오버레이 만들기" Click="Finish" Background="#62E1C6" Foreground="#0D3137" Height="42" FontSize="14"/>
+     <Button Name="ResetButton" Click="Reset" Content="다시 선택" Background="#15253A" Margin="0,4,0,0"/>
+    </StackPanel>
+   </ScrollViewer>
+  </Border>
+  <DockPanel Margin="20,14,20,12">
+   <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+     <Rectangle Fill="#64EBD0" Width="10" Height="10" Margin="12,0,6,0"/><TextBlock Text="선택" Style="{StaticResource Sub}"/>
+     <Rectangle Fill="#FFCA72" Width="10" Height="10" Margin="14,0,6,0"/><TextBlock Text="추천" Style="{StaticResource Sub}"/>
+    </StackPanel>
+    <TextBlock Name="Status" TextWrapping="Wrap" Style="{StaticResource Sub}"/>
+   </DockPanel>
+   <Grid Name="Stage" SizeChanged="Resized" Background="#08121F" ClipToBounds="True">
+    <TextBlock Name="Loading" Text="대상 창을 불러오는 중입니다…" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Sub}" Margin="16" TextAlignment="Center"/>
+    <Image Name="Scene" Stretch="Uniform"/>
+    <Canvas Name="Surface" Background="Transparent" Cursor="Cross" MouseLeftButtonDown="Start" MouseMove="Move" MouseLeftButtonUp="End" MouseLeave="Leave" Focusable="True"/>
+   </Grid>
+  </DockPanel>
+ </DockPanel>
+</Window>

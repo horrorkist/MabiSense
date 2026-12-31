@@ -1,0 +1,40 @@
+# Local SDK, packaging and extracted files
+/analysis_tools/
+/Mabinogi_Sounds/
+/recovered/bundle/
+/.dev-verify/
+/.mabi-work/
+*.zip
+*.7z
+*.exe
+*.pdb
+
+# Build output and local test fixtures
+**/[Bb]in/
+**/[Oo]bj/
+**/publish/
+**/publish_*/
+**/artifacts/
+/recovered/tests/check-*/
+/check-*/
+/recovered/preview/checks.txt
+/recovered/preview/verify-error.txt
+
+# Personal settings, local credentials and editor caches
+library-v*.json*
+profiles.json*
+*.user
+*.suo
+.vs/
+.vscode/
+.idea/
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+*.log
+Thumbs.db
+.DS_Store

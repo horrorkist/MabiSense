@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" href="../recovered/source/assets/MabiSense.png">
+<title>MabiSense · 체력 구간 알림 실험실</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f6;color:#162b40;font:15px/1.6 "Malgun Gothic",sans-serif}
+main{max-width:1040px;margin:auto;padding:28px 20px}header,nav,.row,.actions,footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header,.row{justify-content:space-between}a{color:#006b61}header small{color:#087468;font-weight:bold;letter-spacing:2px}
+h1,h2,p{margin:0}h1{font-size:25px}h2{font-size:20px}button,select{font:inherit;color:inherit;border:1px solid #c8d6e0;border-radius:9px;background:white;padding:8px 13px;cursor:pointer}
+nav{margin:18px 0}nav button[aria-pressed=true],.go{background:#056e63;color:white;border-color:#056e63}
+button:hover{box-shadow:0 0 0 2px #62a79f}select{max-width:100%;min-width:0}#stage{margin-left:auto}
+.hero{background:#14283f;color:white;border-radius:17px;padding:23px 26px;box-shadow:0 6px 22px #10274212}
+.hero small,.hero p{color:#bad0df}#value{font:bold 32px Consolas,monospace;color:#8ce4d5}
+input{accent-color:#75ddc7;cursor:pointer}#hp{direction:rtl;width:100%;margin:15px 0 8px}
+#state{color:#ffc888;font-size:13px;font-weight:bold}#warning{font-size:22px;margin:4px 0 2px;line-height:1.45}
+.actions{margin-top:16px}.actions button{font-size:14px}.ghost{color:#d3e6f3;background:#203d58;border-color:#43627e}
+#sound{margin-left:auto}#note,#info,footer,.links{color:#506376;font-size:14px;margin:12px 0}
+#table{background:white;border:1px solid #dae2e7;border-radius:13px;overflow:hidden}
+.entry{padding:11px 16px;display:grid;grid-template-columns:64px 65px minmax(135px,1fr) minmax(200px,1.8fr) 102px;align-items:center;gap:8px;border-top:1px solid #e6ecf1}
+.entry:first-child{font-size:13px;background:#e5edf1;color:#4c6375;border:none}
+.entry.active{background:#dcf4ed;box-shadow:inset 4px 0 #087468}
+.entry button{font-size:13px;padding:5px 6px}.entry button[data-level=H]{color:#983b28;background:#fff2ed;border-color:#f1cebf}
+.links a{display:inline-block;margin-right:14px}#notice{font-size:13px;margin-top:10px}
+@media(max-width:710px){main{padding:16px 12px}.hero{padding:18px}#stage{width:100%}#warning{font-size:19px}
+.entry{padding:10px 9px;grid-template-columns:41px 41px 1fr 76px;gap:5px;font-size:13px}.entry span:nth-child(4){grid-column:3/5;grid-row:2}.entry:first-child span:nth-child(4){display:none}.entry button{grid-area:1/4}.entry:first-child span:last-child{grid-area:1/4}}
+</style>
+<main><header><div><small>MabiSense　·　전투 설계</small><h1>체력 구간 알림 실험실</h1></div><a href="../DBM_Alerts/index.html">전체 알림음 듣기 ↗</a></header>
+<nav id="tabs"><select id="stage" aria-label="난이도와 보스"></select></nav>
+<section class="hero"><div class="row"><div><small id="loc"></small><h2 id="boss"></h2></div><strong id="value"></strong></div>
+<input id="hp" type="range" min="0" max="100" value="100" aria-label="남은 체력">
+<div id="state"></div><h2 id="warning" aria-live="polite"></h2><p id="next"></p>
+<div class="actions"><button class="go" id="step">다음 예고 보기</button><button class="ghost" id="reset">처음부터</button>
+<label id="sound"><input id="enable" type="checkbox"> 알림음 켜기</label><button class="ghost" id="stop">■ 정지</button></div>
+<p id="notice">가상 체력으로 시험합니다. 게임 화면을 읽지 않습니다.</p></section>
+<p id="note"></p><div id="table"></div>
+<p id="info">예고는 기준보다 2~5%p 앞선 제안값입니다. 슬라이더는 무음입니다. 표의 ▶ 버튼은 해당 예고와 소리를 즉시 시험합니다. 음량은 20%입니다.</p>
+<div class="links" id="sources"></div><footer><a href="boss-hp-plan.md">상세 계획</a> · <a href="boss-hp-presets.json" download>규칙 JSON</a> · 2026.12.31 조사 · v0.7과 별도</footer>
+<audio id="audio" preload="none"></audio></main>
+<script type="application/json" id="data">{"asOf":"2026-12-31","status":"draft","sounds":{"I":"Info","A":"Alert","H":"Alarm"},"sources":{"G0":["넥슨 · 글렌 난이도와 쉬움 1인 변경","https://mabinogi.nexon.com/page/news/notice_view.asp?id=4892875"],"G1":["넥슨 · 경계 이동과 타수 실패 변경","https://mabinogi.nexon.com/page/news/notice_view.asp?id=4891794"],"G2":["쉬움 단계 공략 · 개편 전 정보 주의","https://namu.moe/w/글렌%20베르나/쉬움%20난이도"],"G3":["일반 중간 보스 · 세인트 바드 시점","https://www.youtube.com/watch?v=GbG3izLjm0U&t=946s"],"G4":["일반 칼리아흐 · 낮밤 역전과 타수","https://www.youtube.com/watch?v=oViNcUDGMuM&t=3105s"],"G5":["일반 패턴 표 · 옛 명칭 어려움","https://namu.moe/w/글렌%20베르나/어려움%20난이도"],"G6":["초기 공략 영상 · 역전 수치 상이","https://www.youtube.com/watch?v=2DsnZDwVseU&t=1310s"],"G7":["태고의 겨울 · 본 서버 4인 영상 목차","https://www.youtube.com/watch?v=NUTEbTie8zs"],"G8":["태고의 겨울 · 단계별 공략","https://namu.moe/w/글렌%20베르나/태고의%20겨울"],"B1":["라바뉴 · 브리 레흐 관문별 공략","https://labanyu.com/dungeon/brie-lech"],"B2":["브리 레흐 1~3관 · 초행 영상 목차","https://www.youtube.com/watch?v=RGCoIm49ElE"],"B3":["미이르 · 구간별 헤일로 처리","https://begchi.com/23333"],"B4":["믿음의 균열 · 회한 패턴 표","https://begchi.com/29671"],"B5":["넥슨 UCC · 회한 공략 목차","https://mabinogi.nexon.com/page/ucc/movie_view.asp?id=187287"],"P1":["넥슨 · 11월 정식 서버 변경과 탈라 어려움","https://mabinogi.nexon.com/page/news/notice_view.asp?id=4893919"],"T0":["넥슨 · 탈라 가흐 출시 및 스킬 설명","https://mabinogi.nexon.com/page/news/notice_view.asp?id=4893828"],"T1":["탈라 일반 · 2인 실전 영상 목차","https://www.youtube.com/watch?v=Epp7wrZV2R0"],"T2":["라바뉴 · 포인셰 일반과 어려움 상세 공략","https://test.labanyu.com/dungeon/tala-gah"],"T3":["탈라 가흐 · 검의 울타리 시점 비교","https://www.namu.moe/w/탈라%20가흐"],"T4":["탈라 일반 · 회수와 울타리 공략","https://vortexgaming.io/postdetail/1300947"]},"profiles":[{"id":"g-e1","dungeon":"글렌 베르나","stage":"쉬움 · 분리","boss":"크로크 아이드 / 칼리아흐","sources":["G0","G2"],"note":"파티 공략 기준이다. 1인 변경 이후 같은 수치가 유지되는지 실측 전까지 두 쉬움 단계의 소리는 끈다.","previewOnly":true,"events":[{"hp":10,"lead":3,"level":"I","pattern":"합류 전환","action":"다음 전장 확인"}]},{"id":"g-e2","dungeon":"글렌 베르나","stage":"쉬움 · 합류","boss":"칼리아흐","sources":["G0","G2"],"note":"경계 이동 후 체력 회복과 재진입 가능성이 있다. 같은 10%라도 분리 단계와 다른 규칙이다.","previewOnly":true,"events":[{"hp":10,"lead":3,"level":"A","pattern":"이면의 경계","action":"공상 전환 확인"}]},{"id":"g-n1","dungeon":"글렌 베르나","stage":"일반 · 중간","boss":"크로크 아이드 / 칼리아흐","sources":["G0","G1","G3","G6"],"note":"낮과 밤에서 공통 체력을 읽는다. 10%는 가장 가까운 생존자 이동에 대비한다. 공상 처치 전에는 최종 단계로 바꾸지 않는다.","previewOnly":false,"events":[{"hp":90,"lead":3,"level":"A","pattern":"영혼의 화로","action":"사슴·화로 담당 준비"},{"hp":65,"lead":3,"level":"A","pattern":"공명","action":"표식과 폭격 위치 확인"},{"hp":50,"lead":3,"level":"A","pattern":"영혼의 화로","action":"두 번째 화로 준비"},{"hp":25,"lead":3,"level":"A","pattern":"공명","action":"두 번째 표식 확인"},{"hp":10,"lead":4,"level":"H","pattern":"이면의 경계","action":"공상 담당 근접 준비"}]},{"id":"g-n2","dungeon":"글렌 베르나","stage":"일반 · 최종","boss":"칼리아흐","sources":["G1","G3","G4","G5","G6"],"note":"초기 영상 한 곳은 역전을 50%로 표기한다. 다른 영상과 단계표가 일치하는 55%를 채택했다. 75·35%는 외부와 내부의 타수 담당이 미리 움직일 여유를 둔다.","previewOnly":false,"events":[{"hp":95,"lead":2,"level":"A","pattern":"첫 종말","action":"낮 빛기둥·밤 종말 확인"},{"hp":75,"lead":5,"level":"H","pattern":"타수 1","action":"경계 담당 진입 준비"},{"hp":65,"lead":3,"level":"H","pattern":"얼음 칼·창 1","action":"칼 낙하 후 창 회피"},{"hp":55,"lead":3,"level":"H","pattern":"낮밤 역전","action":"새 역할과 종말 확인"},{"hp":35,"lead":5,"level":"H","pattern":"타수 2","action":"바뀐 담당과 경계 확인"},{"hp":25,"lead":3,"level":"H","pattern":"얼음 칼·창 2","action":"칼 낙하 후 창 회피"},{"hp":15,"lead":3,"level":"H","pattern":"영원한 혹한","action":"생존 준비"}]},{"id":"g-w1","dungeon":"글렌 베르나","stage":"태고의 겨울 · 중간","boss":"불완전한 공상","sources":["G7","G8"],"note":"칼리아흐가 등장해도 공상의 체력을 기준으로 한다. 공상 처치와 연출 뒤 새 체력바를 확인한다.","previewOnly":false,"events":[{"hp":90,"lead":3,"level":"I","pattern":"칼리아흐 등장","action":"공상 공격 유지"}]},{"id":"g-w2","dungeon":"글렌 베르나","stage":"태고의 겨울 · 본전","boss":"불완전한 공상 → 겨울의 찬탈자","sources":["G7","G8","T2"],"note":"60% 전환 직후 대상 표식과 남은 체력을 다시 읽는다. 찬탈자는 같은 전투의 다음 구간으로 이어진다.","previewOnly":false,"events":[{"hp":80,"lead":4,"level":"H","pattern":"타수·피신","action":"경계 자리 확보"},{"hp":70,"lead":3,"level":"H","pattern":"칼·창 연계","action":"낙하와 투척 대비"},{"hp":60,"lead":4,"level":"H","pattern":"겨울의 찬탈자","action":"종말·화로·디버프 확인"},{"hp":30,"lead":3,"level":"H","pattern":"칼·창 연계","action":"낙하와 투척 대비"},{"hp":20,"lead":3,"level":"H","pattern":"영원한 혹한","action":"회오리·생존 준비"}]},{"id":"b1","dungeon":"브리 레흐","stage":"1관","boss":"고목의 페타크","sources":["B1","B2","P1"],"note":"광물 처리 방식은 파티마다 다르다. 50%에 대상이 갱신되면 디버프를 확인하고 이전 구간 기록은 유지한다.","previewOnly":false,"events":[{"hp":85,"lead":3,"level":"A","pattern":"광물 타수 1","action":"광물 담당 준비"},{"hp":70,"lead":3,"level":"A","pattern":"과도한 몰입 1","action":"자이언트·푸른 원 확인"},{"hp":55,"lead":4,"level":"H","pattern":"피자 1","action":"담당 구역·방향 확인"},{"hp":50,"lead":2,"level":"I","pattern":"2단계 전환","action":"보스 디버프 재확인"},{"hp":35,"lead":3,"level":"A","pattern":"광물 타수 2","action":"광물 담당 준비"},{"hp":25,"lead":3,"level":"A","pattern":"과도한 몰입 2","action":"자이언트·푸른 원 확인"},{"hp":15,"lead":4,"level":"H","pattern":"피자 2","action":"담당 구역·방향 확인"}]},{"id":"b2","dungeon":"브리 레흐","stage":"2관","boss":"브론타나스","sources":["B1","B2","P1"],"note":"질주 중 개별 점프 시점은 판독하지 않는다. 전광석화의 광물 배치는 화면에서 확인한다.","previewOnly":false,"events":[{"hp":90,"lead":3,"level":"A","pattern":"질주 1","action":"줄넘기 3회 준비"},{"hp":75,"lead":3,"level":"A","pattern":"질주 2","action":"다음 동선 확인"},{"hp":60,"lead":3,"level":"A","pattern":"질주 3","action":"오염 경계 확인"},{"hp":50,"lead":5,"level":"H","pattern":"전광석화","action":"담당 광물 위치 확인"},{"hp":40,"lead":4,"level":"H","pattern":"강화 질주 1","action":"줄넘기 후 브레스 대비"},{"hp":20,"lead":4,"level":"H","pattern":"강화 질주 2","action":"줄넘기 후 브레스 대비"}]},{"id":"b3","dungeon":"브리 레흐","stage":"3관","boss":"레넨의 미이르","sources":["B1","B2","B3"],"note":"60% 장벽 성공 뒤 광폭화한다. 30% 힘겨루기 후 25%는 공격 목표로만 표시한다.","previewOnly":false,"events":[{"hp":80,"lead":3,"level":"A","pattern":"박애의 결속","action":"헤일로 3개"},{"hp":60,"lead":4,"level":"H","pattern":"순애의 장벽","action":"회전 헤일로·별동대 준비"},{"hp":40,"lead":3,"level":"A","pattern":"박애의 결속","action":"헤일로 5개"},{"hp":30,"lead":5,"level":"H","pattern":"편애의 행적","action":"디펜스·힘겨루기 후 25% 목표"},{"hp":15,"lead":3,"level":"H","pattern":"애증의 심판","action":"장판 담당 진입 준비"}]},{"id":"b4","dungeon":"브리 레흐","stage":"4관 · 믿음의 균열","boss":"레넨의 미이르 회한","sources":["B1","B4","B5"],"note":"3관과 구별하려면 이름의 회한 부분까지 등록한다. 상시 헤일로는 고정 체력 경보에서 제외한다.","previewOnly":false,"events":[{"hp":80,"lead":3,"level":"A","pattern":"박애의 결속","action":"연결된 헤일로 확인"},{"hp":65,"lead":4,"level":"H","pattern":"분열의 충돌","action":"검은 구슬·중첩 확인"},{"hp":50,"lead":4,"level":"H","pattern":"깃털 쇄도","action":"장판 두 개의 교집합 찾기"},{"hp":35,"lead":5,"level":"H","pattern":"편애의 행적","action":"힘겨루기 후 25% 목표"},{"hp":15,"lead":4,"level":"H","pattern":"영겁의 심판","action":"영구 장판 위치 확인"}]},{"id":"t-n","dungeon":"탈라 가흐","stage":"일반","boss":"엇갈린 운명의 포인셰","sources":["T0","T1","T2","T3","T4"],"note":"50%부터 내외부 전하를 확인한다. 40%에서 회수 성공 후 35%까지 공격하는 것이 목표다. 35%에 새 경보를 울리지 않는다.","previewOnly":false,"events":[{"hp":90,"lead":3,"level":"A","pattern":"축전 1","action":"단말기 2곳 충전"},{"hp":75,"lead":3,"level":"A","pattern":"방어","action":"스카몰 접근 차단"},{"hp":60,"lead":3,"level":"A","pattern":"요격 1","action":"요격창·전격검 확인"},{"hp":50,"lead":4,"level":"H","pattern":"검의 울타리","action":"안팎 전하 담당 확인"},{"hp":40,"lead":5,"level":"H","pattern":"회수","action":"한 문양 10마리·전격검 준비"},{"hp":25,"lead":3,"level":"H","pattern":"요격 2","action":"울타리와 자폭 주의"},{"hp":15,"lead":4,"level":"H","pattern":"축전 2","action":"단말기 3곳 준비"}]},{"id":"t-h","dungeon":"탈라 가흐","stage":"어려움","boss":"엇갈린 운명의 포인셰","sources":["P1","T2","T3"],"note":"95% 울타리와 50% 최대 화력 전환을 구분한다. 40%의 15마리는 상세 공략 기준이며 파티 HUD 검증 전에는 숫자를 보조 문구에만 둔다.","previewOnly":false,"events":[{"hp":95,"lead":2,"level":"H","pattern":"검의 울타리","action":"안팎 전하·교란 대비"},{"hp":90,"lead":2,"level":"A","pattern":"축전 1","action":"울타리 안팎 확인"},{"hp":75,"lead":4,"level":"H","pattern":"방어","action":"울타리 해제 확인 후 전원 차단"},{"hp":60,"lead":3,"level":"A","pattern":"요격 1","action":"요격창·전격검 확인"},{"hp":50,"lead":4,"level":"H","pattern":"최대 화력 전환","action":"디버프 재확인"},{"hp":40,"lead":5,"level":"H","pattern":"회수","action":"동일 문양·빠른 접근 주의"},{"hp":25,"lead":3,"level":"H","pattern":"요격 2","action":"자폭·보스 공격 주의"},{"hp":15,"lead":4,"level":"H","pattern":"축전 2","action":"단말기 3곳·시간 주의"}]}]}</script>
+<script>
+const $=id=>document.getElementById(id), plan=JSON.parse($('data').textContent), audio=$('audio');
+let profile,points,position,token=0;
+function stop(){token++;audio.pause()}
+function listen(e){
+ stop();if(profile.previewOnly)return;
+ const id=token;audio.volume=.2;audio.src='../DBM_Alerts/AddOns/BigWigs/'+plan.sounds[e.level]+'.ogg';
+ audio.play().catch(()=>{if(id===token)$('notice').textContent='재생 실패 · DBM_Alerts 폴더와 OGG 지원을 확인하세요.'});
+}
+function show(hp){
+ stop();$('hp').value=hp;$('value').textContent=hp+'%';
+ position=points.findIndex(x=>x.at<hp);if(position<0)position=points.length;
+ const t=points[position-1],e=t?.event,upcoming=profile.events.find(item=>item.hp<hp);
+ $('state').textContent=hp===0?'시연 종료':!t?'대기':(t.preview?'사전 예고':'체력 구간 진입')+'　·　'+e.hp+'% '+e.pattern;
+ $('warning').textContent=hp===0?'전투 종료 또는 단계 전환 확인':e?e.action:'다음 예고를 눌러 시작하세요';
+ $('next').textContent=upcoming?'다음 기준　'+upcoming.hp+'% · '+upcoming.pattern:'남은 체력 기준 없음';
+ $('step').textContent=!points[position]?'다시 시작':(points[position].preview?'다음 예고 ':'구간 진입 ')+points[position].at+'%';
+ document.querySelectorAll('[data-hp]').forEach(r=>r.classList.toggle('active',hp>0&&Number(r.dataset.hp)===e?.hp));
+}
+function select(id){
+ profile=plan.profiles.find(p=>p.id===id);$('stage').value=id;
+ $('loc').textContent=profile.dungeon+'　/　'+profile.stage;$('boss').textContent=profile.boss;
+ $('note').textContent=profile.note;$('enable').disabled=profile.previewOnly;
+ $('notice').textContent=profile.previewOnly?'실측 대기 · 표시 전용입니다.':'가상 체력으로 시험합니다. 게임 화면을 읽지 않습니다.';
+ $('sources').replaceChildren();profile.sources.forEach(ref=>{
+  const [name,url]=plan.sources[ref],a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent=name+' ↗';$('sources').append(a)
+ });
+ $('table').innerHTML='<div class="entry"><span>예고</span><span>기준</span><span>패턴</span><span>행동 안내</span><span>시연</span></div>';
+ points=[];
+ profile.events.forEach(event=>{
+  const at=event.hp+event.lead;
+  points.push({at,event,preview:true},{at:event.hp,event,preview:false});
+  const row=document.createElement('div');row.className='entry';row.dataset.hp=event.hp;
+  [at+'%',event.hp+'%',event.pattern,event.action].forEach((v,i)=>{const el=document.createElement(i===1?'b':'span');el.textContent=v;row.append(el)});
+  const b=document.createElement('button');b.dataset.level=event.level;b.textContent=profile.previewOnly?'보기':'▶ '+plan.sounds[event.level];
+  b.onclick=()=>{show(at);listen(event)};row.append(b);$('table').append(row);
+ });show(100);
+}
+function change(dungeon,id){
+ const choices=plan.profiles.filter(p=>p.dungeon===dungeon);
+ $('stage').replaceChildren(...choices.map(p=>new Option(p.stage+' · '+p.boss,p.id)));
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===dungeon));
+ select(id||choices.find(p=>!p.previewOnly).id);
+}
+for(const name of new Set(plan.profiles.map(p=>p.dungeon))){
+ const b=document.createElement('button');b.textContent=name;b.onclick=()=>change(name);$('tabs').insertBefore(b,$('stage'));
+}
+$('stage').onchange=()=>select($('stage').value);
+$('hp').oninput=()=>show(+$('hp').value);
+$('step').onclick=()=>{const t=points[position];show(t?t.at:100);if(t?.preview&&$('enable').checked)listen(t.event)};
+$('reset').onclick=()=>show(100);$('stop').onclick=stop;$('enable').onchange=stop;
+const initial=plan.profiles.find(p=>p.id===location.hash.slice(1))||plan.profiles.find(p=>p.id==='b2');
+change(initial.dungeon,initial.id);
+</script></html>

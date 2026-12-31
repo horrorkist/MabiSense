@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+  <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+  <OutputType>Exe</OutputType>
+  <UseWPF>true</UseWPF>
+  <Nullable>enable</Nullable>
+  <LangVersion>14.0</LangVersion>
+  <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  <SelfContained>true</SelfContained>
+  <ApplicationManifest>../source/app.manifest</ApplicationManifest>
+ </PropertyGroup>
+ <ItemGroup><ProjectReference Include="../source/GameOverlayCapture.csproj"/></ItemGroup>
+</Project>

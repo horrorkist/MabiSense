@@ -1,0 +1,681 @@
+{
+  "asOf": "2026-12-31",
+  "status": "draft",
+  "sounds": {
+    "I": "Info",
+    "A": "Alert",
+    "H": "Alarm"
+  },
+  "sources": {
+    "G0": [
+      "넥슨 · 글렌 난이도와 쉬움 1인 변경",
+      "https://mabinogi.nexon.com/page/news/notice_view.asp?id=4892875"
+    ],
+    "G1": [
+      "넥슨 · 경계 이동과 타수 실패 변경",
+      "https://mabinogi.nexon.com/page/news/notice_view.asp?id=4891794"
+    ],
+    "G2": [
+      "쉬움 단계 공략 · 개편 전 정보 주의",
+      "https://namu.moe/w/글렌%20베르나/쉬움%20난이도"
+    ],
+    "G3": [
+      "일반 중간 보스 · 세인트 바드 시점",
+      "https://www.youtube.com/watch?v=GbG3izLjm0U&t=946s"
+    ],
+    "G4": [
+      "일반 칼리아흐 · 낮밤 역전과 타수",
+      "https://www.youtube.com/watch?v=oViNcUDGMuM&t=3105s"
+    ],
+    "G5": [
+      "일반 패턴 표 · 옛 명칭 어려움",
+      "https://namu.moe/w/글렌%20베르나/어려움%20난이도"
+    ],
+    "G6": [
+      "초기 공략 영상 · 역전 수치 상이",
+      "https://www.youtube.com/watch?v=2DsnZDwVseU&t=1310s"
+    ],
+    "G7": [
+      "태고의 겨울 · 본 서버 4인 영상 목차",
+      "https://www.youtube.com/watch?v=NUTEbTie8zs"
+    ],
+    "G8": [
+      "태고의 겨울 · 단계별 공략",
+      "https://namu.moe/w/글렌%20베르나/태고의%20겨울"
+    ],
+    "B1": [
+      "라바뉴 · 브리 레흐 관문별 공략",
+      "https://labanyu.com/dungeon/brie-lech"
+    ],
+    "B2": [
+      "브리 레흐 1~3관 · 초행 영상 목차",
+      "https://www.youtube.com/watch?v=RGCoIm49ElE"
+    ],
+    "B3": [
+      "미이르 · 구간별 헤일로 처리",
+      "https://begchi.com/23333"
+    ],
+    "B4": [
+      "믿음의 균열 · 회한 패턴 표",
+      "https://begchi.com/29671"
+    ],
+    "B5": [
+      "넥슨 UCC · 회한 공략 목차",
+      "https://mabinogi.nexon.com/page/ucc/movie_view.asp?id=187287"
+    ],
+    "P1": [
+      "넥슨 · 11월 정식 서버 변경과 탈라 어려움",
+      "https://mabinogi.nexon.com/page/news/notice_view.asp?id=4893919"
+    ],
+    "T0": [
+      "넥슨 · 탈라 가흐 출시 및 스킬 설명",
+      "https://mabinogi.nexon.com/page/news/notice_view.asp?id=4893828"
+    ],
+    "T1": [
+      "탈라 일반 · 2인 실전 영상 목차",
+      "https://www.youtube.com/watch?v=Epp7wrZV2R0"
+    ],
+    "T2": [
+      "라바뉴 · 포인셰 일반과 어려움 상세 공략",
+      "https://test.labanyu.com/dungeon/tala-gah"
+    ],
+    "T3": [
+      "탈라 가흐 · 검의 울타리 시점 비교",
+      "https://www.namu.moe/w/탈라%20가흐"
+    ],
+    "T4": [
+      "탈라 일반 · 회수와 울타리 공략",
+      "https://vortexgaming.io/postdetail/1300947"
+    ]
+  },
+  "profiles": [
+    {
+      "id": "g-e1",
+      "dungeon": "글렌 베르나",
+      "stage": "쉬움 · 분리",
+      "boss": "크로크 아이드 / 칼리아흐",
+      "sources": [
+        "G0",
+        "G2"
+      ],
+      "note": "파티 공략 기준이다. 1인 변경 이후 같은 수치가 유지되는지 실측 전까지 두 쉬움 단계의 소리는 끈다.",
+      "previewOnly": true,
+      "events": [
+        {
+          "hp": 10,
+          "lead": 3,
+          "level": "I",
+          "pattern": "합류 전환",
+          "action": "다음 전장 확인"
+        }
+      ]
+    },
+    {
+      "id": "g-e2",
+      "dungeon": "글렌 베르나",
+      "stage": "쉬움 · 합류",
+      "boss": "칼리아흐",
+      "sources": [
+        "G0",
+        "G2"
+      ],
+      "note": "경계 이동 후 체력 회복과 재진입 가능성이 있다. 같은 10%라도 분리 단계와 다른 규칙이다.",
+      "previewOnly": true,
+      "events": [
+        {
+          "hp": 10,
+          "lead": 3,
+          "level": "A",
+          "pattern": "이면의 경계",
+          "action": "공상 전환 확인"
+        }
+      ]
+    },
+    {
+      "id": "g-n1",
+      "dungeon": "글렌 베르나",
+      "stage": "일반 · 중간",
+      "boss": "크로크 아이드 / 칼리아흐",
+      "sources": [
+        "G0",
+        "G1",
+        "G3",
+        "G6"
+      ],
+      "note": "낮과 밤에서 공통 체력을 읽는다. 10%는 가장 가까운 생존자 이동에 대비한다. 공상 처치 전에는 최종 단계로 바꾸지 않는다.",
+      "previewOnly": false,
+      "events": [
+        {
+          "hp": 90,
+          "lead": 3,
+          "level": "A",
+          "pattern": "영혼의 화로",
+          "action": "사슴·화로 담당 준비"
+        },
+        {
+          "hp": 65,
+          "lead": 3,
+          "level": "A",
+          "pattern": "공명",
+          "action": "표식과 폭격 위치 확인"
+        },
+        {
+          "hp": 50,
+          "lead": 3,
+          "level": "A",
+          "pattern": "영혼의 화로",
+          "action": "두 번째 화로 준비"
+        },
+        {
+          "hp": 25,
+          "lead": 3,
+          "level": "A",
+          "pattern": "공명",
+          "action": "두 번째 표식 확인"
+        },
+        {
+          "hp": 10,
+          "lead": 4,
+          "level": "H",
+          "pattern": "이면의 경계",
+          "action": "공상 담당 근접 준비"
+        }
+      ]
+    },
+    {
+      "id": "g-n2",
+      "dungeon": "글렌 베르나",
+      "stage": "일반 · 최종",
+      "boss": "칼리아흐",
+      "sources": [
+        "G1",
+        "G3",
+        "G4",
+        "G5",
+        "G6"
+      ],
+      "note": "초기 영상 한 곳은 역전을 50%로 표기한다. 다른 영상과 단계표가 일치하는 55%를 채택했다. 75·35%는 외부와 내부의 타수 담당이 미리 움직일 여유를 둔다.",
+      "previewOnly": false,
+      "events": [
+        {
+          "hp": 95,
+          "lead": 2,
+          "level": "A",
+          "pattern": "첫 종말",
+          "action": "낮 빛기둥·밤 종말 확인"
+        },
+        {
+          "hp": 75,
+          "lead": 5,
+          "level": "H",
+          "pattern": "타수 1",
+          "action": "경계 담당 진입 준비"
+        },
+        {
+          "hp": 65,
+          "lead": 3,
+          "level": "H",
+          "pattern": "얼음 칼·창 1",
+          "action": "칼 낙하 후 창 회피"
+        },
+        {
+          "hp": 55,
+          "lead": 3,
+          "level": "H",
+          "pattern": "낮밤 역전",
+          "action": "새 역할과 종말 확인"
+        },
+        {
+          "hp": 35,
+          "lead": 5,
+          "level": "H",
+          "pattern": "타수 2",
+          "action": "바뀐 담당과 경계 확인"
+        },
+        {
+          "hp": 25,
+          "lead": 3,
+          "level": "H",
+          "pattern": "얼음 칼·창 2",
+          "action": "칼 낙하 후 창 회피"
+        },
+        {
+          "hp": 15,
+          "lead": 3,
+          "level": "H",
+          "pattern": "영원한 혹한",
+          "action": "생존 준비"
+        }
+      ]
+    },
+    {
+      "id": "g-w1",
+      "dungeon": "글렌 베르나",
+      "stage": "태고의 겨울 · 중간",
+      "boss": "불완전한 공상",
+      "sources": [
+        "G7",
+        "G8"
+      ],
+      "note": "칼리아흐가 등장해도 공상의 체력을 기준으로 한다. 공상 처치와 연출 뒤 새 체력바를 확인한다.",
+      "previewOnly": false,
+      "events": [
+        {
+          "hp": 90,
+          "lead": 3,
+          "level": "I",
+          "pattern": "칼리아흐 등장",
+          "action": "공상 공격 유지"
+        }
+      ]
+    },
+    {
+      "id": "g-w2",
+      "dungeon": "글렌 베르나",
+      "stage": "태고의 겨울 · 본전",
+      "boss": "불완전한 공상 → 겨울의 찬탈자",
+      "sources": [
+        "G7",
+        "G8",
+        "T2"
+      ],
+      "note": "60% 전환 직후 대상 표식과 남은 체력을 다시 읽는다. 찬탈자는 같은 전투의 다음 구간으로 이어진다.",
+      "previewOnly": false,
+      "events": [
+        {
+          "hp": 80,
+          "lead": 4,
+          "level": "H",
+          "pattern": "타수·피신",
+          "action": "경계 자리 확보"
+        },
+        {
+          "hp": 70,
+          "lead": 3,
+          "level": "H",
+          "pattern": "칼·창 연계",
+          "action": "낙하와 투척 대비"
+        },
+        {
+          "hp": 60,
+          "lead": 4,
+          "level": "H",
+          "pattern": "겨울의 찬탈자",
+          "action": "종말·화로·디버프 확인"
+        },
+        {
+          "hp": 30,
+          "lead": 3,
+          "level": "H",
+          "pattern": "칼·창 연계",
+          "action": "낙하와 투척 대비"
+        },
+        {
+          "hp": 20,
+          "lead": 3,
+          "level": "H",
+          "pattern": "영원한 혹한",
+          "action": "회오리·생존 준비"
+        }
+      ]
+    },
+    {
+      "id": "b1",
+      "dungeon": "브리 레흐",
+      "stage": "1관",
+      "boss": "고목의 페타크",
+      "sources": [
+        "B1",
+        "B2",
+        "P1"
+      ],
+      "note": "광물 처리 방식은 파티마다 다르다. 50%에 대상이 갱신되면 디버프를 확인하고 이전 구간 기록은 유지한다.",
+      "previewOnly": false,
+      "events": [
+        {
+          "hp": 85,
+          "lead": 3,
+          "level": "A",
+          "pattern": "광물 타수 1",
+          "action": "광물 담당 준비"
+        },
+        {
+          "hp": 70,
+          "lead": 3,
+          "level": "A",
+          "pattern": "과도한 몰입 1",
+          "action": "자이언트·푸른 원 확인"
+        },
+        {
+          "hp": 55,
+          "lead": 4,
+          "level": "H",
+          "pattern": "피자 1",
+          "action": "담당 구역·방향 확인"
+        },
+        {
+          "hp": 50,
+          "lead": 2,
+          "level": "I",
+          "pattern": "2단계 전환",
+          "action": "보스 디버프 재확인"
+        },
+        {
+          "hp": 35,
+          "lead": 3,
+          "level": "A",
+          "pattern": "광물 타수 2",
+          "action": "광물 담당 준비"
+        },
+        {
+          "hp": 25,
+          "lead": 3,
+          "level": "A",
+          "pattern": "과도한 몰입 2",
+          "action": "자이언트·푸른 원 확인"
+        },
+        {
+          "hp": 15,
+          "lead": 4,
+          "level": "H",
+          "pattern": "피자 2",
+          "action": "담당 구역·방향 확인"
+        }
+      ]
+    },
+    {
+      "id": "b2",
+      "dungeon": "브리 레흐",
+      "stage": "2관",
+      "boss": "브론타나스",
+      "sources": [
+        "B1",
+        "B2",
+        "P1"
+      ],
+      "note": "질주 중 개별 점프 시점은 판독하지 않는다. 전광석화의 광물 배치는 화면에서 확인한다.",
+      "previewOnly": false,
+      "events": [
+        {
+          "hp": 90,
+          "lead": 3,
+          "level": "A",
+          "pattern": "질주 1",
+          "action": "줄넘기 3회 준비"
+        },
+        {
+          "hp": 75,
+          "lead": 3,
+          "level": "A",
+          "pattern": "질주 2",
+          "action": "다음 동선 확인"
+        },
+        {
+          "hp": 60,
+          "lead": 3,
+          "level": "A",
+          "pattern": "질주 3",
+          "action": "오염 경계 확인"
+        },
+        {
+          "hp": 50,
+          "lead": 5,
+          "level": "H",
+          "pattern": "전광석화",
+          "action": "담당 광물 위치 확인"
+        },
+        {
+          "hp": 40,
+          "lead": 4,
+          "level": "H",
+          "pattern": "강화 질주 1",
+          "action": "줄넘기 후 브레스 대비"
+        },
+        {
+          "hp": 20,
+          "lead": 4,
+          "level": "H",
+          "pattern": "강화 질주 2",
+          "action": "줄넘기 후 브레스 대비"
+        }
+      ]
+    },
+    {
+      "id": "b3",
+      "dungeon": "브리 레흐",
+      "stage": "3관",
+      "boss": "레넨의 미이르",
+      "sources": [
+        "B1",
+        "B2",
+        "B3"
+      ],
+      "note": "60% 장벽 성공 뒤 광폭화한다. 30% 힘겨루기 후 25%는 공격 목표로만 표시한다.",
+      "previewOnly": false,
+      "events": [
+        {
+          "hp": 80,
+          "lead": 3,
+          "level": "A",
+          "pattern": "박애의 결속",
+          "action": "헤일로 3개"
+        },
+        {
+          "hp": 60,
+          "lead": 4,
+          "level": "H",
+          "pattern": "순애의 장벽",
+          "action": "회전 헤일로·별동대 준비"
+        },
+        {
+          "hp": 40,
+          "lead": 3,
+          "level": "A",
+          "pattern": "박애의 결속",
+          "action": "헤일로 5개"
+        },
+        {
+          "hp": 30,
+          "lead": 5,
+          "level": "H",
+          "pattern": "편애의 행적",
+          "action": "디펜스·힘겨루기 후 25% 목표"
+        },
+        {
+          "hp": 15,
+          "lead": 3,
+          "level": "H",
+          "pattern": "애증의 심판",
+          "action": "장판 담당 진입 준비"
+        }
+      ]
+    },
+    {
+      "id": "b4",
+      "dungeon": "브리 레흐",
+      "stage": "4관 · 믿음의 균열",
+      "boss": "레넨의 미이르 회한",
+      "sources": [
+        "B1",
+        "B4",
+        "B5"
+      ],
+      "note": "3관과 구별하려면 이름의 회한 부분까지 등록한다. 상시 헤일로는 고정 체력 경보에서 제외한다.",
+      "previewOnly": false,
+      "events": [
+        {
+          "hp": 80,
+          "lead": 3,
+          "level": "A",
+          "pattern": "박애의 결속",
+          "action": "연결된 헤일로 확인"
+        },
+        {
+          "hp": 65,
+          "lead": 4,
+          "level": "H",
+          "pattern": "분열의 충돌",
+          "action": "검은 구슬·중첩 확인"
+        },
+        {
+          "hp": 50,
+          "lead": 4,
+          "level": "H",
+          "pattern": "깃털 쇄도",
+          "action": "장판 두 개의 교집합 찾기"
+        },
+        {
+          "hp": 35,
+          "lead": 5,
+          "level": "H",
+          "pattern": "편애의 행적",
+          "action": "힘겨루기 후 25% 목표"
+        },
+        {
+          "hp": 15,
+          "lead": 4,
+          "level": "H",
+          "pattern": "영겁의 심판",
+          "action": "영구 장판 위치 확인"
+        }
+      ]
+    },
+    {
+      "id": "t-n",
+      "dungeon": "탈라 가흐",
+      "stage": "일반",
+      "boss": "엇갈린 운명의 포인셰",
+      "sources": [
+        "T0",
+        "T1",
+        "T2",
+        "T3",
+        "T4"
+      ],
+      "note": "50%부터 내외부 전하를 확인한다. 40%에서 회수 성공 후 35%까지 공격하는 것이 목표다. 35%에 새 경보를 울리지 않는다.",
+      "previewOnly": false,
+      "events": [
+        {
+          "hp": 90,
+          "lead": 3,
+          "level": "A",
+          "pattern": "축전 1",
+          "action": "단말기 2곳 충전"
+        },
+        {
+          "hp": 75,
+          "lead": 3,
+          "level": "A",
+          "pattern": "방어",
+          "action": "스카몰 접근 차단"
+        },
+        {
+          "hp": 60,
+          "lead": 3,
+          "level": "A",
+          "pattern": "요격 1",
+          "action": "요격창·전격검 확인"
+        },
+        {
+          "hp": 50,
+          "lead": 4,
+          "level": "H",
+          "pattern": "검의 울타리",
+          "action": "안팎 전하 담당 확인"
+        },
+        {
+          "hp": 40,
+          "lead": 5,
+          "level": "H",
+          "pattern": "회수",
+          "action": "한 문양 10마리·전격검 준비"
+        },
+        {
+          "hp": 25,
+          "lead": 3,
+          "level": "H",
+          "pattern": "요격 2",
+          "action": "울타리와 자폭 주의"
+        },
+        {
+          "hp": 15,
+          "lead": 4,
+          "level": "H",
+          "pattern": "축전 2",
+          "action": "단말기 3곳 준비"
+        }
+      ]
+    },
+    {
+      "id": "t-h",
+      "dungeon": "탈라 가흐",
+      "stage": "어려움",
+      "boss": "엇갈린 운명의 포인셰",
+      "sources": [
+        "P1",
+        "T2",
+        "T3"
+      ],
+      "note": "95% 울타리와 50% 최대 화력 전환을 구분한다. 40%의 15마리는 상세 공략 기준이며 파티 HUD 검증 전에는 숫자를 보조 문구에만 둔다.",
+      "previewOnly": false,
+      "events": [
+        {
+          "hp": 95,
+          "lead": 2,
+          "level": "H",
+          "pattern": "검의 울타리",
+          "action": "안팎 전하·교란 대비"
+        },
+        {
+          "hp": 90,
+          "lead": 2,
+          "level": "A",
+          "pattern": "축전 1",
+          "action": "울타리 안팎 확인"
+        },
+        {
+          "hp": 75,
+          "lead": 4,
+          "level": "H",
+          "pattern": "방어",
+          "action": "울타리 해제 확인 후 전원 차단"
+        },
+        {
+          "hp": 60,
+          "lead": 3,
+          "level": "A",
+          "pattern": "요격 1",
+          "action": "요격창·전격검 확인"
+        },
+        {
+          "hp": 50,
+          "lead": 4,
+          "level": "H",
+          "pattern": "최대 화력 전환",
+          "action": "디버프 재확인"
+        },
+        {
+          "hp": 40,
+          "lead": 5,
+          "level": "H",
+          "pattern": "회수",
+          "action": "동일 문양·빠른 접근 주의"
+        },
+        {
+          "hp": 25,
+          "lead": 3,
+          "level": "H",
+          "pattern": "요격 2",
+          "action": "자폭·보스 공격 주의"
+        },
+        {
+          "hp": 15,
+          "lead": 4,
+          "level": "H",
+          "pattern": "축전 2",
+          "action": "단말기 3곳·시간 주의"
+        }
+      ]
+    }
+  ]
+}

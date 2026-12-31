@@ -1,0 +1,53 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Serialization;
+
+namespace GameOverlayCapture.Models;
+
+public sealed class Library
+{
+    public int Version { get; set; } = 2;
+    public List<GameProfile> Profiles { get; set; } = [new()];
+    public int Selected { get; set; }
+    public bool AutoSave { get; set; }
+    public bool HideInactive { get; set; } = true;
+    public bool AutoSwitch { get; set; }
+    [JsonIgnore] public GameProfile Current => Profiles[Selected];
+}
+
+public sealed class GameProfile
+{
+    public string Name { get; set; } = "기본";
+    public string GamePath { get; set; } = "";
+    public List<Layer> Layers { get; set; } = [];
+    [JsonIgnore] public IEnumerable<Layer> All => Layers.SelectMany(l => l.Members.Prepend(l));
+    public override string ToString() => Name;
+}
+
+// A group owns its ordered children. Only root layers have native windows.
+public sealed class Layer
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Label { get; set; } = "오버레이";
+    public bool IsGroup { get; set; }
+    public List<Layer> Members { get; set; } = [];
+    public int Columns { get; set; } = 3;
+    public int CellSize { get; set; } = 100;
+    public int Gap { get; set; } = 6;
+    public bool Locked { get; set; } = true;
+    public bool Hidden { get; set; }
+    public bool TopMost { get; set; } = true;
+    public bool ClickThrough { get; set; } = true;
+    public double Opacity { get; set; } = 1;
+    public RectData WindowRect { get; set; } = new(100,100,120,120);
+    public RectData SourceRect { get; set; } = new(0,0,120,120);
+    public string TargetWindowTitle { get; set; } = "";
+    public string TargetWindowClass { get; set; } = "";
+    public string GamePath { get; set; } = "";
+    public string ProcessName { get; set; } = "";
+    [JsonIgnore] public nint Handle { get; set; }
+    [JsonIgnore] public uint Pid { get; set; }
+    [JsonIgnore] public Layer? Source => IsGroup ? Members.FirstOrDefault() : this;
+    [JsonIgnore] public IEnumerable<Layer> Tiles => IsGroup ? Members : [this];
+}
