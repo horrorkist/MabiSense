@@ -211,6 +211,33 @@ public partial class MainWindow : Window
             Alerts.Boss.SetTarget(target);
     }
 
+    private void StartTutorial(object sender,RoutedEventArgs e)
+    {
+        Navigate(OverlayTab,new());
+        OverlayCoach.Replay(1,"정방형으로 캡처한 뒤 그룹에 끌어 넣으세요.",()=>
+        {
+            Alerts.ShowLibrary(false);
+            Navigate(AlertTab,new());
+            Alerts.Boss.HealthCoach.Replay(2,"이름과 체력 수치를 포함해 보스 체력바 전체를 드래그하세요.",ShowBuffs);
+        });
+        void ShowBuffs()
+        {
+            Effects.BuffPage.IsSelected=true;
+            Navigate(EffectTab,new());
+            Effects.EffectCoach.Replay(3,"남은 시간까지 보이도록 내 버프 목록 전체를 지정하세요.",ShowDebuffs);
+        }
+        void ShowDebuffs()
+        {
+            Effects.DebuffPage.IsSelected=true;
+            Effects.EffectCoach.Replay(4,"체력바 위 디버프를 자동으로 찾습니다.\n필요하면 아이콘과 시간을 직접 지정하세요.",ShowBoost);
+        }
+        void ShowBoost()
+        {
+            Effects.BoostPage.IsSelected=true;
+            Effects.BoostCoach.Replay(5,"투아림은 자동 감지됩니다.\n인식이 안 되면 도르카 아래 숫자와 %를 지정하세요.",()=>Navigate(Manage,new()));
+        }
+    }
+
     private void Navigate(object sender,RoutedEventArgs e)
     {
         bool settings = sender == Manage && Settings.Visibility != Visibility.Visible;
@@ -328,18 +355,19 @@ public partial class MainWindow : Window
             }
             if (action is "new" or "copy" or "import")
             {
-                GameProfile profile = new() { Name = "새 프로필" };
+                GameProfile profile;
                 if (action == "copy")
                 {
                     profile = ProfileService.Copy(Active);
                     profile.Name += " 복사본";
                 }
-                if (action == "import")
+                else if (action == "import")
                 {
                     var file = new Microsoft.Win32.OpenFileDialog { Filter="JSON|*.json" };
                     if (file.ShowDialog(this) != true) return;
                     profile = store.ReadProfile(file.FileName);
                 }
+                else profile=GameProfile.Create("새 프로필");
                 profile.GamePath = "";
                 profile.Name = Unique(profile.Name);
                 library.Profiles.Add(profile);

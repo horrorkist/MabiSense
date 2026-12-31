@@ -249,7 +249,10 @@ static class Program
         Click("DuplicateProfile");
         Check(profiles.Items.Count==3 && rows.Items.Count==4,"duplicate profile");
         Click("CreateProfile");
-        Check(profiles.Items.Count==4 && rows.Items.Count==0,"create and switch profile");
+        var fresh=(GameProfile)profiles.SelectedItem;
+        Check(profiles.Items.Count==4 && rows.Items.Count==1 && fresh.Layers.Single() is
+            {Label:"메인",IsGroup:true,Members.Count:0,Layout.Place.Self:Pin.Center} &&
+            fresh.Display?.Items.Count==3,"create and switch to seeded profile");
         Click("Manage");
         Snapshot(main,"empty");
         Check(main.OverlayCoach.IsVisible,"empty profile shows first overlay coach");
@@ -263,6 +266,21 @@ static class Program
         Check(!main.OverlayCoach.IsVisible,"overlay coach stays dismissed on profile return");
         Click("Manage");
         Check(palette.ActualWidth>=14*26 && palette.IsVisible,"all swatches fit compact settings");
+        Click("ReplayTutorial");
+        void Next(AreaCoach coach,string step)
+        {
+            Check(coach.Next.IsVisible && coach.Message.Text.Contains(step),"tutorial replay "+step);
+            coach.Next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+        }
+        Snapshot(main,"replay-overlay");
+        Next(main.OverlayCoach,"캡처");
+        Next(main.Alerts.Boss.HealthCoach,"체력바");
+        Next(main.Effects.EffectCoach,"버프 목록");
+        Snapshot(main,"replay-debuffs");
+        Next(main.Effects.EffectCoach,"디버프");
+        Next(main.Effects.BoostCoach,"투아림");
+        Check(main.Settings.IsVisible && fresh.Layers.Count==1 && fresh.Alerts.Health==null,"tutorial completes without setup changes");
         Field<TextBox>("ProfileName").Text="기본 전투";
         Click("RenameProfile");
         Check(profiles.SelectedItem?.ToString()=="기본 전투","rename profile");
@@ -319,13 +337,13 @@ static class Program
                 picker.RaiseEvent(key);
                 if (picker.IsVisible) picker.Close();
             });
-            Check(rows.Items.Count==1 && ((LayerRow)rows.Items[0]).Item.SourceRect==new RectData(20,20,64,64),"capture picker manual input and confirm");
+            Check(rows.Items.Count==2 && ((LayerRow)rows.Items[1]).Item.SourceRect==new RectData(20,20,64,64),"capture picker manual input and confirm");
             var end=DateTime.UtcNow.AddMilliseconds(950);
             while (DateTime.UtcNow<end) { Pump(); System.Threading.Thread.Sleep(30); }
             var saved=new ProfileService(dir,1).Load();
             Check(saved.ThemeColor=="#842559" && main.PaletteChoices.SelectedIndex==8,"theme persists across profiles");
             Check(saved.WheelLines==2,"persist wheel speed across profile changes");
-            Check(saved.Current.Name=="기본 전투" && saved.Current.Layers.Count==1,"debounced auto save");
+            Check(saved.Current.Name=="기본 전투" && saved.Current.Layers.Count==2,"debounced auto save");
             WithPicker(picker=>
             {
                 TextBox Box(string name)=>(TextBox)picker.FindName(name);
@@ -347,11 +365,11 @@ static class Program
                 Keypress(Key.Left);
                 Keypress(Key.Enter);
             });
-            Check(rows.Items.Count==2 && ((LayerRow)rows.Items[1]).Item.SourceRect==new RectData(128,96,72,72),"suggestion creates real overlay");
-            Check(((LayerRow)rows.Items[1]).Name=="오버레이 2","capture with repeated name is numbered");
+            Check(rows.Items.Count==3 && ((LayerRow)rows.Items[2]).Item.SourceRect==new RectData(128,96,72,72),"suggestion creates real overlay");
+            Check(((LayerRow)rows.Items[2]).Name=="오버레이 2","capture with repeated name is numbered");
             WithPicker(picker=>picker.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(picker),0,Key.Escape)
                 {RoutedEvent=Keyboard.PreviewKeyDownEvent}));
-            Check(rows.Items.Count==2,"escape cancels creation");
+            Check(rows.Items.Count==3,"escape cancels creation");
             using(var hud=StartTarget("HUD-"+Guid.NewGuid().ToString("N")))
             {
                 try
@@ -462,7 +480,12 @@ static class Program
             second.SourceRect=new(0,0,120,120);
             m.Move([first,second],group);
             Check(m.WindowCount==1 && m.Status(group)=="연결됨","group render");
+            Check(group.WindowRect==new RectData(64,100,136,64),"adding members keeps the original group center");
             Check(IsFixtureColor(group),"live group shows fixture color");
+            group.CellSize=71; group.Gap=13; group.Columns=1; m.Sync();
+            Check(group.WindowRect==new RectData(96,54,71,155),"odd tiles and new row preserve center to half a pixel");
+            group.CellSize=64; group.Gap=8; group.Columns=2; m.Sync();
+            Check(group.WindowRect==new RectData(64,100,136,64),"restoring grid size has no rounding drift");
             m.Move([second],group,first);
             Check(group.Members.First()==second,"group reorder");
             m.Remove([group]);

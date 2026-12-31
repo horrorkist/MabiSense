@@ -56,7 +56,11 @@ public sealed record NoticeStyle
     }
 }
 
-public sealed record Placement(string Target="client", Pin Anchor=Pin.Top, Pin Self=Pin.Top, double X=0, double Y=80);
+public sealed record Placement(string Target="client", Pin Anchor=Pin.Top, Pin Self=Pin.Top, double X=0, double Y=80)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AtPivot {get;init;}
+}
 public sealed record LayoutItem
 {
     public Placement Place { get; init; } = new();
@@ -206,11 +210,11 @@ public sealed class DisplaySettings
     internal DisplaySettings Copy() => new(){Missing=Missing,Boost=Boost,Items=new(Items),Overrides=new(Overrides),Groups=new(Groups),Routes=new(Routes),ReduceMotion=ReduceMotion};
 
     internal static LayoutItem Capture(Layer layer) =>
-        (layer.Layout??new LayoutItem
+        Services.CaptureLayout.AnchorGroup(layer,(layer.Layout??new LayoutItem
         {
             Place=new("absolute",Pin.TopLeft,Pin.TopLeft,layer.WindowRect.X,layer.WindowRect.Y),
             Flow=Flow.Right
-        }) with {Gap=layer.Gap,Columns=layer.Columns,CellSize=layer.CellSize,Locked=layer.Locked};
+        }) with {Gap=layer.Gap,Columns=layer.Columns,CellSize=layer.CellSize,Locked=layer.Locked});
 
     internal static DisplaySettings Draft(GameProfile profile)
     {
@@ -237,7 +241,8 @@ public sealed class DisplaySettings
             }
             layer.Layout=item;
             if(item.Place.Target=="absolute")
-                layer.WindowRect=layer.WindowRect with {X=(int)Math.Round(item.Place.X),Y=(int)Math.Round(item.Place.Y)};
+                layer.WindowRect=layer.IsGroup ? Services.CaptureLayout.Bounds(layer) :
+                    layer.WindowRect with {X=(int)Math.Round(item.Place.X),Y=(int)Math.Round(item.Place.Y)};
         }
         if(display.Items.Remove("missing",out var missing)) display.Missing=missing==Default("missing")?null:missing;
         if(display.Items.Remove("boost",out var boost)) display.Boost=boost==Default("boost")?null:boost;

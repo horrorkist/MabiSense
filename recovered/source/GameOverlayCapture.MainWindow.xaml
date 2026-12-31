@@ -20,7 +20,7 @@
    </DockPanel>
   </Border>
   <DockPanel DockPanel.Dock="Bottom" Margin="24,0,24,14">
-   <TextBlock Text="v0.14.6" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
+   <TextBlock Text="v0.14.7" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
    <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="0,0,8,0"/>
    <TextBlock Name="Feedback" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
   </DockPanel>
@@ -174,6 +174,9 @@
         <Button Content="가져오기" Tag="import" Click="ProfileAction"/>
         <Button Content="현재 프로필 내보내기" Tag="export" Click="ProfileAction" Margin="6,0"/>
        </WrapPanel>
+       <Separator Margin="0,10"/>
+       <Button Name="ReplayTutorial" Content="튜토리얼 다시보기" HorizontalAlignment="Left" Margin="0,8,0,0"
+               Click="StartTutorial" ToolTip="오버레이, 보스 체력, 내 버프, 보스 디버프, 투아림 영역 지정 방법을 차례로 봅니다."/>
       </StackPanel>
      </ScrollViewer>
     </Border>

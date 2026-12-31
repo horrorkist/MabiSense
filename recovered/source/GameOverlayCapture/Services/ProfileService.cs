@@ -20,7 +20,7 @@ public sealed class ProfileService(string directory, double legacyScale)
         {
             if (File.Exists(FileName)) return ReadLibrary(FileName);
             if (File.Exists(FileName + ".bak")) throw new InvalidDataException();
-            if (!File.Exists(legacy)) return new();
+            if (!File.Exists(legacy)) return new() { Profiles=[GameProfile.Create()] };
             var migrated = new Library { Profiles = [ReadProfile(legacy)] };
             File.Copy(legacy, legacy + ".original-" + Guid.NewGuid().ToString("N"));
             Save(migrated);

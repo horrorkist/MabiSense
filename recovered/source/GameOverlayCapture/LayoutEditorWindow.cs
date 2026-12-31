@@ -233,8 +233,8 @@ internal partial class LayoutEditorWindow : Window
     private void Preset(bool legacy)
     {
         if(legacy && (Result.Overrides.Count>0 || Result.Groups.Count>0) &&
-            MessageBox.Show(this,"기존 알림을 복원하면 추가한 표시 그룹과 개별 스타일도 초기화됩니다. 계속할까요?",
-                "기존 알림 복원",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
+            MessageBox.Show(this,"클래식 카드 배치로 전환하면 추가한 표시 그룹과 개별 스타일도 초기화됩니다. 계속할까요?",
+                "클래식 카드 배치",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
         Remember();
         var preset=DisplaySettings.Recommended();
         foreach(var choice in choices.Take(3)) Result.Items[choice.Key]=preset.Get(choice.Key);

@@ -41,6 +41,10 @@ public sealed class OverlayManager : IDisposable
         }
         foreach (var layer in Profile.Layers)
         {
+            // Establish the pivot before the first edit, including for an empty group.
+            if (layer.IsGroup || layer.Layout!=null) layer.Layout = DisplaySettings.Capture(layer);
+            if (layer.IsGroup && layer.Layout?.Place.Target=="absolute")
+                layer.WindowRect=CaptureLayout.Bounds(layer);
             if (!windows.TryGetValue(layer,out var window))
             {
                 window = new(layer);
@@ -53,8 +57,6 @@ public sealed class OverlayManager : IDisposable
                 window.Changed += () => Sync();
                 window.RemoveRequested += item => Removal?.Invoke(item);
             }
-            // Main panel edits remain authoritative even after the layout editor has been used.
-            if (layer.Layout!=null) layer.Layout = DisplaySettings.Capture(layer);
         }
         Present(refresh:true);
         if (dirty) Changed?.Invoke();
@@ -88,6 +90,14 @@ public sealed class OverlayManager : IDisposable
         {
             var state = Targets.Resolve(layer,Library.HideInactive);
             nint handle = state.Handle;
+            // An unlocked empty group has no thumbnail source yet. Drag it relative
+            // to the same client it will follow once the first tile is added.
+            if (layer.Source==null && state.Show && layer.Layout is { Place.Target: not "absolute" })
+            {
+                handle=Targets.GameTarget(Profile,null)?.Handle??0;
+                state.Show=handle!=0 && !Native.NativeMethods.IsIconic(handle) &&
+                    (!Library.HideInactive || Targets.IsActive(handle));
+            }
             if (linked && handle!=0 && !projections.ContainsKey(handle) &&
                 DisplayGeometry.TryClient(handle,out var client))
             {

@@ -132,6 +132,14 @@ internal partial class LayoutEditorWindow
         Panel.SetZIndex(outline,2);
         Put(outline,new(box.X-pad,box.Y-pad,box.Width+2*pad,box.Height+2*pad));
         var p=Item.Place;
+        if(current.Layer?.IsGroup==true)
+        {
+            int radius=(int)Math.Round(5*dpi);
+            var pivot=new Ellipse {Fill=guide,Stroke=Brushes.Black,StrokeThickness=dpi};
+            Panel.SetZIndex(pivot,3);
+            Put(pivot,new(box.X+(int)p.Self%3*box.Width/2-radius,
+                box.Y+(int)p.Self/3*box.Height/2-radius,radius*2,radius*2));
+        }
         if(p.Target is "client" or "absolute" || (p.Target=="boss" && bar==null))return;
         var t=TargetBox(p.Target);
         Line(t.X+(int)p.Anchor%3*t.Width*.5,t.Y+(int)p.Anchor/3*t.Height*.5,

@@ -141,6 +141,7 @@ internal partial class LayoutEditorWindow
         foreach(var choice in choices.Where(c=>c.Layer!=null))
         {
             if(isolate && current!=choice) continue;
+            if(choice.Layer!.Source==null && current!=choice) continue;
             var bounds=captures[choice.Key];
             DrawCapture(choice,DisplayGeometry.Clamp(bounds,client));
         }
@@ -294,7 +295,7 @@ internal partial class LayoutEditorWindow
         bool cap=current.Layer!=null;
         string reason=Item.Place.Target=="boss" && bar==null ? "체력바를 지정하면 연결됩니다." :
             Item.Locked ? "위치 잠금 중" : cap && current.Layer!.Hidden ? "숨긴 항목" :
-            !cap && !Item.Style.Visible ? "화면 표시 꺼짐" : UseLegacy && !cap && !DisplaySettings.Hud(Key) ? "기존 카드" : "드래그로 이동";
+            !cap && !Item.Style.Visible ? "화면 표시 꺼짐" : UseLegacy && !cap && !DisplaySettings.Hud(Key) ? "클래식 카드" : "드래그로 이동";
         if(cap && captures.TryGetValue(Key,out var c) && DisplayGeometry.Clamp(c,client)!=c)
             reason="화면 밖 항목을 임시 표시 중";
         var p=Item.Place;

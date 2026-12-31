@@ -41,8 +41,30 @@ internal static class CaptureLayout
             draft?.CellSize ?? layer.CellSize, draft?.Gap ?? layer.Gap, layout?.Flow ?? Flow.Right);
     }
 
-    internal static RectData Bounds(Layer layer, LayoutItem? draft = null, bool full = false) =>
-        layer.IsGroup ? Spec(layer,draft,full).Bounds(layer.WindowRect) : layer.WindowRect;
+    private static (double X,double Y) Pivot(RectData box,Pin pin) =>
+        ((int)pin%3*box.Width*.5,(int)pin/3*box.Height*.5);
+
+    internal static RectData Bounds(Layer layer, LayoutItem? draft = null, bool full = false)
+    {
+        if (!layer.IsGroup) return layer.WindowRect;
+        var box=Spec(layer,draft,full).Bounds(layer.WindowRect);
+        if ((draft??layer.Layout)?.Place is not {Target:"absolute",AtPivot:true} p) return box;
+        var pivot=Pivot(box,p.Self);
+        return box with {X=(int)Math.Round(p.X-pivot.X),Y=(int)Math.Round(p.Y-pivot.Y)};
+    }
+
+    // Old absolute coordinates describe the top left of the expanded grid.
+    // Convert once, before editing membership or dimensions. Retain half pixels.
+    internal static LayoutItem AnchorGroup(Layer layer,LayoutItem item)
+    {
+        if (!layer.IsGroup || item.Place is not {Target:"absolute",AtPivot:false} p) return item;
+        var box=Bounds(layer,item);
+        var shift=Inset(layer,box,p,item);
+        var pin=p.Self==Pin.TopLeft ? Pin.Center : p.Self;
+        var pivot=Pivot(box,pin);
+        return item with {Place=p with {AtPivot=true,Self=pin,
+            X=Math.Round(p.X)+shift.X+pivot.X,Y=Math.Round(p.Y)+shift.Y+pivot.Y}};
+    }
 
     // One pass per DWM render. Keep indices aligned with Members, including invisible handles.
     internal static RectData[] Tiles(Layer layer, LayoutItem? draft = null)
@@ -83,8 +105,9 @@ internal static class CaptureLayout
         var place = item.Place;
         if (place.Target == "absolute")
         {
-            var shift = Inset(layer,current,place,item);
-            return item with { Place = place with { X=newX-shift.X, Y=newY-shift.Y } };
+            if (!layer.IsGroup) return item with { Place=place with {X=newX,Y=newY} };
+            var pivot=Pivot(current,place.Self);
+            return item with { Place=place with {AtPivot=true,X=newX+pivot.X,Y=newY+pivot.Y} };
         }
         // A saved offset can be outside the client after a resize. A drag starts from
         // the visible, clamped position and must also discard the previous overshoot.
@@ -114,6 +137,7 @@ internal static class CaptureLayout
             if (place == null) return size;
             if (place.Target == "absolute")
             {
+                if (layer.IsGroup && place.AtPivot) return size;
                 var shift = Inset(layer,size,place,item);
                 return size with { X=(int)Math.Round(place.X)+shift.X, Y=(int)Math.Round(place.Y)+shift.Y };
             }

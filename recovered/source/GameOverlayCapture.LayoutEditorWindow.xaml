@@ -10,8 +10,8 @@
    <DockPanel>
     <Button Name="LiveButton" DockPanel.Dock="Right" Content="게임 위에서 편집" Padding="13,8" Background="{DynamicResource Glow}" Foreground="{DynamicResource Header}"/>
     <StackPanel Name="PresetBar" DockPanel.Dock="Right" Orientation="Horizontal">
-     <Button Name="Recommend" Content="추천 알림 배치" Background="{DynamicResource HeaderTab}" Foreground="{DynamicResource OnDark}" ToolTip="전투 알림, 내 버프, 보스 디버프에 추천 모양과 위치를 적용합니다." Margin="0,0,6,0"/>
-     <Button Name="Classic" Content="기존 알림 복원" Background="{DynamicResource HeaderTab}" Foreground="{DynamicResource OnDark}" ToolTip="알림을 이전 버전의 고정 카드로 복원합니다. 캡처 항목에는 영향이 없습니다." Margin="0,0,14,0"/>
+     <Button Name="Recommend" Content="기본 알림 배치" Background="{DynamicResource HeaderTab}" Foreground="{DynamicResource OnDark}" ToolTip="전투, 버프, 디버프 알림을 새 프로필의 기본 배치로 되돌립니다. 추가 그룹과 개별 스타일은 유지합니다." Margin="0,0,6,0"/>
+     <Button Name="Classic" Content="클래식 카드 배치" Background="{DynamicResource HeaderTab}" Foreground="{DynamicResource OnDark}" ToolTip="이전 버전의 고정 카드로 전환합니다. 추가 알림 그룹과 개별 스타일은 초기화됩니다." Margin="0,0,14,0"/>
     </StackPanel>
     <Image Source="assets/MabiSense.png" Width="30" Height="30" Margin="0,0,10,0"/>
     <TextBlock Text="화면 배치 편집" Style="{StaticResource Title}" Foreground="White"/>

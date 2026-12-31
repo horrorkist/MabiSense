@@ -24,6 +24,17 @@ public sealed class Library
 
 public sealed class GameProfile
 {
+    // Only seed newly created profiles. Deserialization, imports and copies keep their own layout.
+    internal static GameProfile Create(string name="기본") => new()
+    {
+        Name=name, Display=DisplaySettings.Recommended(),
+        Layers=[new Layer
+        {
+            IsGroup=true, Label="메인", Locked=true,
+            Layout=new() { Place=new("client",Pin.Center,Pin.Center,0,0), Flow=Flow.Right, Locked=true, Gap=6 }
+        }]
+    };
+
     public string Name { get; set; } = "기본";
     public string GamePath { get; set; } = "";
     private AlertSettings? alerts;

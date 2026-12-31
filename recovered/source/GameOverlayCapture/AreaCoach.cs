@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -10,29 +11,73 @@ internal partial class AreaCoach : UserControl
     // Per control and profile. The effect control uses separate buff/debuff groups.
     private readonly ConditionalWeakTable<object,object> dismissed=new();
     private object? current;
+    private string? automatic;
+    private Action? advance;
 
-    public AreaCoach() => InitializeComponent();
+    public AreaCoach()
+    {
+        InitializeComponent();
+        IsVisibleChanged+=(_,_)=> { if(!IsVisible) EndTour(); };
+    }
 
     internal void Update(object context,string? instruction)
     {
+        if(current!=context) EndTour();
         current=context;
-        if(instruction==null || dismissed.TryGetValue(context,out _))
+        automatic=instruction;
+        if(advance==null) Refresh();
+    }
+
+    private void Refresh()
+    {
+        if(current==null || automatic==null || dismissed.TryGetValue(current,out _))
         {
             Visibility=Visibility.Collapsed;
             return;
         }
-        if(Message.Text!=instruction) Message.Text=instruction;
+        if(Message.Text!=automatic) Message.Text=automatic;
         Visibility=Visibility.Visible;
+    }
+
+    // Manual replay also works on an already configured profile, without clearing regions.
+    internal void Replay(int step,string message,Action next)
+    {
+        advance=next;
+        Message.Text=message;
+        DockPanel.SetDock(Next,step==1?Dock.Bottom:Dock.Right);
+        Next.HorizontalAlignment=HorizontalAlignment.Right;
+        Next.Margin=step==1?new Thickness(0,5,0,0):new Thickness(8,0,0,0);
+        Next.Content=step==5?"완료":$"다음  {step}/5";
+        Next.Visibility=Visibility.Visible;
+        Visibility=Visibility.Visible;
+        Dispatcher.InvokeAsync(()=> { if(IsVisible && advance!=null) BringIntoView(); },
+            System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void EndTour()
+    {
+        if(advance==null) return;
+        advance=null;
+        Next.Visibility=Visibility.Collapsed;
+        Refresh();
+    }
+
+    private void NextHint(object sender,RoutedEventArgs e)
+    {
+        var next=advance;
+        CloseHint(sender,e);
+        next?.Invoke();
     }
 
     internal void HideFor(object context)
     {
         if(!dismissed.TryGetValue(context,out _)) dismissed.Add(context,new object());
-        if(current==context) Visibility=Visibility.Collapsed;
+        if(current==context && advance==null) Visibility=Visibility.Collapsed;
     }
 
     private void CloseHint(object sender,RoutedEventArgs e)
     {
         if(current!=null) HideFor(current);
+        EndTour();
     }
 }

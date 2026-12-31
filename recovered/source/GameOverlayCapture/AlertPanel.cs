@@ -179,7 +179,7 @@ public partial class AlertPanel : UserControl
 
     private void ToggleLibrary(object sender, RoutedEventArgs e) => ShowLibrary(Library.Visibility != Visibility.Visible);
 
-    private void ShowLibrary(bool open)
+    internal void ShowLibrary(bool open)
     {
         Stop();
         Boss.Visibility = open ? Visibility.Collapsed : Visibility.Visible;

@@ -164,9 +164,56 @@ internal static class DisplayChecks
     internal static void Run(string folder,Action<Window,string> snapshot,Action pump)
     {
         InterfacePalette.Find(InterfacePalette.DefaultHex).Apply(Application.Current.Resources);
+        var firstRun=new ProfileService(Path.Combine(folder,"first-run"),1);
+        var startup=firstRun.Load();
+        var initial=startup.Current;
+        Check(initial.Layers.Single() is {Label:"메인",IsGroup:true,Locked:true} &&
+            DisplaySettings.Kinds.All(k=>initial.Display?.Get(k)==DisplaySettings.Recommended().Get(k)) &&
+            initial.Display?.Items.Count==3,"fresh install uses main and default alert layout");
+        initial.Layers.Clear();
+        initial.Display=null;
+        firstRun.Save(startup);
+        var restored=firstRun.Load().Current;
+        Check(restored.Layers.Count==0 && restored.Display==null,"respect an intentionally empty classic profile");
+        var sample=GameProfile.Create();
+        var mainGroup=sample.Layers.Single();
+        mainGroup.Columns=5;
+        mainGroup.Locked=false;
+        var frame=new RectData(-1920,60,1920,1080);
+        RectData MainBounds()=>CaptureLayout.Project(sample,frame,1.5,null)[mainGroup.Id];
+        var empty=MainBounds();
+        for(int i=1;i<=8;i++) mainGroup.Members.Add(new(){Label=$"캡처 {i}"});
+        var expanded=MainBounds();
+        Check(empty.X+empty.Width/2==expanded.X+expanded.Width/2 && empty.Y+empty.Height/2==expanded.Y+expanded.Height/2 &&
+            expanded==new RectData(-1222,497,524,206),"main grows around client center from empty to five plus three");
+        var groupView=new LayoutEditorWindow(sample,0,mainGroup.Id);
+        Open(groupView,pump);
+        snapshot(groupView,"group-center");
+        Click(groupView.Classic);
+        Check(groupView.UseLegacy,"classic card preset");
+        Click(groupView.Recommend);
+        Check(!groupView.UseLegacy && DisplaySettings.Kinds.All(k=>groupView.Result.Get(k)==sample.Display!.Get(k)) &&
+            groupView.Result.Get(mainGroup.Id)==DisplaySettings.Capture(mainGroup),"default preset matches new profile and keeps capture layout");
+        Click(groupView.UndoButton);
+        Click(groupView.UndoButton);
+        Check(!groupView.UndoButton.IsEnabled && !groupView.UseLegacy,"both preset switches can be undone");
+        Click(groupView.CancelButton);
         var eight=new Layer{IsGroup=true,Columns=5,CellSize=48,Gap=4,
             Members=[new(),new(),new(),new(),new(),new(),new(),new()]};
         var cells=CaptureLayout.Tiles(eight);
+        var centered=new GameProfile { Layers=[eight] };
+        var edit=DisplaySettings.Draft(centered);
+        var original=edit.Items[eight.Id];
+        Check(original.Place is {AtPivot:true,Self:Pin.Center,X:228,Y:150},"absolute grid uses current center as edit point");
+        edit.Items[eight.Id]=original with {CellSize=59,Gap=11,Columns=4};
+        var gridPreview=CaptureLayout.Project(centered,new(),1,null,edit.Items)[eight.Id];
+        Check(gridPreview==new RectData(94,86,269,129),"layout draft expands symmetrically in both axes");
+        edit.ApplyTo(centered,true);
+        var roundTrip=ProfileService.Copy(centered);
+        Check(CaptureLayout.Project(roundTrip,new(),1,null)[eight.Id]==gridPreview,"group pivot survives saving and loading");
+        edit.Items[eight.Id]=original;
+        edit.ApplyTo(centered,true);
+        Check(eight.WindowRect==new RectData(100,100,256,100),"restoring layout size keeps original position");
         Check(cells.Select(r=>r.X).SequenceEqual(new[]{0,52,104,156,208,52,104,156}) &&
             cells.Skip(5).All(r=>r.Y==52) && CoordinateService.Tile(eight,5)==cells[5],"5 + 3 grid centers the second row");
         eight.Members[0].Hidden=true;
