@@ -1,0 +1,222 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using GameOverlayCapture.Models;
+using GameOverlayCapture.Services;
+
+namespace GameOverlayCapture;
+
+public partial class AlertPanel : UserControl
+{
+    private sealed class Dungeon(string name, DungeonAlert rule) : INotifyPropertyChanged
+    {
+        public string Name { get; } = name;
+        public DungeonAlert Rule { get; } = rule;
+        public string SoundName { get; private set; } = "";
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public void Update(string title)
+        {
+            SoundName = title;
+            PropertyChanged?.Invoke(this, new(nameof(SoundName)));
+        }
+    }
+
+    private SoundCatalog catalog = null!;
+    private Action changed = null!;
+    private AlertSettings? settings;
+    private readonly AlertPreview preview = new();
+    private List<AlertSound> sounds = [];
+    private Dungeon[] entries = [];
+    private Dungeon? Current => Dungeons.SelectedItem as Dungeon;
+    private bool loading;
+
+    public AlertPanel()
+    {
+        InitializeComponent();
+        Category.ItemsSource = new[] { "전체", "내 알람음", "기본 신호음", "비교 음원" };
+        Category.SelectedIndex = 0;
+        IsVisibleChanged += (_,_) => { if (IsVisible) RefreshSounds(); else Stop(); };
+        preview.Finished += error => ShowStatus(error == null ? null : "재생 실패 · " + error.Message);
+    }
+
+    internal void Initialize(string folder, Action dirty)
+    {
+        catalog = new(folder, Path.Combine(AppContext.BaseDirectory, "DBM_Alerts"));
+        OpenFolder.ToolTip = folder;
+        changed = dirty;
+    }
+
+    internal void UseProfile(AlertSettings value)
+    {
+        if (settings == value) return;
+        Stop();
+        loading = true;
+        int index = Math.Max(0,Dungeons.SelectedIndex);
+        settings = value;
+        Volume.Value = value.Volume;
+        entries = [new("글렌 베르나",value.Glenn), new("브리 레흐",value.Bri), new("탈라 가흐",value.Tala)];
+        Dungeons.ItemsSource = entries;
+        Dungeons.SelectedIndex = index;
+        loading = false;
+        if (IsVisible) RefreshSounds();
+    }
+
+    private AlertSound? Find(string id) => sounds.Find(s => string.Equals(s.Id,id,StringComparison.OrdinalIgnoreCase));
+
+    internal void RefreshSounds(bool onlyIfChanged=false)
+    {
+        try
+        {
+            var next = catalog.Scan();
+            if (onlyIfChanged && sounds.SequenceEqual(next)) return;
+            sounds = next;
+            if (preview.Playing is string playing && Find(playing) == null) Stop();
+            UpdateDisplay();
+        }
+        catch (Exception ex) { ShowStatus("목록을 읽지 못했습니다 · " + ex.Message); }
+    }
+
+    private void UpdateDisplay()
+    {
+        if (loading || Current is not Dungeon dungeon) return;
+        foreach (var d in entries)
+            d.Update(Find(d.Rule.Sound)?.Title ?? "파일 없음 · " + Path.GetFileName(d.Rule.Sound));
+        DisplayCurrent(dungeon);
+        FilterChanged(this, new RoutedEventArgs());
+    }
+
+    private void DisplayCurrent(Dungeon dungeon)
+    {
+        SelectedDungeon.Text = dungeon.Name + "   ·   " + (dungeon.Rule.Enabled ? "알람 켬" : "알람 끔");
+        SelectedSound.Text = dungeon.SoundName;
+        var selected = Find(dungeon.Rule.Sound);
+        PreviewCurrent.IsEnabled = selected != null;
+        SelectedSound.ToolTip = selected?.Detail ?? dungeon.Rule.Sound;
+    }
+
+    private void FilterChanged(object sender, RoutedEventArgs e)
+    {
+        if (loading || Current is not Dungeon dungeon) return;
+        string prefix = Category.SelectedIndex switch { 1 => "local/", 2 => "tone/", 3 => "library/", _ => "" };
+        string search = Filter.Text.Trim();
+        var filtered = sounds.Where(s => s.Id.StartsWith(prefix,StringComparison.Ordinal)
+            && (s.Title.Contains(search,StringComparison.OrdinalIgnoreCase)
+                || s.Source.Contains(search,StringComparison.OrdinalIgnoreCase)
+                || s.Id.Contains(search,StringComparison.OrdinalIgnoreCase))).ToList();
+        loading = true;
+        Sounds.ItemsSource = filtered;
+        Sounds.SelectedItem = Find(dungeon.Rule.Sound);
+        if (Sounds.SelectedItem != null) Sounds.ScrollIntoView(Sounds.SelectedItem);
+        EmptySounds.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        loading = false;
+        ShowStatus();
+    }
+
+    private void ShowStatus(string? message=null)
+    {
+        StopButton.IsEnabled = preview.Playing != null;
+        Status.Text = message ?? (preview.Playing is string id ? "재생 중  ·  " + Find(id)?.Title :
+            $"알람음 {Sounds.Items.Count}개  ·  내 알람음 {sounds.Count(s => s.Id.StartsWith("local/",StringComparison.Ordinal))}개");
+    }
+
+    private void ToggleDungeon(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox { DataContext: Dungeon dungeon } box) return;
+        dungeon.Rule.Enabled = box.IsChecked == true;
+        Dungeons.SelectedItem = dungeon;
+        DisplayCurrent(dungeon);
+        changed();
+    }
+
+    private void DungeonChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading) return;
+        Stop();
+        UpdateDisplay();
+    }
+
+    private void SoundChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (loading || Current is not Dungeon d || Sounds.SelectedItem is not AlertSound sound) return;
+        if (d.Rule.Sound == sound.Id) return;
+        Stop();
+        d.Rule.Sound = sound.Id;
+        d.Update(sound.Title);
+        DisplayCurrent(d);
+        changed();
+    }
+
+    private void VolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (loading || settings == null) return;
+        settings.Volume = (int)Math.Round(e.NewValue);
+        preview.SetVolume(settings.Volume);
+        changed();
+    }
+
+    internal void Stop()
+    {
+        preview.Stop();
+        ShowStatus();
+    }
+
+    private void StopClick(object sender, RoutedEventArgs e) => Stop();
+    private void PlaySelected(object sender, RoutedEventArgs e)
+    {
+        if (Current != null && Find(Current.Rule.Sound) is AlertSound sound) Play(sound);
+    }
+    private void PlayRow(object sender, RoutedEventArgs e) => Play((AlertSound)((Button)sender).DataContext);
+    private void Play(AlertSound sound)
+    {
+        try
+        {
+            preview.Play(sound, settings!.Volume);
+            ShowStatus(settings.Volume == 0 ? "음량이 0%입니다. 슬라이더로 조절하세요." : null);
+        }
+        catch (Exception ex) { ShowStatus("재생 실패 · " + ex.Message); }
+    }
+
+    private void RefreshClick(object sender, RoutedEventArgs e) => RefreshSounds();
+
+    private void OpenSounds(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(catalog.Folder);
+            Process.Start(new ProcessStartInfo(catalog.Folder) { UseShellExecute=true });
+            Filter.Clear();
+            Category.SelectedIndex = 1;
+            ShowStatus("폴더에 파일을 넣고 돌아오면 목록이 갱신됩니다.");
+        }
+        catch (Exception ex) { ShowStatus("폴더 열기 실패 · " + ex.Message); }
+    }
+
+    private void AddSounds(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog {
+            Title="내 알람음 폴더로 복사", Multiselect=true, Filter="알람음|*.ogg;*.wav;*.mp3"
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true) Import(dialog.FileNames);
+    }
+
+    internal void Import(IEnumerable<string> files)
+    {
+        int count=0;
+        string? last=null, failure=null;
+        foreach (string file in files)
+        {
+            try { last = catalog.Import(file); count++; }
+            catch (Exception ex) { failure = ex.Message; }
+        }
+        Filter.Clear();
+        Category.SelectedIndex = 1;
+        RefreshSounds();
+        if (last != null && Find(last) is AlertSound newest) Sounds.ScrollIntoView(newest);
+        ShowStatus(failure == null ? $"{count}개 추가 완료 · 목록에서 소리를 선택하세요." : $"{count}개 추가 · 복사 실패 · {failure}");
+    }
+}

@@ -81,18 +81,20 @@ public sealed class OverlayManager : IDisposable
         a.TargetWindowTitle == b.TargetWindowTitle && a.TargetWindowClass == b.TargetWindowClass &&
         (a.GamePath == "" || b.GamePath == "" || string.Equals(a.GamePath,b.GamePath,StringComparison.OrdinalIgnoreCase));
 
+    internal void ValidateGroupMove(Layer[] items, Layer group)
+    {
+        var source = group.Source ?? items[0];
+        if (!group.IsGroup || items.Any(x => x.IsGroup || x.SourceRect.Width != x.SourceRect.Height || !SameTarget(source,x)))
+            throw new InvalidOperationException("같은 창에서 캡처한 정방형 오버레이만 그룹에 넣을 수 있습니다.");
+        var trial = ProfileService.Copy(group);
+        trial.Members.AddRange(items.Where(x => Root(x) != group));
+        ProfileService.Validate(new() { Layers = [trial] });
+    }
+
     public void Move(Layer[] items, Layer? group, Layer? before = null)
     {
         if (items.Length == 0 || (before != null && items.Contains(before))) return;
-        if (group != null)
-        {
-            var source = group.Source ?? items[0];
-            if (!group.IsGroup || items.Any(x => x.IsGroup || x.SourceRect.Width != x.SourceRect.Height || !SameTarget(source,x)))
-                throw new InvalidOperationException("같은 창에서 캡처한 정방형 오버레이만 그룹에 넣을 수 있습니다.");
-            var trial = ProfileService.Copy(group);
-            trial.Members.AddRange(items.Where(x => Root(x) != group));
-            ProfileService.Validate(new() { Layers = [trial] });
-        }
+        if (group != null) ValidateGroupMove(items,group);
         if (group == null)
             foreach (var item in items)
                 if (Root(item) != item) Detach(Root(item),item);
@@ -133,7 +135,6 @@ public sealed class OverlayManager : IDisposable
     public void Duplicate(Layer item)
     {
         var copy = ProfileService.Copy(item);
-        copy.Label += " 복사본";
         foreach (var (from,to) in item.Tiles.Zip(copy.Tiles))
         {
             to.Handle = from.Handle;
@@ -143,7 +144,7 @@ public sealed class OverlayManager : IDisposable
         var r = item.WindowRect;
         if (Root(item) != item) r = Root(item).WindowRect with { Width=Root(item).CellSize, Height=Root(item).CellSize };
         copy.WindowRect = r with { X=r.X+24, Y=r.Y+24 };
-        Profile.Layers.Add(copy);
+        Profile.AddLayer(copy,isCopy:true);
         Sync();
     }
 

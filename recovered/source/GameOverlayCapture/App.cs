@@ -18,7 +18,14 @@ public partial class App : Application
                 var test = new MainWindow(System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N")), false)
                     { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
                 test.Show();
+                test.AlertTab.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                 test.UpdateLayout();
+                if (!test.Alerts.IsVisible || test.Alerts.Dungeons.Items.Count != 3 || test.Alerts.Sounds.Items.Count < 3)
+                    throw new InvalidOperationException("Alarm controls failed to load.");
+                var tone = (Services.AlertSound)test.Alerts.Sounds.Items[0];
+                var signal = Services.AlertPreview.Open(tone, out var reader);
+                using (reader)
+                    if (signal.Read(new float[128],0,128) == 0) throw new InvalidOperationException("Empty alert tone.");
                 using var icon = GetResourceStream(new Uri("assets/MabiSense.ico",UriKind.Relative)).Stream;
                 using var trayIcon = new System.Drawing.Icon(icon, System.Windows.Forms.SystemInformation.SmallIconSize);
                 var dialog = new RegionPickerWindow(new Services.Target(0,0,"UI", "", "", ""),false);

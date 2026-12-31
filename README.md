@@ -2,13 +2,13 @@
 
 ![MabiSense 아이콘과 로고](recovered/preview/icons.png)
 
-Windows 게임 창에서 원하는 부분을 골라 별도의 오버레이로 표시하는 WPF 앱입니다. v0.7은 영역 추천, 확대 미리보기, 클릭 통과, 그룹 및 게임별 프로필을 지원합니다.
+Windows 게임 창에서 원하는 부분을 골라 별도의 오버레이로 표시하는 WPF 앱입니다. v0.8은 던전별 알람 설정과 미리듣기, 드롭 위치 미리보기, 새 항목의 중복 이름 방지를 지원합니다. 게임 화면을 보고 자동으로 알리는 기능은 아직 개발 전입니다.
 
 ## 시작하기
 
-- [사용 방법](README_v0.7.md)과 [빌드 및 검증 방법](DEVELOPMENT.md)
+- [전투 알람과 정렬](README_v0.8.md) · [영역 지정](README_v0.7.md) · [빌드 및 검증 방법](DEVELOPMENT.md)
 - [앱 프로젝트](recovered/source/GameOverlayCapture.csproj)와 [Windows 동작 검사](recovered/tests/Checks.csproj)
-- [메인 화면](recovered/preview/MabiSense-window.png)과 [영역 지정](recovered/preview/picker.png)
+- [전투 알람 화면](recovered/preview/alarms.png) · [드롭 위치 미리보기](recovered/preview/reorder.png) · [영역 지정](recovered/preview/picker.png)
 
 ## 다음 버전 설계
 

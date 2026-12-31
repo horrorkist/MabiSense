@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Threading;
 using GameOverlayCapture.Models;
 using GameOverlayCapture.Native;
@@ -23,8 +22,6 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(750) };
     private Forms.NotifyIcon? tray;
     private bool loading, dirty, exiting, picking;
-    private Point start;
-    private Layer? dragged;
     private GameProfile Active => library.Current;
     private Layer[] Selected => Rows.SelectedItems.Cast<LayerRow>().Select(r => r.Item).ToArray();
 
@@ -38,6 +35,8 @@ public partial class MainWindow : Window
         Height = Math.Min(Height,SystemParameters.WorkArea.Height);
         store = new(directory,System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX);
         library = store.Load();
+        Alerts.Initialize(Path.Combine(directory, "Sounds"), MarkDirty);
+        Activated += (_,_) => { if (Alerts.IsVisible) Alerts.RefreshSounds(onlyIfChanged:true); };
         manager = new(library,foregroundProvider);
         manager.Changed += () => { UpdateRows(); MarkDirty(); };
         manager.StatusChanged += (item,status) =>
@@ -100,6 +99,7 @@ public partial class MainWindow : Window
 
     private void Cleanup()
     {
+        Alerts.Stop();
         saveTimer.Stop();
         manager.Dispose();
         var trayIcon=tray?.Icon;
@@ -161,11 +161,15 @@ public partial class MainWindow : Window
 
     private void Navigate(object sender,RoutedEventArgs e)
     {
-        bool open = Workspace.Visibility == Visibility.Visible;
-        Workspace.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
-        Settings.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        Manage.Content = open ? "← 오버레이" : "프로필 및 설정";
-        if (open) { RefreshTargets(sender,e); Games.SelectedItem = Targets.SelectedItem; }
+        bool settings = sender == Manage && Settings.Visibility != Visibility.Visible;
+        bool alarms = sender == AlertTab;
+        Workspace.Visibility = settings || alarms ? Visibility.Collapsed : Visibility.Visible;
+        Settings.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
+        Alerts.Visibility = alarms ? Visibility.Visible : Visibility.Collapsed;
+        Manage.Content = settings ? "← 오버레이" : "프로필 및 설정";
+        OverlayTab.Background = Workspace.Visibility == Visibility.Visible ? Manage.Background : System.Windows.Media.Brushes.Transparent;
+        AlertTab.Background = alarms ? Manage.Background : System.Windows.Media.Brushes.Transparent;
+        if (settings) { RefreshTargets(sender,e); Games.SelectedItem = Targets.SelectedItem; }
     }
 
     private void UpdateProfiles()
@@ -175,6 +179,7 @@ public partial class MainWindow : Window
         Profiles.ItemsSource = library.Profiles;
         Profiles.SelectedIndex = library.Selected;
         ProfileName.Text = Active.Name;
+        Alerts.UseProfile(Active.Alerts);
         Linked.Text = Active.GamePath.Length == 0 ? "연결된 게임 없음" : Active.GamePath;
         loading = false;
     }
@@ -316,8 +321,17 @@ public partial class MainWindow : Window
     private void Edit(object sender,RoutedEventArgs e)
     {
         if (Selected is not [var item]) return;
-        if (ItemName.Text.Trim() == "" || !int.TryParse(Percent.Text,out int percent) || percent is < 0 or > 100)
+        string name = ItemName.Text.Trim();
+        if (name == "" || !int.TryParse(Percent.Text,out int percent) || percent is < 0 or > 100)
         { Feedback.Text = "이름과 0~100 사이의 불투명도를 입력하세요."; return; }
+        if (!string.Equals(name,item.Label.Trim(),StringComparison.OrdinalIgnoreCase) &&
+            Active.All.Any(x => string.Equals(x.Label.Trim(),name,StringComparison.OrdinalIgnoreCase)))
+        {
+            Feedback.Text = "이 프로필에서 이미 사용 중인 이름입니다. 다른 이름을 입력하세요.";
+            ItemName.Focus();
+            ItemName.SelectAll();
+            return;
+        }
         if (item.IsGroup)
         {
             if (!int.TryParse(Columns.Text,out int columns) || !int.TryParse(SizeInput.Text,out int size) ||
@@ -330,7 +344,7 @@ public partial class MainWindow : Window
             item.Columns = columns; item.CellSize = size; item.Gap = gap;
         }
         item.ClickThrough = PassEdit.IsChecked == true;
-        item.Label = ItemName.Text.Trim();
+        item.Label = name;
         item.Opacity = percent / 100d;
         manager.Sync();
     }
@@ -385,7 +399,7 @@ public partial class MainWindow : Window
         }
         var item = new Layer
         {
-            Label=CaptureName.Text.Trim() == "" ? "오버레이" : CaptureName.Text.Trim(),
+            Label=CaptureName.Text,
             Opacity=Alpha.Value/100,
             SourceRect=rect,
             WindowRect=rect with { X=origin.X+rect.X, Y=origin.Y+rect.Y }
@@ -394,7 +408,7 @@ public partial class MainWindow : Window
         Square.IsChecked=picker.Square.IsChecked;
         item.Locked = false;
         item.ClickThrough = Pass.IsChecked == true;
-        Active.Layers.Add(item);
+        Active.AddLayer(item);
         manager.Sync();
         SelectItem(item);
     }
@@ -402,7 +416,7 @@ public partial class MainWindow : Window
     private void NewGroup(object sender,RoutedEventArgs e)
     {
         var group = new Layer { IsGroup=true, Label="새 그룹", Locked=false, WindowRect=new(180,180,100,100) };
-        Active.Layers.Add(group);
+        Active.AddLayer(group);
         manager.Sync();
         SelectItem(group);
         ItemName.Focus();
@@ -448,34 +462,4 @@ public partial class MainWindow : Window
         manager.Sync();
     }
 
-    private Layer? At(object source) =>
-        source is DependencyObject d && ItemsControl.ContainerFromElement(Rows,d) is ListBoxItem { DataContext: LayerRow r } ? r.Item : null;
-
-    private void DragStart(object sender,MouseButtonEventArgs e)
-    {
-        start = e.GetPosition(Rows);
-        dragged = At(e.OriginalSource);
-    }
-
-    private void Drag(object sender,MouseEventArgs e)
-    {
-        if (dragged == null || e.LeftButton != MouseButtonState.Pressed ||
-            (e.GetPosition(Rows)-start).Length < SystemParameters.MinimumHorizontalDragDistance) return;
-        var selection = Selected.ToHashSet();
-        var items = selection.Contains(dragged) ? rows.Select(r=>r.Item).Where(selection.Contains).ToArray() : [dragged];
-        dragged = null;
-        DragDrop.DoDragDrop(Rows,items,DragDropEffects.Move);
-    }
-
-    private void Dropped(object sender,DragEventArgs e)
-    {
-        if (e.Data.GetData(typeof(Layer[])) is not Layer[] items || items.Any(x => !Active.All.Contains(x))) return;
-        var target = At(e.OriginalSource);
-        Layer? group = target == null || items.Any(x => x.IsGroup) ? null : manager.Root(target);
-        if (group?.IsGroup != true) group = null;
-        if (items.Any(i => i.IsGroup) && items.Any(i => manager.Root(i) != i))
-        { Feedback.Text = "그룹과 그룹 구성 항목은 따로 이동하세요."; return; }
-        try { manager.Move(items,group,target == group ? null : target); }
-        catch (Exception ex) { Feedback.Text = ex.Message; }
-    }
 }

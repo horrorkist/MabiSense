@@ -1,6 +1,6 @@
 # MabiSense 개발 안내
 
-현재 배포 버전은 v0.7이다. 작업 폴더의 이름에는 초기 버전명이 남아 있다. 실행 환경과 기본 사용법은 [v0.7 안내](README_v0.7.md)와 [프로필 사용법](README_v0.6.md)을 참고한다.
+현재 배포 버전은 v0.8이다. 작업 폴더의 이름에는 초기 버전명이 남아 있다. [알람 설정 및 정렬](README_v0.8.md), [영역 지정](README_v0.7.md), [프로필 사용법](README_v0.6.md)을 참고한다.
 
 ## 작업 위치
 
@@ -8,7 +8,8 @@
 - `recovered/tests/Checks.csproj`는 Windows 화면 캡처, 오버레이, 연결과 설정 저장을 검사한다. 사용자 세션의 바탕 화면에서 실행한다. 실행 위치에 `check-*` 폴더를 생성한다.
 - `recovered/preview`에는 영역 지정과 아이콘 시안, 예시 이미지, 별도 미리보기 프로젝트가 있다.
 - 제품명과 실행 파일 이름은 MabiSense다. 기존 프로젝트 경로와 네임스페이스, 프로필 경로는 호환성을 위해 그대로 사용한다. 아이콘의 원본은 `recovered/preview/Artwork.cs`의 `Logo`다. 빌드한 `CapturePreview.exe --icons`를 빈 작업 폴더에서 실행하면 10개 크기의 ICO, 512px PNG, 비교용 시트를 생성한다. ICO와 PNG는 `recovered/source/assets`에 넣고 앱을 다시 빌드한다.
-- [전투 알림 계획](design/DBM-alert-plan.md)과 [보스 체력 규칙](design/boss-hp-plan.md)은 다음 버전의 설계 초안이다. v0.7에는 아직 감지 기능이 없다. 쿨타임 타이머 및 그리드 정렬은 제외한다.
+- [전투 알림 계획](design/DBM-alert-plan.md)과 [보스 체력 규칙](design/boss-hp-plan.md)은 자동 감지 설계 초안이다. v0.8에서 던전별 설정과 미리듣기만 구현했다. 쿨타임 타이머 및 그리드 정렬은 제외한다.
+- 알람 설정은 기존 프로필의 `Alerts`에 저장한다. 음원 키는 내장 신호음, 사용자 폴더, 실행 파일 옆 비교 음원 폴더에서 조회한다. 내보낸 프로필에는 파일이 포함되지 않는다. 재생 라이브러리 고지는 [THIRD-PARTY-NOTICES](recovered/source/THIRD-PARTY-NOTICES.txt)에 있다.
 - [알림 시뮬레이터](design/boss-hp-preview.html)와 [알림음 비교](DBM_Alerts/index.html)는 폴더 구조를 유지한 채 브라우저로 연다. DBM_Alerts는 비공개 개발용 비교 자료다. 배포본에 자동으로 포함하지 않는다.
 
 ## Windows 빌드
@@ -38,7 +39,7 @@ Windows 이외의 환경에서는 설계 자료와 브라우저 시안을 확인
 & .\publish\MabiSense.exe --check-ui
 ```
 
-`--check-ui`는 사용자 프로필을 열지 않고 창 제목, 아이콘 리소스와 Windows 캡처 API를 확인한다.
+`--check-ui`는 사용자 프로필을 열지 않고 창 제목, 아이콘, 전투 알람 탭, 기본 신호음과 Windows 캡처 API를 확인한다.
 
 ## 개발용 압축본
 

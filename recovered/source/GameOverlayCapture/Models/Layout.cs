@@ -20,9 +20,32 @@ public sealed class GameProfile
 {
     public string Name { get; set; } = "기본";
     public string GamePath { get; set; } = "";
+    public AlertSettings Alerts { get; set; } = new();
     public List<Layer> Layers { get; set; } = [];
     [JsonIgnore] public IEnumerable<Layer> All => Layers.SelectMany(l => l.Members.Prepend(l));
     public override string ToString() => Name;
+
+    // Reserve names across roots and group members, without changing existing or imported layers.
+    public void AddLayer(Layer layer, bool isCopy = false)
+    {
+        var used = All.Select(x => x.Label.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in layer.Members.Prepend(layer))
+        {
+            string name = item.Label.Trim();
+            if (name.Length == 0) name = item.IsGroup ? "새 그룹" : "오버레이";
+            for (int i = 1; ; i++)
+            {
+                string suffix = (isCopy ? " 복사본" : "") + (i == 1 ? "" : $" {i}");
+                int length = Math.Min(name.Length, 80 - suffix.Length); // Match the name editor's MaxLength.
+                if (char.IsHighSurrogate(name[length - 1])) length--;
+                string candidate = name[..length].TrimEnd() + suffix;
+                if (!used.Add(candidate)) continue;
+                item.Label = candidate;
+                break;
+            }
+        }
+        Layers.Add(layer);
+    }
 }
 
 // A group owns its ordered children. Only root layers have native windows.

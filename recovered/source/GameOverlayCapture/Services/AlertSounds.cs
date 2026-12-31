@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NAudio.Vorbis;
+using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
+
+namespace GameOverlayCapture.Services;
+
+internal sealed record AlertSound(string Id, string Title, string Source, string? FilePath = null)
+{
+    public string Format => FilePath == null ? "기본" : Path.GetExtension(FilePath)[1..].ToUpperInvariant();
+    public string Detail => FilePath ?? Title;
+}
+
+internal sealed class SoundCatalog(string directory, string comparisonDirectory)
+{
+    public string Folder { get; } = directory;
+    private static bool Supported(string file) => Path.GetExtension(file).ToLowerInvariant() is ".ogg" or ".wav" or ".mp3";
+
+    public List<AlertSound> Scan()
+    {
+        List<AlertSound> sounds = [
+            new("tone/1", "맑은 신호", "MabiSense"),
+            new("tone/2", "짧은 신호", "MabiSense"),
+            new("tone/3", "낮은 신호", "MabiSense")
+        ];
+        AddFiles(Folder, "local", "내 알람음");
+        AddFiles(comparisonDirectory, "library", "DBM");
+        return sounds;
+
+        void AddFiles(string root, string key, string category)
+        {
+            if (!Directory.Exists(root)) return;
+            var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 8,
+                AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint };
+            foreach (string file in Directory.EnumerateFiles(root, "*", options).Where(Supported).Order(StringComparer.OrdinalIgnoreCase))
+            {
+                string name = Path.GetRelativePath(root, file).Replace('\\', '/');
+                string? folder = Path.GetDirectoryName(name);
+                string source = string.IsNullOrEmpty(folder) ? category : category + "  /  " + Path.GetFileName(folder);
+                sounds.Add(new(key + "/" + name, Path.GetFileNameWithoutExtension(file), source, file));
+            }
+        }
+    }
+
+    public string Import(string source)
+    {
+        if (!Supported(source)) throw new InvalidDataException("OGG, WAV, MP3 파일을 선택하세요.");
+        Directory.CreateDirectory(Folder);
+        string fileName = Path.GetFileName(source);
+        string target = Path.Combine(Folder, fileName);
+        if (!string.Equals(Path.GetFullPath(source), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+        {
+            for (int i=2; File.Exists(target); i++)
+                target = Path.Combine(Folder, $"{Path.GetFileNameWithoutExtension(source)} {i}{Path.GetExtension(source)}");
+            File.Copy(source, target, overwrite:false);
+        }
+        return "local/" + Path.GetFileName(target);
+    }
+}
+
+// Only files discovered by the catalog can be opened. Profile data never becomes a file path.
+internal sealed class AlertPreview : IDisposable
+{
+    private WaveOutEvent? output;
+    private WaveStream? stream;
+    private VolumeSampleProvider? gain;
+    public event Action<Exception?>? Finished;
+    public string? Playing { get; private set; }
+
+    internal static ISampleProvider Open(AlertSound sound, out WaveStream? stream)
+    {
+        stream = null;
+        if (sound.FilePath is not string path)
+        {
+            var (frequency, length) = sound.Id switch {
+                "tone/1" => (960, 390), "tone/2" => (1380, 170), _ => (520, 490)
+            };
+            var signal = new SignalGenerator(44100,1) { Frequency=frequency, Gain=.5, Type=SignalGeneratorType.Sin };
+            var envelope = new FadeInOutSampleProvider(signal);
+            envelope.BeginFadeOut(length);
+            return envelope.Take(TimeSpan.FromMilliseconds(length));
+        }
+        stream = Path.GetExtension(path).ToLowerInvariant() switch {
+            ".ogg" => new VorbisWaveReader(path),
+            ".wav" => new WaveFileReader(path),
+            ".mp3" => new Mp3FileReaderBase(path, format => new AcmMp3FrameDecompressor(format)),
+            _ => throw new InvalidDataException("지원하지 않는 파일 형식입니다.")
+        };
+        return stream.ToSampleProvider();
+    }
+
+    public void SetVolume(int volume)
+    {
+        if (gain != null) gain.Volume = volume/100f;
+    }
+
+    public void Play(AlertSound sound, int volume)
+    {
+        Stop();
+        try
+        {
+            gain = new VolumeSampleProvider(Open(sound, out stream));
+            SetVolume(volume);
+            var device = output = new WaveOutEvent { DesiredLatency=90 };
+            device.PlaybackStopped += (_,e) =>
+            {
+                if (output != device) return;
+                Stop();
+                Finished?.Invoke(e.Exception);
+            };
+            device.Init(new SampleToWaveProvider16(gain));
+            Playing = sound.Id;
+            device.Play();
+        }
+        catch { Stop(); throw; }
+    }
+
+    public void Stop()
+    {
+        var old = output;
+        output = null;
+        Playing = null;
+        old?.Dispose();
+        stream?.Dispose();
+        stream = null;
+        gain = null;
+    }
+
+    public void Dispose() => Stop();
+}

@@ -112,6 +112,8 @@ public sealed class ProfileService(string directory, double legacyScale)
 
     public static void Validate(GameProfile profile)
     {
+        profile.Alerts ??= new();
+        profile.Alerts.Normalize();
         if (string.IsNullOrWhiteSpace(profile.Name) || profile.GamePath == null ||
             profile.All.Select(x => x.Id).Distinct().Count() != profile.All.Count())
             throw new InvalidDataException("프로필 이름 또는 항목 ID 오류");

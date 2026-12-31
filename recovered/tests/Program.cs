@@ -44,6 +44,7 @@ static class Program
             var app = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
             if (args.Length>0)
             {
+                RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
                 var w = new Window { Title=args[0], Width=320, Height=240, Left=480, Top=180,
                     Topmost=true, ShowActivated=false, ShowInTaskbar=false, Background=Brushes.CadetBlue };
                 w.Show();
@@ -71,8 +72,12 @@ static class Program
                     w.Content=new Image { Source=BitmapSource.Create(bounds.Width,bounds.Height,96,96,PixelFormats.Bgr32,null,pixels,bounds.Width*4),Stretch=Stretch.Fill };
                     w.UpdateLayout();
                 }
-                Console.WriteLine(new WindowInteropHelper(w).Handle);
-                Console.Out.Flush();
+                // Start the parent capture only after WPF has painted the test pattern.
+                w.Dispatcher.InvokeAsync(async () => {
+                    await System.Threading.Tasks.Task.Delay(450);
+                    Console.WriteLine(new WindowInteropHelper(w).Handle);
+                    Console.Out.Flush();
+                }, DispatcherPriority.ApplicationIdle);
                 var timeout = new DispatcherTimer { Interval=TimeSpan.FromSeconds(30) };
                 timeout.Tick += (_,_)=>app.Shutdown();
                 timeout.Start();
@@ -84,6 +89,9 @@ static class Program
             var a = new Target(10,11,"Same","Class","path","process");
             Check(TargetWindowService.Match(new Layer { TargetWindowTitle="Same",GamePath="path" },[a,a with {Handle=20}])==null,"ambiguous targets stay disconnected");
             Storage();
+            LayerNameChecks.Run();
+            ReorderChecks.Run();
+            AlertChecks.Run(dir, Snapshot, Pump);
             Screen();
             ConnectionTest();
             Console.WriteLine("ALL CHECKS PASSED");
@@ -150,6 +158,7 @@ static class Program
         Click("LockButton");
         Check(rows.Items.Cast<LayerRow>().All(x=>x.Root.Locked),"bulk lock includes groups");
         Snapshot(main,"workspace");
+        ReorderChecks.Preview(main,Snapshot);
         Click("Manage");
         Snapshot(main,"settings");
         Click("DuplicateProfile");
@@ -223,6 +232,7 @@ static class Program
                 Box("XTextBox").Text="117";
                 Box("YTextBox").Text="85";
                 Box("WidthTextBox").Text="94";
+                if (!picker.Compare.IsEnabled) Snapshot(picker,"no-recommendation");
                 Check(((Button)picker.FindName("Compare")).IsEnabled,"recommendation from real window frame");
                 Snapshot(picker,"picker");
                 void Keypress(Key value) => picker.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(picker),0,value)
@@ -238,6 +248,7 @@ static class Program
                 Keypress(Key.Enter);
             });
             Check(rows.Items.Count==2 && ((LayerRow)rows.Items[1]).Item.SourceRect==new RectData(128,96,72,72),"suggestion creates real overlay");
+            Check(((LayerRow)rows.Items[1]).Name=="오버레이 2","capture with repeated name is numbered");
             WithPicker(picker=>picker.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(picker),0,Key.Escape)
                 {RoutedEvent=Keyboard.PreviewKeyDownEvent}));
             Check(rows.Items.Count==2,"escape cancels creation");
