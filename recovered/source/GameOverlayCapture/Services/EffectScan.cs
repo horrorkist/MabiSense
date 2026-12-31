@@ -77,7 +77,7 @@ internal sealed class EffectScan
         {
             if(group.Active && area is {Valid:true} && area.Width==width && area.Height==height)
             {
-                var rules=group.Rules.Where(r=>r.Alert.Enabled).ToArray();
+                var rules=group.SelectedRules.Where(r=>r.Alert.Enabled).ToArray();
                 bands.Add(new(boss,area,rules));
                 if(!boss)
                     foreach(var rule in rules)

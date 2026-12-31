@@ -43,6 +43,14 @@ public partial class PatternAlertWindow : Window
         EffectName.Text=rule.Name;
         Pattern.Visibility=Threshold.Visibility=Visibility.Collapsed;
         EffectFields.Visibility=Visibility.Visible;
+        if(!boss)
+        {
+            ArcanaFields.Visibility=Visibility.Visible;
+            ArcanaChoice.ItemsSource=EffectCatalog.Arcanas.Prepend(EffectCatalog.Common).ToArray();
+            ArcanaChoice.SelectedItem=rule.Arcana??EffectCatalog.Common;
+            DurationHint.Text=EffectCatalog.Lookup(rule)?.Duration is string duration
+                ? $"최고 랭크 기준  ·  {duration}" : "버프 분류";
+        }
         RuleLabel.Text="효과 알람";
         Message.ToolTip="비우면 알림 조건에 맞는 문구가 표시됩니다.";
         Loaded+=(_,_)=>{EffectName.Focus();EffectName.SelectAll();};
@@ -129,7 +137,11 @@ public partial class PatternAlertWindow : Window
     private void Restore(object sender,RoutedEventArgs e)
     {
         LoadOptions(PatternAlert.Default);
-        if(effect!=null) Condition.SelectedIndex=(int)EffectCatalog.Recommend(effect,debuff);
+        if(effect!=null)
+        {
+            Condition.SelectedIndex=(int)EffectCatalog.Recommend(effect,debuff);
+            if(!debuff) ArcanaChoice.SelectedItem=EffectCatalog.Lookup(effect)?.Rule.Arcana??EffectCatalog.Common;
+        }
     }
 
     private void Save(object sender,RoutedEventArgs e)
@@ -141,7 +153,7 @@ public partial class PatternAlertWindow : Window
         {
             string name=EffectName.Text.Trim();
             if(name.Length==0) { Status.Text="효과 이름을 입력하세요."; EffectName.Focus();return; }
-            EffectResult=effect with {Name=name,OnGain=Condition.SelectedIndex==1,Timing=(EffectTiming)Condition.SelectedIndex,Alert=Result};
+            EffectResult=effect with {Name=name,Arcana=ArcanaChoice.SelectedIndex>0 ? (string)ArcanaChoice.SelectedItem : null,OnGain=Condition.SelectedIndex==1,Timing=(EffectTiming)Condition.SelectedIndex,Alert=Result};
         }
         DialogResult=true;
     }

@@ -29,7 +29,7 @@ public sealed record EffectArea(RectData Box,int Width,int Height)
 public enum EffectTiming { Loss, Gain, Both, Expiry }
 
 public sealed record EffectRule(string Name,int Width,int Height,byte[] Pixels,
-    PatternAlert Alert,bool OnGain=false,EffectTiming? Timing=null)
+    PatternAlert Alert,bool OnGain=false,EffectTiming? Timing=null,string? Arcana=null,int CatalogId=0)
 {
     internal bool Valid => !string.IsNullOrWhiteSpace(Name) && Name.Length<=24 && Alert!=null &&
         (Timing==null || Enum.IsDefined(Timing.Value)) && Width is >=8 and <=80 && Height is >=8 and <=80 && Pixels?.Length==Width*Height*4;
@@ -61,7 +61,12 @@ public sealed class EffectGroup
     public bool Enabled {get;set;}
     public EffectArea? Area {get;set;}
     public List<EffectRule> Rules {get;set;}=[];
-    internal bool Active => Enabled && Rules.Any(r=>r.Alert.Enabled);
+    public List<string>? SelectedArcanas {get;set;}
+    public bool IncludeCommon {get;set;}=true;
+    internal bool Includes(EffectRule rule)=>rule.Arcana is null ? IncludeCommon :
+        SelectedArcanas?.Contains(rule.Arcana)==true;
+    internal IEnumerable<EffectRule> SelectedRules=>Rules.Where(Includes);
+    internal bool Active => Enabled && SelectedRules.Any(r=>r.Alert.Enabled);
     internal void Normalize(bool boss)
     {
         Rules??=[];
@@ -74,6 +79,8 @@ public sealed class EffectGroup
             if(rule.Timing==null)
                 Rules[i]=rule with { Timing=rule.OnGain ? EffectTiming.Gain : Services.EffectCatalog.Recommend(rule,boss) };
         }
+        if(!boss && SelectedArcanas==null) Services.EffectCatalog.MigrateArcanas(this);
+        if(boss) IncludeCommon=true;
         if(!DefaultsAdded)
         {
             Services.EffectCatalog.AddDefaults(this,boss);

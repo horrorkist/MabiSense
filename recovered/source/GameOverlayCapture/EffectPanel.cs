@@ -16,7 +16,8 @@ public partial class EffectPanel : UserControl
     private sealed class Row(EffectRule rule,string sound) : INotifyPropertyChanged
     {
         public EffectRule Rule=>rule;
-        public string Summary=>rule.Condition+"  ·  "+sound;
+        public string Summary=>rule.Arcana==null ? rule.Condition+"  ·  "+sound :
+            string.Join("  ·  ",new[]{rule.Arcana,EffectCatalog.Lookup(rule)?.Duration,rule.Condition,sound}.Where(s=>s!=null));
         public string Status {get;private set;}=rule.Alert.Enabled?"대기":"꺼짐";
         public string Detail {get;private set;}="";
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -46,6 +47,12 @@ public partial class EffectPanel : UserControl
     public EffectPanel()
     {
         InitializeComponent();
+        foreach(string label in EffectCatalog.Arcanas.Prepend(EffectCatalog.Common))
+        {
+            var option=new CheckBox {Tag=label,Content=label,Margin=new Thickness(0,2,0,3)};
+            option.Click+=ToggleArcana;
+            ArcanaOptions.Children.Add(option);
+        }
         IsVisibleChanged+=(_,_)=> { if(IsVisible && settings!=null) OpenGroup(); };
     }
     internal void Initialize(BossPanel monitor,SoundCatalog library,Action dirty,Action stop)
@@ -89,18 +96,52 @@ public partial class EffectPanel : UserControl
         _=>sounds.Find(s=>s.Id==r.Alert.Sound)?.Title??"파일 없음"
     };
 
+    private void ToggleArcana(object sender,RoutedEventArgs e)
+    {
+        if(boss || sender is not CheckBox {Tag:string label} box) return;
+        var group=settings.Buffs;
+        if(label==EffectCatalog.Common) group.IncludeCommon=box.IsChecked==true;
+        else
+        {
+            var selected=group.SelectedArcanas??=[];
+            selected.Remove(label);
+            if(box.IsChecked==true) selected.Add(label);
+        }
+        FilterBox.Clear();
+        RuleScroll.ScrollToTop();
+        SaveChanges();
+        Feedback.Text=box.IsChecked==true && label!=EffectCatalog.Common && !group.Rules.Any(r=>r.Arcana==label)
+            ? $"{label}에 등록된 버프가 없습니다. 버프 설정에서 분류를 지정하세요." : Tip;
+    }
+
     private void RefreshRows()
     {
         static void ShowGroup(TextBlock label,EffectGroup group)
         {
+            var selected=group.SelectedRules.ToArray();
             label.Text=group.Rules.Count==0 ? "미등록" : !group.Enabled ? "끔" :
-                $"켬  ·  {group.Rules.Count(r=>r.Alert.Enabled)}/{group.Rules.Count}";
+                $"켬  ·  {selected.Count(r=>r.Alert.Enabled)}/{selected.Length}";
             label.SetResourceReference(ForegroundProperty,group.Active?"Accent":"Muted");
         }
         ShowGroup(BuffStatus,settings.Buffs);
         ShowGroup(DebuffStatus,settings.Debuffs);
         Enable.IsChecked=Group.Enabled;
-        rows=Group.Rules.Select(r=>new Row(r,SoundName(r))).ToArray();
+        ArcanaPanel.Visibility=boss?Visibility.Collapsed:Visibility.Visible;
+        if(!boss)
+        {
+            var buffs=settings.Buffs;
+            foreach(CheckBox option in ArcanaOptions.Children)
+            {
+                string label=(string)option.Tag;
+                string? arcana=label==EffectCatalog.Common ? null : label;
+                int count=buffs.Rules.Count(r=>r.Arcana==arcana);
+                option.Content=$"{label}  ·  {count}";
+                option.IsChecked=arcana==null ? buffs.IncludeCommon : buffs.SelectedArcanas?.Contains(label)==true;
+            }
+            ArcanaCount.Text=$"아르카나 {buffs.SelectedArcanas?.Count??0}종";
+        }
+        rows=Group.SelectedRules.OrderBy(r=>r.Arcana==null ? int.MaxValue : Array.IndexOf(EffectCatalog.Arcanas,r.Arcana))
+            .Select(r=>new Row(r,SoundName(r))).ToArray();
         FilterRows();
         UpdateTarget();
     }
@@ -121,14 +162,17 @@ public partial class EffectPanel : UserControl
         {
             var matches=EffectCatalog.All.Where(e=>e.Boss==boss && e.Matches(key)).ToArray();
             visible=rows.Where(r=>r.Rule.Name.Replace(" ","").Contains(key,StringComparison.OrdinalIgnoreCase) ||
+                (r.Rule.Arcana??EffectCatalog.Common).Replace(" ","").Contains(key,StringComparison.OrdinalIgnoreCase) ||
+                (r.Rule.Arcana!=null && key=="아르카나") ||
                 matches.Any(e=>EffectScan.SameIcon(r.Rule,e.Rule))).ToArray();
         }
         Rows.ItemsSource=visible;
         Count.Text=key.Length>0 ? $"{visible.Length}/{rows.Length}개" :
-            rows.Length==EffectGroup.MaxRules ? $"{rows.Length}개 (최대)" : $"{rows.Length}개";
+            Group.Rules.Count==EffectGroup.MaxRules ? $"{rows.Length}개 (등록 한도)" : $"{rows.Length}개";
         Empty.Visibility=visible.Length==0 ? Visibility.Visible:Visibility.Collapsed;
-        Step.Text=key.Length>0 ? "검색 결과가 없습니다" : "아직 등록한 효과가 없습니다";
-        EmptyHint.Text=key.Length>0 ? "다른 이름으로 검색하거나 검색어를 지워 보세요." : "효과 이름을 검색하거나 게임 화면에서 직접 캡처하세요.";
+        Step.Text=key.Length>0 ? "검색 결과가 없습니다" : !boss && Group.Rules.Count>0 ?
+            "선택한 분류에 버프가 없습니다" : "아직 등록한 효과가 없습니다";
+        EmptyHint.Text=key.Length>0 ? "다른 이름으로 검색하거나 검색어를 지워 보세요." : !boss ? "왼쪽에서 감지할 버프를 선택하거나 버프를 추가하세요." : "효과 이름을 검색하거나 게임 화면에서 직접 캡처하세요.";
     }
 
     internal void SetSounds(List<AlertSound> list)
@@ -158,8 +202,8 @@ public partial class EffectPanel : UserControl
         AreaText.ToolTip=area==null?null:$"X {area.Box.X}   Y {area.Box.Y}";
         bool ready=target!=null && !minimized && NativeMethods.GetClientRect(target.Handle,out var client) &&
             area!=null && area.Width==client.Width && area.Height==client.Height;
-        Add.IsEnabled=rows.Length<EffectGroup.MaxRules;
-        CaptureIcon.IsEnabled=ready && !needHealth && rows.Length<EffectGroup.MaxRules;
+        Add.IsEnabled=Group.Rules.Count<EffectGroup.MaxRules;
+        CaptureIcon.IsEnabled=ready && !needHealth && Group.Rules.Count<EffectGroup.MaxRules;
         Monitor.Text=target==null?"대상 창 연결 대기":minimized?"창 복원 대기":needHealth?"이름과 체력이 있는 바 전체를 선택하세요":
             area==null?"목록 전체를 지정하세요":!ready?"창 크기가 다릅니다. 영역을 다시 지정하세요.":
             !Group.Enabled?"알람 꺼짐":!Group.Active?"켜진 아이콘 없음":
@@ -219,7 +263,7 @@ public partial class EffectPanel : UserControl
 
     private void CaptureEffect(object sender,RoutedEventArgs e)
     {
-        if(!CaptureIcon.IsEnabled || host.GameTarget is not {} target || Area is not {} area || rows.Length>=EffectGroup.MaxRules) return;
+        if(!CaptureIcon.IsEnabled || host.GameTarget is not {} target || Area is not {} area || Group.Rules.Count>=EffectGroup.MaxRules) return;
         var picker=Main.PickEffect(target,Heading.Text,area);
         if(picker.SelectedIcon is not {} icon) return;
         int w=icon.PixelWidth,h=icon.PixelHeight;
@@ -229,8 +273,14 @@ public partial class EffectPanel : UserControl
         if(light.Max()-light.Min()<32)
         { Feedback.Text="아이콘의 색상 차이가 부족합니다. 그림 전체를 다시 선택하세요.";return; }
         var captured=new EffectRule("",w,h,pixels,new());
-        if(Group.Rules.Any(r=>EffectScan.SameIcon(r,captured)))
-        { Feedback.Text="이미 등록한 아이콘입니다.";return; }
+        if(Group.Rules.FirstOrDefault(r=>EffectScan.SameIcon(r,captured)) is {} existing)
+        {
+            Feedback.Text=Group.Includes(existing) ? $"이미 등록한 효과입니다 · {existing.Name}" :
+                $"이미 등록한 효과입니다. 왼쪽에서 {existing.Arcana??EffectCatalog.Common} 항목을 켜세요.";
+            return;
+        }
+        if(!boss && EffectCatalog.ArcanaMatch(captured) is {} match)
+            captured=captured with {Arcana=match.Rule.Arcana,CatalogId=match.Id};
         int number=1;
         string name;
         do { name=(boss?"디버프 ":"버프 ")+number++; } while(Group.Rules.Any(r=>r.Name==name));
@@ -266,7 +316,8 @@ public partial class EffectPanel : UserControl
                 FilterBox.Clear();
             }
             else group.Rules[group.Rules.IndexOf(rule)]=edited;
-            Feedback.Text=Area==null ? "감지를 시작하려면 상단에서 영역을 지정하세요." : group.Enabled?Tip:"상단 스위치로 감지를 켜세요.";
+            Feedback.Text=!group.Includes(edited) ? $"저장했습니다. 왼쪽에서 {edited.Arcana??EffectCatalog.Common} 항목을 선택하면 감지합니다." :
+                Area==null ? "감지를 시작하려면 상단에서 영역을 지정하세요." : group.Enabled?Tip:"상단 스위치로 감지를 켜세요.";
             SaveChanges();
         }
         catch(Exception ex) { Feedback.Text="아이콘 설정 실패 · "+ex.Message; }

@@ -19,6 +19,10 @@
       <ComboBox Name="Condition" DockPanel.Dock="Right" Width="140" Margin="8,0,0,0" AutomationProperties.Name="알림 조건"/>
       <TextBox Name="EffectName" MaxLength="24" AutomationProperties.Name="효과 이름" ToolTip="아이콘 이름" Foreground="{DynamicResource Ink}"/>
      </DockPanel>
+     <DockPanel Name="ArcanaFields" Visibility="Collapsed" Margin="0,8,0,0">
+      <ComboBox Name="ArcanaChoice" DockPanel.Dock="Right" Width="166" AutomationProperties.Name="버프 분류"/>
+      <TextBlock Name="DurationHint" Foreground="{DynamicResource OnDark}" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"/>
+     </DockPanel>
      <TextBlock Name="Pattern" Foreground="White" FontSize="17" FontWeight="Bold" Margin="0,3,0,0"/>
     </StackPanel>
    </DockPanel>

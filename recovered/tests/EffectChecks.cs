@@ -44,7 +44,7 @@ internal static class EffectChecks
     internal static void Logic()
     {
         var catalog=EffectCatalog.All;
-        Check(catalog.Count(e=>!e.Boss)==138 && catalog.Count(e=>e.Boss)==48 &&
+        Check(catalog.Count(e=>!e.Boss)==134 && catalog.Count(e=>e.Boss)==52 &&
             catalog.Select(e=>e.Id).Distinct().Count()==catalog.Count && catalog.All(e=>e.Rule.Valid && e.Icon.IsFrozen),
             "packaged KR status names and 16px icons");
         Check(catalog.Where(e=>e.Boss && e.Matches("잿빛 연막술")).Select(e=>e.Id).SequenceEqual(new[]{1164,1165,351})
@@ -54,7 +54,9 @@ internal static class EffectChecks
             !EffectScan.SameIcon(Icon(1186),Icon(1225)), "distinguish similar pet buffs and flag icon conflicts");
         Check(new[]{192,193,680,511,177,63,1150,435,1040,1186,1225,645,406,407,408,1164,1165,1166,392,912,1138}
             .All(id=>Icon(id).When==EffectTiming.Expiry) && Icon(59).When==EffectTiming.Both &&
-            catalog.Where(e=>e.Category=="아르카나").All(e=>e.Rule.When==EffectTiming.Expiry),"timed and toggle defaults");
+            new[]{938,1120,1179}.All(id=>Icon(id).When==EffectTiming.Both) &&
+            new[]{943,796,802,1177,1189,1208,1209,1256,1224,1257,1061,1222,1223,1255,1221}.All(id=>Icon(id).When==EffectTiming.Loss) &&
+            new[]{800,1123,1144,1146,1159}.All(id=>Icon(id).When==EffectTiming.Expiry),"timed and toggle defaults");
         var old=new AlertSettings();
         old.Buffs.Rules.Add(Icon(59) with {Timing=null});
         old.Buffs.Rules.Add(Icon(177) with {Timing=null,OnGain=true});
@@ -68,11 +70,36 @@ internal static class EffectChecks
         bool Included(int id)=> (catalog.Single(e=>e.Id==id).Boss?debuffs:buffs)
             .Count(r=>EffectScan.SameIcon(r,Icon(id)))==1;
         Check(new[]{192,193,680,511,177,63,1150,435,1040,1186,1225,645,406,407,408,59,1164,1165,1166,392,504,912,913,211,1138,1026}.All(Included)
-            && catalog.Where(e=>e.Category=="아르카나").All(e=>Included(e.Id)) &&
-            buffs.Concat(debuffs).All(r=>r.Valid && r.Alert.Enabled && r.When==(r.Name=="마나실드"?EffectTiming.Both:EffectTiming.Expiry)),
+            && catalog.Where(e=>e.Rule.Arcana!=null).All(e=>Included(e.Id)) &&
+            buffs.Concat(debuffs).All(r=>r.Valid && r.Alert.Enabled && r.When==Icon(r.CatalogId).When),
             $"unique default effects ({buffs.Count} buffs, {debuffs.Count} debuffs) including Hanged Man");
         Check(catalog.Single(e=>e.Id==1026).Matches("매달린남자") && Icon(1026).Name.Contains("공통"),"shared card shown by name");
         var migrated=new AlertSettings();
+        var prior=new EffectGroup {DefaultsAdded=true, Enabled=true,Rules=[
+            Icon(938) with {Timing=EffectTiming.Expiry,CatalogId=0,Arcana=null,Name="마나피어싱",Alert=new(false,"tone/2","내 문구")},
+            Icon(943) with {Timing=EffectTiming.Gain,CatalogId=0,Arcana=null},
+            Icon(1058) with {Timing=EffectTiming.Expiry,CatalogId=0},
+            Icon(939) with {Timing=EffectTiming.Expiry,CatalogId=0,Name="직접 설정"}
+        ]};
+        prior.Normalize(false);
+        Check(prior.Rules.Count==3 && prior.Rules[0].When==EffectTiming.Both && prior.Rules[0].Alert==new PatternAlert(false,"tone/2","내 문구")
+            && prior.Rules[1].When==EffectTiming.Gain && prior.Rules[2].Name=="직접 설정" && prior.SelectedRules.Count()==1,
+            "0.11.1 defaults migrate once without restoring deleted or overwriting custom rules");
+        prior.SelectedArcanas!.Add("다크 메이지");
+        prior.Rules[0]=prior.Rules[0] with {Timing=EffectTiming.Expiry};
+        var saved=ProfileService.Copy(prior);
+        saved.Normalize(false);
+        Check(saved.SelectedRules.Count()==3 && saved.Rules[0].When==EffectTiming.Expiry,"arcana and later explicit choice survive reload");
+        fresh.Buffs.Enabled=true;
+        fresh.Buffs.Area=new(new(0,0,64,64),64,64);
+        EffectSample[] Scanned()=>new EffectScan(fresh,64,64).Read(new byte[64*64*4],64,new(0,0,64,64),new(null,"",100,"",0,null),default);
+        Check(Scanned().Length==14 && Scanned().All(s=>s.Rule.Arcana==null),"only common buffs scanned by default");
+        fresh.Buffs.IncludeCommon=false;
+        Check(!fresh.Buffs.Active && Scanned().Length==0,"no work without a selected category");
+        fresh.Buffs.SelectedArcanas!.Add("다크 메이지");
+        Check(Scanned().Select(s=>s.Rule.CatalogId).Order().SequenceEqual(new[]{938,943}),"only selected arcana sent to scanner");
+        fresh.Buffs.SelectedArcanas.Add("세인트 바드");
+        Check(Scanned().Length==6 && Scanned().All(s=>s.Rule.Arcana is "다크 메이지" or "세인트 바드"),"multiple arcana groups");
         var mine=Icon(192) with {Name="내 비바체",Alert=new(false,"tone/2","직접 지정"),Timing=EffectTiming.Gain};
         migrated.Buffs.Rules.Add(mine);
         migrated.Buffs.Enabled=true;
@@ -150,6 +177,7 @@ internal static class EffectChecks
             EffectRule Timed(int id)=>EffectCatalog.All.Single(e=>e.Id==id).Rule with {Timing=EffectTiming.Expiry};
             var defaults=new GameProfile().Alerts;
             defaults.Health=settings.Health;
+            defaults.Buffs.SelectedArcanas=EffectCatalog.Arcanas.ToList();
             defaults.Buffs.Area=settings.Buffs.Area;
             defaults.Buffs.Enabled=defaults.Debuffs.Enabled=true;
             var allScan=new EffectScan(defaults,width,height);
@@ -209,10 +237,11 @@ internal static class EffectChecks
             image.CopyPixels(new(458,top,16,16),pixels,width*4,(top*width+458)*4);
         }
         Check(allAbsent,"removed icon not confused with nearby effects");
+        settings.Buffs.SelectedArcanas=["다크 메이지"];
         settings.Buffs.Rules=new[]{938,59,177,406,1186,1225,176}.Select(id=>EffectCatalog.All.Single(e=>e.Id==id).Rule).ToList();
         settings.Debuffs.Rules=EffectCatalog.All.Where(e=>e.Boss && e.Category=="공통 효과").Select(e=>e.Rule).ToList();
         scan=new EffectScan(settings,width,height);
-        Check(Read().All(s=>s.Present==!s.Boss),"packaged buffs on 4K reference and empty boss area");
+        Check(Read().Count(s=>!s.Boss)==7 && Read().All(s=>s.Present==!s.Boss),"packaged buffs on 4K reference and empty boss area");
         var durations=Read();
         Check(durations[2].Seconds==1204 && durations[3].Seconds==252 && durations[4].Seconds==32 && durations[5].Seconds==32,
             "reference: minutes and two adjacent red 32s buff labels");
@@ -349,6 +378,11 @@ internal static class EffectChecks
                         completed=dialog.EffectName.Text==option.Name && dialog.Condition.SelectedIndex==(int)option.Rule.When;
                         if(id==1164) snapshot(dialog,"expiry-settings");
                         if(id==59) snapshot(dialog,"toggle-settings");
+                        if(id==938)
+                        {
+                            completed&=dialog.ArcanaChoice.SelectedItem as string=="다크 메이지" && dialog.DurationHint.Text.Contains("토글");
+                            snapshot(dialog,"mana-pierce");
+                        }
                         if(completed) dialog.Apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                         else dialog.Close();
                     },DispatcherPriority.ContextIdle);
@@ -376,12 +410,31 @@ internal static class EffectChecks
             Check(panel.Volume.Value==0,"shared alarm volume from combat");
             Check(panel.IsVisible && panel.Pick.IsEnabled,"buff page shares overlay target");
             Check(panel.Add.IsEnabled && !panel.CaptureIcon.IsEnabled,"catalog before region selection");
-            Check(panel.Rows.Items.Count==profile.Buffs.Rules.Count && panel.Rows.Items.Count>24,"default buffs visible before capture");
+            Check(panel.Rows.Items.Count==14 && panel.ArcanaOptions.Children.Count==11,"common buffs and arcana choices before capture");
             snapshot(main,"default-buffs");
             panel.FilterBox.Text="라데카";pump();
             Check(panel.Rows.Items.Count==1,"shared Ladeca buff rule");
+            void SelectGroup(string name)
+            {
+                var box=panel.ArcanaOptions.Children.OfType<CheckBox>().Single(c=>(string)c.Tag==name);
+                box.IsChecked=box.IsChecked!=true;
+                box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                pump();
+            }
+            SelectGroup("다크 메이지");
+            Check(panel.Rows.Items.Count==16 && profile.Buffs.SelectedArcanas!.Contains("다크 메이지"),"activate dark mage and clear search");
+            snapshot(main,"arcana-mage");
+            panel.FilterBox.Text="마나피어싱";pump();
+            Check(panel.Rows.Items.Count==1,"mana piercing alias");
             panel.FilterBox.Text="아르카나";pump();
-            Check(panel.Rows.Items.Count>20,"arcana filter");
+            Check(panel.Rows.Items.Count==2,"filter only selected arcana");
+            SelectGroup(EffectCatalog.Common);
+            SelectGroup("세인트 바드");
+            Check(panel.Rows.Items.Count==6,"arcana-only view");
+            snapshot(main,"arcana-only");
+            SelectGroup(EffectCatalog.Common);
+            SelectGroup("다크 메이지");
+            SelectGroup("세인트 바드");
             panel.DebuffPage.IsSelected=true; pump();
             Check(panel.Rows.Items.Count==8,"default debuffs visible before capture");
             snapshot(main,"default-debuffs");
@@ -390,6 +443,11 @@ internal static class EffectChecks
             profile.Buffs.Rules.Clear();
             profile.Debuffs.Rules.Clear();
             panel.BuffPage.IsSelected=true; pump();
+            FromCatalog("마나피어싱",938,null);
+            Check(profile.Buffs.Rules.Single().Arcana=="다크 메이지" && panel.Rows.Items.Count==0 && profile.Buffs.SelectedArcanas!.Count==0,
+                "adding hidden buff keeps inactive group off");
+            profile.Buffs.Rules.Clear();
+            profile.Buffs.Enabled=false;
             FromCatalog("마나 실드",59,"buff-catalog");
             Check(profile.Buffs.Area==null && profile.Buffs.Rules.Single().Name=="마나실드" && profile.Buffs.Rules[0].When==EffectTiming.Both,"register before capture");
             FromCatalog("#676",676,null,true);

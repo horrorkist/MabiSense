@@ -8,12 +8,12 @@ using GameOverlayCapture.Models;
 
 namespace GameOverlayCapture.Services;
 
-internal sealed record CatalogEffect(bool Boss, int Id, string Category, EffectRule Rule, string Keywords)
+internal sealed record CatalogEffect(bool Boss, int Id, string Category, EffectRule Rule, string Keywords, string? Duration, bool LegacyDefault)
 {
     public string Name => Rule.Name;
-    public string Detail => $"{Category}  ·  #{Id}  ·  {Rule.Condition}";
+    public string Detail => $"{Category}  ·  {Duration??$"#{Id}"}  ·  {Rule.Condition}";
     public BitmapSource Icon { get; } = Rule.Icon;
-    private readonly string searchText = Normalize($"{Rule.Name} {Keywords} {Category}");
+    private readonly string searchText = Normalize($"{Rule.Name} {Keywords} {Category} {(Rule.Arcana!=null?"아르카나":"")}");
     private static string Normalize(string text) => new(text.Where(char.IsLetterOrDigit).ToArray());
 
     internal bool Matches(string query)
@@ -27,6 +27,11 @@ internal sealed record CatalogEffect(bool Boss, int Id, string Category, EffectR
 
 internal static class EffectCatalog
 {
+    internal static readonly string[] Arcanas=["엘레멘탈 나이트","세인트 바드","다크 메이지","알케믹 스팅어",
+        "세이크리드 가드","블래스트 랜서","배리어블 거너","포비든 알케미스트","멜로딕 퍼피티어","퓨리 파이터"];
+    internal const string Common="공통 버프";
+    internal static CatalogEffect? Lookup(EffectRule rule)=>rule.CatalogId==0 ? null : All.FirstOrDefault(e=>e.Id==rule.CatalogId);
+
     private static readonly Lazy<CatalogEffect[]> entries = new(Load);
     internal static IReadOnlyList<CatalogEffect> All => entries.Value;
 
@@ -41,7 +46,7 @@ internal static class EffectCatalog
     {
         var entries=All.Where(e=>e.Boss==boss).ToDictionary(e=>e.Id);
         var selection=ids.Select(id=>entries[id]);
-        if(!boss) selection=selection.Concat(All.Where(e=>!e.Boss && e.Category=="아르카나"));
+        if(!boss) selection=selection.Concat(All.Where(e=>!e.Boss && e.Rule.Arcana!=null));
         var rules=new List<EffectRule>();
         foreach(var e in selection)
         {
@@ -53,8 +58,6 @@ internal static class EffectCatalog
                 392=>"미르·케라우노스 방어/보호 감소",
                 912=>"야옹 · 방어/보호 감소",
                 211=>"본드래곤 · 방어/보호 감소",
-                793=>"파이어 엘레멘탈 부여 / 전투의 의지",
-                801=>"구원의 메아리 / 전장의 함성",
                 1224=>"흐름 / 격류",
                 _=>e.Name
             };
@@ -75,8 +78,49 @@ internal static class EffectCatalog
         }
     }
 
+    // v0.11.1 populated every former arcana entry with Expiry, including
+    // targets, obsolete skills and unrelated conditions. Only retire unchanged defaults.
+    internal static void MigrateArcanas(EffectGroup group)
+    {
+        group.SelectedArcanas=[];
+        if(group.Rules.Count==0) return;
+        var candidates=All.Where(e=>e.LegacyDefault || e.Rule.Arcana!=null).ToArray();
+        for(int i=group.Rules.Count-1;i>=0;i--)
+        {
+            var rule=group.Rules[i];
+            if(rule.CatalogId!=0 || rule.Arcana!=null) continue;
+            var entry=candidates.FirstOrDefault(e=>e.Rule.Pixels.AsSpan().SequenceEqual(rule.Pixels) &&
+                (e.Rule.Arcana!=null || e.Name==rule.Name || rule.Name==LegacyName(e.Id)));
+            entry??=ArcanaMatch(rule);
+            if(entry==null) continue;
+            if(entry.LegacyDefault)
+            {
+                if(group.DefaultsAdded && rule.When==EffectTiming.Expiry && rule.Alert==PatternAlert.Default)
+                    group.Rules.RemoveAt(i);
+                continue;
+            }
+            var timing=rule.When==EffectTiming.Expiry ? entry.Rule.When : rule.When;
+            group.Rules[i]=rule with {CatalogId=entry.Id, Arcana=entry.Rule.Arcana, Timing=timing,
+                Name=entry.Id==1120 && rule.Name=="엘레멘탈 부여" ? entry.Name : rule.Name};
+        }
+        static string? LegacyName(int id)=>id switch
+        {
+            793=>"파이어 엘레멘탈 부여 / 전투의 의지",
+            801=>"구원의 메아리 / 전장의 함성",
+            _=>null
+        };
+    }
+
+    internal static CatalogEffect? ArcanaMatch(EffectRule rule)
+    {
+        var matches=All.Where(e=>!e.Boss && EffectScan.SameIcon(rule,e.Rule)).ToArray();
+        return matches.Length>0 && matches[0].Rule.Arcana!=null &&
+            matches.All(e=>e.Rule.Arcana==matches[0].Rule.Arcana) ? matches[0] : null;
+    }
+
     internal static EffectTiming Recommend(EffectRule rule,bool boss)
     {
+        if(Lookup(rule) is {} known && known.Boss==boss) return known.Rule.When;
         string name=rule.Name.Replace(" ","");
         var match=All.FirstOrDefault(e=>e.Boss==boss && e.Name.Replace(" ","")==name);
         if(match!=null) return match.Rule.When;
@@ -109,7 +153,10 @@ internal static class EffectCatalog
                 icon.CopyPixels(pixels,64,0);
                 images.Add(imageId,pixels);
             }
-            result.Add(new(row[0]=="boss",id,row[2],new(row[3],16,16,pixels,new(),Timing:Enum.Parse<EffectTiming>(row[6])),row[5]));
+            bool boss=row[0]=="boss";
+            string? arcana=!boss && Arcanas.Contains(row[2]) ? row[2] : null;
+            var rule=new EffectRule(row[3],16,16,pixels,new(),Timing:Enum.Parse<EffectTiming>(row[6]),Arcana:arcana,CatalogId:id);
+            result.Add(new(boss,id,row[2],rule,row[5],arcana==null ? null : row[7],row.ElementAtOrDefault(7)=="legacy"));
         }
         return result.ToArray();
     }

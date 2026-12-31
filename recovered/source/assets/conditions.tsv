@@ -1,9 +1,9 @@
-group	id	category	name	image	keywords	timing
+group	id	category	name	image	keywords	timing	duration
 self	59	스킬·전투	마나실드	59	마실	Both
 self	176	강화·기타	이동 속도 증가 포션 사용	176	이속포 이속	Loss
 self	177	강화·기타	마법 공격력 강화	177	마공포 마공	Expiry
 self	406	특성·종족	브레스 오브 라데카	406	브레스	Expiry
-self	938	아르카나	마나 피어스	938	-	Expiry
+self	938	다크 메이지	마나 피어스	938	마나피어싱 마나 피어싱 마피	Both	토글
 self	1186	펫·동행	햄 아드레날린	1186	-	Expiry
 self	1225	펫·동행	햄 버닝	1225	-	Expiry
 self	37	강화·기타	독 면역	37	-	Loss
@@ -66,20 +66,20 @@ self	681	음악	인내의 노래	681	인내 인노	Loss
 self	697	스킬·전투	윈드밀 강화	324	-	Loss
 self	698	스킬·전투	파이널 히트 강화	388	-	Loss
 self	699	스킬·전투	파이널 스트라이크 강화	699	-	Loss
-self	793	아르카나	파이어 엘레멘탈 부여	793	-	Expiry
-self	794	아르카나	아이스 엘레멘탈 부여	794	-	Expiry
-self	795	아르카나	라이트닝 엘레멘탈 부여	795	-	Expiry
-self	796	아르카나	수호의 축복	796	-	Expiry
-self	800	아르카나	활력의 목소리	800	-	Expiry
-self	801	아르카나	구원의 메아리	801	-	Expiry
-self	802	아르카나	소생의 찬가	802	-	Expiry
+self	793	기타 상태	파이어 엘레멘탈 부여	793	-	Loss	legacy
+self	794	기타 상태	아이스 엘레멘탈 부여	794	-	Loss	legacy
+self	795	기타 상태	라이트닝 엘레멘탈 부여	795	-	Loss	legacy
+self	796	세인트 바드	수호의 축복	796	-	Loss	실드 3초 · 방어 6초
+self	800	세인트 바드	활력의 목소리	800	-	Expiry	300초
+self	801	기타 상태	구원의 메아리	801	-	Loss	legacy
+self	802	세인트 바드	소생의 찬가	802	-	Loss	소생 후 5초
 self	905	강화·기타	크리티컬 증가	324	-	Loss
 self	914	펫·동행	야옹의 가호	914	-	Loss
 self	915	펫·동행	야옹의 가호	915	-	Loss
-self	939	아르카나	파에아의 가호	939	-	Expiry
-self	943	아르카나	프로퍼티 컨버트 : 마나	943	-	Expiry
-self	944	아르카나	방어의 의지	486	-	Expiry
-self	945	아르카나	전투의 의지	793	-	Expiry
+self	939	기타 상태	파에아의 가호	939	-	Loss	legacy
+self	943	다크 메이지	프로퍼티 컨버트 : 마나	943	-	Loss	15초
+self	944	기타 상태	방어의 의지	486	-	Loss	legacy
+self	945	기타 상태	전투의 의지	793	-	Loss	legacy
 self	969	강화·기타	마법 공격력 증가	389	-	Expiry
 self	985	펫·동행	펫 공격력 강화	63	-	Loss
 self	986	펫·동행	펫 방어력 강화	986	-	Loss
@@ -88,55 +88,55 @@ self	990	펫·동행	펫 공격력, 방어력 강화	290	-	Loss
 self	1016	강화·기타	물리 대미지 증가	1016	-	Expiry
 self	1040	음악	대 축복의 멜로디 스텝	1040	대 축복의 코르플레 나팔 대 축복이 담긴 코르플레의 나팔 대축코 대코나	Expiry
 self	1045	강화·기타	마법 대미지 증가	1016	-	Loss
-self	1059	아르카나	희생의 가호	1059	-	Expiry
-self	1120	아르카나	엘레멘탈 부여	1120	-	Expiry
+self	1059	기타 상태	희생의 가호	1059	-	Loss	legacy
+self	1120	엘레멘탈 나이트	엘레멘탈 인젝션	1120	엘레멘탈 부여 인젝션	Both	토글
 self	1121	강화·기타	마법 공격력 강화	177	-	Expiry
-self	1122	아르카나	슈터스 아이	1122	-	Expiry
-self	1123	아르카나	페이로드 시프트	1123	-	Expiry
+boss	1122	스킬 효과	슈터스 아이	1122	배리어블 거너	Expiry	legacy
+self	1123	배리어블 거너	페이로드 시프트	1123	-	Expiry	240초 · 링크로 연장
 self	1124	음악	투안의 노래	1124	-	Loss
 self	1130	강화·기타	크리티컬 대미지 강화	324	-	Loss
-self	1155	아르카나	전장의 함성	801	-	Expiry
-self	1159	아르카나	퓨리 오브 더 버서커	1159	-	Expiry
-self	1177	아르카나	정화의 고동	1177	-	Expiry
-self	1179	아르카나	고결한 서약	1179	-	Expiry
+self	1155	기타 상태	전장의 함성	801	-	Loss	legacy
+self	1159	퓨리 파이터	퓨리 오브 더 버서커	1159	-	Expiry	300초 · 갱신형
+self	1177	세인트 바드	정화의 고동	1177	-	Loss	영역 15초
+self	1179	세이크리드 가드	고결한 서약	1179	-	Both	토글
 self	1182	강화·기타	대미지 증가	1182	-	Loss
 self	1187	펫·동행	햄 부스트 버프	1187	-	Loss
-self	1189	아르카나	뇌신	1189	-	Expiry
-self	1195	아르카나	크레센도	1195	-	Expiry
+self	1189	엘레멘탈 나이트	뇌신	1189	-	Loss	8초
+boss	1195	스킬 효과	크레센도	1195	멜로딕 퍼피티어	Loss	legacy
 self	1202	스킬·전투	부스트 라이프	1202	-	Loss
-self	1208	아르카나	연소	1208	-	Expiry
-self	1209	아르카나	완전연소	1209	-	Expiry
-self	1210	아르카나	전하 과충전	1210	-	Expiry
-self	1211	아르카나	전격검	1211	-	Expiry
+self	1208	엘레멘탈 나이트	연소	1208	-	Loss	최대 20초
+self	1209	엘레멘탈 나이트	완전연소	1209	-	Loss	중첩형
+self	1210	기타 상태	전하 과충전	1210	-	Loss	legacy
+self	1211	기타 상태	전격검	1211	-	Loss	legacy
 self	1215	강화·기타	전하 면역	1215	-	Loss
-self	1217	아르카나	플라즈마 서지	1217	-	Expiry
-self	1220	아르카나	케미컬 카니발	1220	-	Expiry
-self	1221	아르카나	게일 피어스	1221	-	Expiry
-self	1222	아르카나	요새화	1222	-	Expiry
-self	1224	아르카나	흐름	1224	-	Expiry
+self	1217	기타 상태	플라즈마 서지	1217	-	Loss	legacy
+self	1220	기타 상태	케미컬 카니발	1220	-	Loss	legacy
+self	1221	퓨리 파이터	게일 피어스	1221	퓨리어스 앱솔루트	Loss	10초
+self	1222	세이크리드 가드	요새화	1222	-	Loss	15초 · 중첩형
+self	1224	알케믹 스팅어	흐름	1224	하이드로 피어스 흐름 격류	Loss	중첩·소모형
 self	10008	강화·기타	마나 회복의 마기그래프	10008	-	Loss
 self	645	강화·기타	정화의 물결	645	고래 정물	Expiry
 self	1150	강화·기타	연금술 대미지 증가	1150	연금술 데미지 증가 연금포	Expiry
 self	906	강화·기타	연금술 대미지 증가	906	연금술 데미지 증가 연금포	Expiry
 self	1046	강화·기타	연금술 대미지 증가	1016	-	Expiry
 self	1160	음악	축복의 공예품: 코르플레의 나팔	1040	대 축복의 코르플레 나팔 대축코 코르플레 나팔	Expiry
-self	941	아르카나	알케믹 시너지 : 과열	941	-	Expiry
-self	942	아르카나	알케믹 시너지 : 부식	942	-	Expiry
-self	1054	아르카나	카드 오라클 버프	1054	-	Expiry
-self	1058	아르카나	고결한 희생	1058	-	Expiry
-self	1061	아르카나	성역의 주인	1061	-	Expiry
-self	1144	아르카나	카탈리스트 시너지	1144	-	Expiry
-self	1145	아르카나	카탈리스트 시너지	1144	-	Expiry
-self	1146	아르카나	엘레멘탈 인퓨전	1146	-	Expiry
-self	1147	아르카나	서먼 나이트메어	1147	-	Expiry
-self	1148	아르카나	스파이럴 이럽션	1148	-	Expiry
-self	1204	아르카나	격류	1224	-	Expiry
-self	1223	아르카나	난격	1223	-	Expiry
-self	1255	아르카나	과열	1255	-	Expiry
-self	1256	아르카나	검무	1256	-	Expiry
-self	1257	아르카나	분출	1257	-	Expiry
-self	1260	아르카나	강화의 연주	1260	-	Expiry
-self	1261	아르카나	치유의 연주	1261	-	Expiry
+boss	941	스킬 효과	알케믹 시너지 : 과열	941	알케믹 스팅어	Loss	legacy
+boss	942	스킬 효과	알케믹 시너지 : 부식	942	알케믹 스팅어	Loss	legacy
+self	1054	기타 상태	카드 오라클 버프	1054	-	Loss	legacy
+self	1058	기타 상태	고결한 희생	1058	-	Loss	legacy
+self	1061	세이크리드 가드	성역의 주인	1061	성역 전개	Loss	15초 · 연장 가능
+self	1144	포비든 알케미스트	카탈리스트 시너지	1144	-	Expiry	300초
+self	1145	포비든 알케미스트	카탈리스트 시너지	1144	-	Expiry	300초
+self	1146	포비든 알케미스트	엘레멘탈 인퓨전	1146	-	Expiry	300초
+self	1147	기타 상태	서먼 나이트메어	1147	-	Loss	legacy
+self	1148	기타 상태	스파이럴 이럽션	1148	-	Loss	legacy
+self	1204	알케믹 스팅어	격류	1224	하이드로 피어스 흐름 격류	Loss	중첩·소모형
+self	1223	세이크리드 가드	난격	1223	-	Loss	8초 · 중첩형
+self	1255	블래스트 랜서	과열	1255	과열 에너지	Loss	중첩·소모형
+self	1256	엘레멘탈 나이트	검무	1256	-	Loss	10초 · 소모형
+self	1257	알케믹 스팅어	분출	1257	-	Loss	6초
+self	1260	기타 상태	강화의 연주	1260	-	Loss	legacy
+self	1261	기타 상태	치유의 연주	1261	-	Loss	legacy
 boss	1164	공통 효과	방어/보호 감소	1164	연막 잿빛 연막술 스크류 어퍼 상태 지원 재생 방깎 방보감 방보깎 물방 물보	Expiry
 boss	1165	공통 효과	마법방어/마법보호 감소	1165	연막 잿빛 연막술 하이드라 연성 상태 지원 재생 마방 마보 마방깎 마보깎	Expiry
 boss	1166	공통 효과	받는 대미지 증가	1166	데마 데스 마커 서포트 샷 서샷 죽음의 징표 받피증 받는 데미지 증가	Expiry
