@@ -2,6 +2,7 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Animation;
 
 namespace GameOverlayCapture;
 
@@ -13,11 +14,30 @@ internal partial class AreaCoach : UserControl
     private object? current;
     private string? automatic;
     private Action? advance;
+    private bool reduceMotion;
 
     public AreaCoach()
     {
         InitializeComponent();
-        IsVisibleChanged+=(_,_)=> { if(!IsVisible) EndTour(); };
+        IsVisibleChanged+=(_,_)=> { if(!IsVisible) EndTour(); UpdatePulse(); };
+        MouseEnter+=(_,_)=>UpdatePulse();
+        MouseLeave+=(_,_)=>UpdatePulse();
+    }
+
+    internal bool ReduceMotion
+    {
+        set { if(reduceMotion!=value) { reduceMotion=value; UpdatePulse(); } }
+    }
+
+    private void UpdatePulse()
+    {
+        // Keep text and hit targets still. Detach the clock when the tab is hidden.
+        bool animate=IsVisible && !IsMouseOver && !reduceMotion;
+        Pulse.BeginAnimation(OpacityProperty,animate ? new DoubleAnimation(0,.48,TimeSpan.FromMilliseconds(950))
+        {
+            EasingFunction=new SineEase { EasingMode=EasingMode.EaseInOut },
+            AutoReverse=true, RepeatBehavior=RepeatBehavior.Forever
+        } : null);
     }
 
     internal void Update(object context,string? instruction)

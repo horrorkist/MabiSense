@@ -256,7 +256,25 @@ static class Program
         Click("Manage");
         Snapshot(main,"empty");
         Check(main.OverlayCoach.IsVisible,"empty profile shows first overlay coach");
+        var overlayHint=main.OverlayCoach;
+        Check(overlayHint.Message.Text.Contains("스킬 아이콘") && overlayHint.Message.Text.Contains("자동") &&
+            overlayHint.Bubble.Background==main.FindResource("Accent"),"theme-colored skill hover guidance");
+        Check(overlayHint.Pulse.HasAnimatedProperties,"visible overlay coach starts pulse");
+        double low=1,high=0;
+        var timer=Stopwatch.StartNew();
+        while(timer.ElapsedMilliseconds<1800 && high-low<.24)
+        {
+            Pump();
+            low=Math.Min(low,overlayHint.Pulse.Opacity);
+            high=Math.Max(high,overlayHint.Pulse.Opacity);
+            System.Threading.Thread.Sleep(20);
+        }
+        Check(high-low>=.24,"visible coach pulse varies over time");
+        overlayHint.ReduceMotion=true;
+        Check(!overlayHint.Pulse.HasAnimatedProperties && overlayHint.IsVisible,"reduced motion keeps coach readable and still");
+        overlayHint.ReduceMotion=false;
         main.OverlayCoach.Dismiss.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!overlayHint.Pulse.HasAnimatedProperties,"dismissed coach releases animation clock");
         main.Width=940; main.Height=610;
         profiles.SelectedIndex=0;
         Check(!main.OverlayCoach.IsVisible,"configured profile hides overlay coach");
@@ -270,10 +288,16 @@ static class Program
         void Next(AreaCoach coach,string step)
         {
             Check(coach.Next.IsVisible && coach.Message.Text.Contains(step),"tutorial replay "+step);
+            Check(coach.Pulse.HasAnimatedProperties,"active tutorial pulses for "+step);
+            if(coach!=overlayHint)
+                Check(coach.Bubble.Background is SolidColorBrush {Color:{R:197,G:34,B:53}} &&
+                    coach.Pointer.Fill==coach.Bubble.Background && coach.Next.Foreground==coach.Bubble.Background,
+                    "red coach and pointer for "+step);
             coach.Next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Pump();
         }
         Snapshot(main,"replay-overlay");
+        Check(overlayHint.Message.Text.Contains("스킬 아이콘") && overlayHint.Message.Text.Contains("자동"),"replay explains skill hover");
         Next(main.OverlayCoach,"캡처");
         Next(main.Alerts.Boss.HealthCoach,"체력바");
         Next(main.Effects.EffectCoach,"버프 목록");

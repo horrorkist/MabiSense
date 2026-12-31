@@ -20,7 +20,7 @@
    </DockPanel>
   </Border>
   <DockPanel DockPanel.Dock="Bottom" Margin="24,0,24,14">
-   <TextBlock Text="v0.14.7" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
+   <TextBlock Text="v0.14.8" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
    <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="0,0,8,0"/>
    <TextBlock Name="Feedback" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
   </DockPanel>
@@ -51,7 +51,7 @@
        <Button Style="{StaticResource Primary}" Height="44" Margin="0,15,0,0" Name="PickButton" Click="Pick">
         <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE722;" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="영역 지정" FontSize="15"/></StackPanel>
        </Button>
-       <local:AreaCoach x:Name="OverlayCoach" HorizontalAlignment="Stretch"/>
+       <local:AreaCoach x:Name="OverlayCoach" HorizontalAlignment="Stretch" Foreground="{DynamicResource Accent}"/>
       </StackPanel>
      </ScrollViewer>
     </Border>

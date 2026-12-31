@@ -211,10 +211,12 @@ public partial class MainWindow : Window
             Alerts.Boss.SetTarget(target);
     }
 
+    private const string IconHint="스킬 아이콘에 마우스를\n올리면 캡처 영역을\n자동으로 인식합니다.";
+
     private void StartTutorial(object sender,RoutedEventArgs e)
     {
         Navigate(OverlayTab,new());
-        OverlayCoach.Replay(1,"정방형으로 캡처한 뒤 그룹에 끌어 넣으세요.",()=>
+        OverlayCoach.Replay(1,IconHint+"\n정방형 캡처는 그룹으로\n끌어다 놓을 수 있어요.",()=>
         {
             Alerts.ShowLibrary(false);
             Navigate(AlertTab,new());
@@ -288,6 +290,7 @@ public partial class MainWindow : Window
                 if(hideMain && !exiting) { Show(); Activate(); }
             }
             editor.Result.ApplyTo(profile,editor.UseLegacy);
+            UpdateCoachMotion();
             Alerts.Boss.Notices.DismissBoss();
             Alerts.Boss.Notices.DismissEffects();
             manager.Sync();
@@ -299,6 +302,15 @@ public partial class MainWindow : Window
         finally { Effects.Editing=false; if(!exiting) manager.SetPicking(false); }
     }
 
+    private void UpdateCoachMotion()
+    {
+        bool reduce=Active.Display?.ReduceMotion==true;
+        OverlayCoach.ReduceMotion=reduce;
+        Alerts.Boss.HealthCoach.ReduceMotion=reduce;
+        Effects.EffectCoach.ReduceMotion=reduce;
+        Effects.BoostCoach.ReduceMotion=reduce;
+    }
+
     private void UpdateProfiles()
     {
         loading = true;
@@ -306,6 +318,7 @@ public partial class MainWindow : Window
         Profiles.ItemsSource = library.Profiles;
         Profiles.SelectedIndex = library.Selected;
         ProfileName.Text = Active.Name;
+        UpdateCoachMotion();
         Alerts.Boss.DisplayProfile=Active;
         Effects.UseProfile(Active.Alerts);
         Alerts.UseProfile(Active.Alerts);
@@ -417,7 +430,7 @@ public partial class MainWindow : Window
         loading = false;
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         OverlayCoach.Update(Active,wanted.Any(x=>!x.IsGroup) ? null :
-            "게임 화면에서 띄워 둘 부분을 드래그하세요.");
+            IconHint+"\n직접 드래그해도 됩니다.");
         Count.Text = $"{wanted.Count(x => !x.IsGroup)}개   ·   그룹 {wanted.Count(x => x.IsGroup)}개";
         LoadEditor();
     }
