@@ -251,9 +251,20 @@ static class Program
         Click("CreateProfile");
         var fresh=(GameProfile)profiles.SelectedItem;
         Check(profiles.Items.Count==4 && rows.Items.Count==1 && fresh.Layers.Single() is
-            {Label:"메인",IsGroup:true,Members.Count:0,Layout.Place.Self:Pin.Center} &&
+            {Label:"메인",IsGroup:true,Members.Count:0,Layout.Place.Self:Pin.Center,Columns:10,CellSize:50,Gap:0} &&
             fresh.Display?.Items.Count==3,"create and switch to seeded profile");
-        Click("Manage");
+        Check(fresh.Alerts.Dungeons.All(d=>d.Enabled) && fresh.Alerts.Buffs.Active && fresh.Alerts.Debuffs.Active &&
+            fresh.Alerts.TuairimEnabled,"new profile button enables all alert categories");
+        Click("AlertTab");
+        Snapshot(main,"fresh-combat");
+        Click("EffectTab");
+        main.Effects.BuffPage.IsSelected=true;
+        Snapshot(main,"fresh-buffs");
+        main.Effects.DebuffPage.IsSelected=true;
+        Snapshot(main,"fresh-debuffs");
+        main.Effects.BoostPage.IsSelected=true;
+        Snapshot(main,"fresh-tuairim");
+        Click("OverlayTab");
         Snapshot(main,"empty");
         Check(main.OverlayCoach.IsVisible,"empty profile shows first overlay coach");
         var overlayHint=main.OverlayCoach;
@@ -299,10 +310,14 @@ static class Program
         Snapshot(main,"replay-overlay");
         Check(overlayHint.Message.Text.Contains("스킬 아이콘") && overlayHint.Message.Text.Contains("자동"),"replay explains skill hover");
         Next(main.OverlayCoach,"캡처");
+        Check(fresh.Alerts.Dungeons.All(d=>d.Enabled),"dungeon switches remain on after switching profiles");
         Next(main.Alerts.Boss.HealthCoach,"체력바");
+        Check(main.Effects.Enable.IsChecked==true,"new buff master switch on");
         Next(main.Effects.EffectCoach,"버프 목록");
+        Check(main.Effects.Enable.IsChecked==true,"new debuff master switch on");
         Snapshot(main,"replay-debuffs");
         Next(main.Effects.EffectCoach,"디버프");
+        Check(main.Effects.BoostEnable.IsChecked==true,"new Tuairim switch on");
         Next(main.Effects.BoostCoach,"투아림");
         Check(main.Settings.IsVisible && fresh.Layers.Count==1 && fresh.Alerts.Health==null,"tutorial completes without setup changes");
         Field<TextBox>("ProfileName").Text="기본 전투";

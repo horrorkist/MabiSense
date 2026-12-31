@@ -352,9 +352,14 @@ public partial class BossPanel : UserControl
         lastSample=null;
         Fight.Interrupt();
         route=new();
-        ClearReadout("게임 창에서 숫자를 읽고 있습니다.");
-        State.Text=once ? "테스트 중" : captureHealth?"체력 대기":"버프 감지";
-        if(!captureHealth) Readout.Text=hp!=null && !fits?"체력 영역과 창 크기를 확인하세요.":"버프·디버프 감지 중";
+        // Tuairim can already be running before the first HP region is selected.
+        if(captureHealth)
+        {
+            ClearReadout("게임 창에서 숫자를 읽고 있습니다.");
+            State.Text=once ? "테스트 중" : "체력 대기";
+        }
+        else if(hp!=null && !fits) ClearReadout("체력 영역과 창 크기를 확인하세요.");
+        else ShowReady();
         Effects?.UpdateTarget();
         try
         {

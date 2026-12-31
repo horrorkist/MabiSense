@@ -167,25 +167,38 @@ internal static class DisplayChecks
         var firstRun=new ProfileService(Path.Combine(folder,"first-run"),1);
         var startup=firstRun.Load();
         var initial=startup.Current;
-        Check(initial.Layers.Single() is {Label:"메인",IsGroup:true,Locked:true} &&
+        Check(initial.Layers.Single() is {Label:"메인",IsGroup:true,Locked:true,Columns:10,CellSize:50,Gap:0,
+            Layout:{Columns:10,CellSize:50,Gap:0,Locked:true}} &&
             DisplaySettings.Kinds.All(k=>initial.Display?.Get(k)==DisplaySettings.Recommended().Get(k)) &&
             initial.Display?.Items.Count==3,"fresh install uses main and default alert layout");
+        var alerts=initial.Alerts;
+        Check(alerts.Dungeons.All(d=>d.Enabled) && BossPresets.Stages.All(s=>s.Events.All(p=>alerts.Pattern(s,p).Enabled)),
+            "all dungeon and pattern alerts on for new profiles");
+        Check(alerts.Buffs.Active && alerts.Debuffs.Active && alerts.TuairimEnabled &&
+            alerts.Buffs.Rules.Concat(alerts.Debuffs.Rules).All(r=>r.Alert.Enabled) &&
+            alerts.Debuffs.Rules.Count(r=>r.CatalogId is 1026 or 1176)==2,"all seeded buffs, debuffs and Tuairim on");
+        alerts.Bri.Enabled=alerts.Buffs.Enabled=alerts.Debuffs.Enabled=alerts.TuairimEnabled=false;
+        var rule=alerts.Debuffs.Rules[0];
+        alerts.Debuffs.Rules[0]=rule with {Alert=rule.Alert with {Enabled=false}};
         initial.Layers.Clear();
         initial.Display=null;
         firstRun.Save(startup);
         var restored=firstRun.Load().Current;
         Check(restored.Layers.Count==0 && restored.Display==null,"respect an intentionally empty classic profile");
+        Check(!restored.Alerts.Bri.Enabled && restored.Alerts.Glenn.Enabled && !restored.Alerts.Buffs.Enabled &&
+            !restored.Alerts.Debuffs.Enabled && !restored.Alerts.TuairimEnabled && !restored.Alerts.Debuffs.Rules[0].Alert.Enabled &&
+            restored.Alerts.Debuffs.Rules.Single(r=>r.CatalogId==1176).Alert.Enabled,"saved alert switches survive reload");
         var sample=GameProfile.Create();
         var mainGroup=sample.Layers.Single();
-        mainGroup.Columns=5;
         mainGroup.Locked=false;
         var frame=new RectData(-1920,60,1920,1080);
         RectData MainBounds()=>CaptureLayout.Project(sample,frame,1.5,null)[mainGroup.Id];
         var empty=MainBounds();
-        for(int i=1;i<=8;i++) mainGroup.Members.Add(new(){Label=$"캡처 {i}"});
+        for(int i=1;i<=13;i++) mainGroup.Members.Add(new(){Label=$"캡처 {i}"});
         var expanded=MainBounds();
         Check(empty.X+empty.Width/2==expanded.X+expanded.Width/2 && empty.Y+empty.Height/2==expanded.Y+expanded.Height/2 &&
-            expanded==new RectData(-1222,497,524,206),"main grows around client center from empty to five plus three");
+            expanded==new RectData(-1210,550,500,100) && CaptureLayout.Tile(mainGroup,10)==new RectData(175,50,50,50),
+            "new main grows around client center from empty to ten plus three without gaps");
         var groupView=new LayoutEditorWindow(sample,0,mainGroup.Id);
         Open(groupView,pump);
         snapshot(groupView,"group-center");

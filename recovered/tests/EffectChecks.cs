@@ -555,6 +555,7 @@ internal static class EffectChecks
             }
             SetBoost(true);
             Wait(()=>tabs.Boss.Running && panel.BoostReading.Text.Contains("수치 확인"),"gauge-only window capture");
+            Check(tabs.Boss.Readout.Text=="체력 영역 미지정","gauge-only capture preserves missing HP prompt");
             Check(panel.BoostThreshold.Value==90 && profile.TuairimThreshold==90,"default boost alert at 90%");
             panel.BoostNumber.Text="85";
             panel.BoostNumber.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));

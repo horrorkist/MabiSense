@@ -25,15 +25,30 @@ public sealed class Library
 public sealed class GameProfile
 {
     // Only seed newly created profiles. Deserialization, imports and copies keep their own layout.
-    internal static GameProfile Create(string name="기본") => new()
+    internal static GameProfile Create(string name="기본")
     {
-        Name=name, Display=DisplaySettings.Recommended(),
-        Layers=[new Layer
+        var main=new Layer
         {
-            IsGroup=true, Label="메인", Locked=true,
-            Layout=new() { Place=new("client",Pin.Center,Pin.Center,0,0), Flow=Flow.Right, Locked=true, Gap=6 }
-        }]
-    };
+            IsGroup=true, Label="메인", Locked=true, Columns=10, CellSize=50, Gap=0,
+            Layout=new() { Place=new("client",Pin.Center,Pin.Center,0,0), Flow=Flow.Right }
+        };
+        main.Layout=DisplaySettings.Capture(main);
+        var profile=new GameProfile {Name=name,Display=DisplaySettings.Recommended(),Layers=[main]};
+        var settings=profile.Alerts;
+        foreach(var dungeon in settings.Dungeons) dungeon.Enabled=true;
+        settings.TuairimEnabled=true;
+        foreach(var group in new[]{settings.Buffs,settings.Debuffs})
+        {
+            group.Enabled=true;
+            // Override optional catalog defaults only on this profile's initial rules.
+            for(int i=0;i<group.Rules.Count;i++)
+            {
+                var rule=group.Rules[i];
+                if(!rule.Alert.Enabled) group.Rules[i]=rule with { Alert=rule.Alert with {Enabled=true} };
+            }
+        }
+        return profile;
+    }
 
     public string Name { get; set; } = "기본";
     public string GamePath { get; set; } = "";
