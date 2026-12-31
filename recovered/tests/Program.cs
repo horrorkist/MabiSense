@@ -132,6 +132,8 @@ static class Program
         """;
         File.WriteAllText(legacy,grouped);
         var library=svc.Load();
+        Check(library.WheelLines==1 && new Library{WheelLines=20}.WheelLines==5 &&
+            new Library{WheelLines=-1}.WheelLines==1,"wheel defaults and bounds");
         Check(library.Current.Layers.Single().Members.Select(x=>x.Id).SequenceEqual(new[]{"b","a"}),"ordered group migration");
         Check(File.ReadAllText(legacy)==grouped && Directory.GetFiles(dir,"*.original-*").Length==1,"original preserved and copied");
         string json=File.ReadAllText(svc.FileName);
@@ -178,6 +180,7 @@ static class Program
         ReorderChecks.Preview(main,Snapshot);
         Click("Manage");
         Snapshot(main,"settings");
+        Field<Slider>("WheelLines").Value=2;
         Click("DuplicateProfile");
         Check(profiles.Items.Count==3 && rows.Items.Count==4,"duplicate profile");
         Click("CreateProfile");
@@ -241,6 +244,7 @@ static class Program
             var end=DateTime.UtcNow.AddMilliseconds(950);
             while (DateTime.UtcNow<end) { Pump(); System.Threading.Thread.Sleep(30); }
             var saved=new ProfileService(dir,1).Load();
+            Check(saved.WheelLines==2,"persist wheel speed across profile changes");
             Check(saved.Current.Name=="기본 전투" && saved.Current.Layers.Count==1,"debounced auto save");
             WithPicker(picker=>
             {

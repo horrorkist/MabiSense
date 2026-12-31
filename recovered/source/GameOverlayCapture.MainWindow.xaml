@@ -19,7 +19,7 @@
    </DockPanel>
   </Border>
   <DockPanel DockPanel.Dock="Bottom" Margin="24,0,24,14">
-   <TextBlock Text="v0.9.14" DockPanel.Dock="Right" Foreground="#61738A"/>
+   <TextBlock Text="v0.9.15" DockPanel.Dock="Right" Foreground="#61738A"/>
    <Ellipse Width="7" Height="7" Fill="#0A907B" Margin="0,0,8,0"/>
    <TextBlock Name="Feedback" Foreground="#42566D" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
   </DockPanel>
@@ -157,6 +157,14 @@
         <Button Name="DuplicateProfile" Content="복제" Tag="copy" Click="ProfileAction" Margin="6,0"/>
         <Button Content="삭제" Tag="delete" Click="ProfileAction" Foreground="#A53740"/>
        </WrapPanel>
+       <Separator Margin="0,10"/>
+       <TextBlock Text="백업과 이동" Style="{StaticResource Label}"/>
+       <TextBlock Text="저장할 때 이전 버전을 백업합니다. 가져온 레이아웃은 새 프로필로 추가됩니다." Style="{StaticResource Hint}"/>
+       <WrapPanel Margin="0,12,0,16">
+        <Button Content="가져오기" Tag="import" Click="ProfileAction"/>
+        <Button Content="현재 프로필 내보내기" Tag="export" Click="ProfileAction" Margin="6,0"/>
+       </WrapPanel>
+       <TextBlock Name="Storage" Style="{StaticResource Hint}"/>
       </StackPanel>
      </ScrollViewer>
     </Border>
@@ -169,13 +177,18 @@
        <CheckBox Name="Startup" Content="Windows 시작 시 트레이로 자동 실행" Click="StartupClick"/>
        <TextBlock Text="창을 닫거나 최소화하면 트레이에서 계속 실행됩니다. 완전히 종료하려면 트레이 메뉴를 이용하세요." Style="{StaticResource Hint}" Margin="0,6,0,16"/>
        <Separator Margin="0,10"/>
-       <TextBlock Text="백업과 이동" Style="{StaticResource Label}"/>
-       <TextBlock Text="저장할 때 이전 버전을 백업합니다. 가져온 레이아웃은 새 프로필로 추가됩니다." Style="{StaticResource Hint}"/>
-       <WrapPanel Margin="0,12,0,16">
-        <Button Content="가져오기" Tag="import" Click="ProfileAction"/>
-        <Button Content="현재 프로필 내보내기" Tag="export" Click="ProfileAction" Margin="6,0"/>
-       </WrapPanel>
-       <TextBlock Name="Storage" Style="{StaticResource Hint}"/>
+       <DockPanel Margin="0,8,0,0">
+        <TextBlock DockPanel.Dock="Right" Foreground="#08756C" FontWeight="Bold" Text="{Binding ElementName=WheelLines,Path=Value,StringFormat={}{0:0}줄}"/>
+        <TextBlock Text="마우스 휠 스크롤" FontWeight="SemiBold"/>
+       </DockPanel>
+       <TextBlock Text="휠을 한 칸 돌릴 때 이동할 줄 수입니다." Style="{StaticResource Hint}" Margin="0,6,0,10"/>
+       <Slider Name="WheelLines" Minimum="1" Maximum="5" TickFrequency="1" TickPlacement="BottomRight"
+               IsSnapToTickEnabled="True" SmallChange="1" LargeChange="1" IsMoveToPointEnabled="True"
+               AutomationProperties.Name="마우스 휠 한 칸당 스크롤 줄 수"/>
+       <DockPanel Margin="2,0">
+        <TextBlock DockPanel.Dock="Left" Text="1줄" Style="{StaticResource Hint}"/>
+        <TextBlock Text="5줄" Style="{StaticResource Hint}" HorizontalAlignment="Right"/>
+       </DockPanel>
       </StackPanel>
      </ScrollViewer>
     </Border>

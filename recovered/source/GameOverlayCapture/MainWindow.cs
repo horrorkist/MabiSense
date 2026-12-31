@@ -36,6 +36,13 @@ public partial class MainWindow : Window
         Height = Math.Min(Height,SystemParameters.WorkArea.Height);
         store = new(directory,System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX);
         library = store.Load();
+        ConfigureScrolling(this);
+        WheelLines.Value=library.WheelLines;
+        WheelLines.ValueChanged+=(_,e)=>
+        {
+            library.WheelLines=(int)Math.Round(e.NewValue);
+            MarkDirty();
+        };
         Alerts.Initialize(Path.Combine(directory, "Sounds"), MarkDirty, PickBossArea);
         Activated += (_,_) => { if (Alerts.IsVisible) Alerts.RefreshSounds(onlyIfChanged:true); };
         manager = new(library,foregroundProvider);
@@ -383,8 +390,11 @@ public partial class MainWindow : Window
         return picker.BossResult;
     }
 
+    internal void ConfigureScrolling(Window window) => PointerScroll.AttachWheel(window,library);
+
     private void ShowPicker(RegionPickerWindow picker)
     {
+        ConfigureScrolling(picker);
         Alerts.Boss.Stop();
         picking=true;
         manager.SetPicking(true);

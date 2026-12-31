@@ -25,6 +25,14 @@ static class AlertChecks
         return null!;
     }
 
+    private static void Wheel(UIElement target,int delta,Action pump)
+    {
+        var e=new MouseWheelEventArgs(Mouse.PrimaryDevice,Environment.TickCount,delta) { RoutedEvent=Mouse.PreviewMouseWheelEvent };
+        target.RaiseEvent(e);
+        pump();
+        if(!e.Handled) throw new Exception("Wheel gesture was not handled");
+    }
+
     // Route a single press through the real WPF row without moving the system pointer.
     private static void ClickPartialSound(ListBox list,Action pump)
     {
@@ -55,7 +63,21 @@ static class AlertChecks
             second.BringIntoView();
             pump();
             if(viewer.VerticalOffset==offset) throw new Exception("Explicit navigation must still scroll in "+list.Name);
-            Console.WriteLine("PASS first click on partially visible sound in "+list.Name);
+            viewer.ScrollToTop();
+            pump();
+            Wheel(viewer,-60,pump);
+            if(viewer.VerticalOffset!=0) throw new Exception("Premature partial wheel step");
+            Wheel(viewer,-60,pump);
+            if(viewer.VerticalOffset!=1) throw new Exception("Expected one row in "+list.Name+", got "+viewer.VerticalOffset);
+            var main=Window.GetWindow(list) as MainWindow ?? (MainWindow)Window.GetWindow(list).Owner;
+            main.WheelLines.Value=3;
+            Wheel(viewer,120,pump);
+            Wheel(viewer,-120,pump);
+            if(viewer.VerticalOffset!=3) throw new Exception("Expected three rows in "+list.Name+", got "+viewer.VerticalOffset);
+            main.WheelLines.Value=1;
+            viewer.ScrollToTop();
+            pump();
+            Console.WriteLine("PASS partial row click and adjustable wheel in "+list.Name);
         }
         finally { list.ClearValue(FrameworkElement.HeightProperty); pump(); }
     }
@@ -155,6 +177,10 @@ static class AlertChecks
             Require(boss.Rules.Items.Count==7 && rules.Tala.Boss.Stage=="t-n","normal mode from sidebar");
             SelectDifficulty(1);
             Require(boss.Stages.SelectedIndex==1 && rules.Tala.Boss.Stage=="t-h","hard mode applied");
+            Wheel(boss.EventScroll,-120,pump);
+            Require(boss.EventScroll.VerticalOffset>0 && boss.EventScroll.VerticalOffset<=20,"fine scrolling in pattern panel");
+            Wheel(boss.EventScroll,120,pump);
+            Require(boss.EventScroll.VerticalOffset==0,"reverse pattern scroll");
             var hard=BossPresets.Stages.Single(x=>x.Id=="t-h");
             var normal=BossPresets.Stages.Single(x=>x.Id=="t-n");
             var pattern=hard.Events[0];

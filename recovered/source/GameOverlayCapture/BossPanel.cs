@@ -220,6 +220,7 @@ public partial class BossPanel : UserControl
         {
             sounds=catalog.Scan();
             var dialog=new PatternAlertWindow(stage,row.Event,profile,sounds) {Owner=Window.GetWindow(this)};
+            if(dialog.Owner is MainWindow main) main.ConfigureScrolling(dialog);
             editor=dialog;
             if(dialog.ShowDialog()==true && profile==settings && dialog.Result is {} result)
                 SavePattern(stage,row.Event,result);

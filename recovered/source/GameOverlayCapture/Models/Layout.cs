@@ -11,6 +11,12 @@ public sealed class Library
     public List<GameProfile> Profiles { get; set; } = [new()];
     public int Selected { get; set; }
     public bool AutoSave { get; set; }
+    private int wheelLines=1;
+    public int WheelLines
+    {
+        get => wheelLines;
+        set => wheelLines=Math.Clamp(value,1,5);
+    }
     public bool HideInactive { get; set; } = true;
     [JsonIgnore] public GameProfile Current => Profiles[Selected];
 }
