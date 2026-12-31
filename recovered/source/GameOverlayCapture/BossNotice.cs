@@ -13,6 +13,21 @@ public partial class BossNotice : Window
     private readonly nint handle;
     private nint anchor;
     private long until;
+    private int slot=-1;
+
+    internal void PresentEffect(nint hwnd,Models.EffectRule rule,bool boss,bool demo,int index)
+    {
+        slot=index;
+        anchor=hwnd;
+        until=Environment.TickCount64+3200;
+        Caption.Text=(demo?"시험  ·  ":"")+(boss?"보스 디버프":"내 버프")+"  /  "+(rule.OnGain?"적용":"해제");
+        EffectImage.Source=rule.Icon;
+        Pattern.Text=rule.Name;
+        ActionText.Text=rule.Message;
+        if(!IsVisible) Show();
+        timer.Start();
+        Place();
+    }
 
     internal BossNotice()
     {
@@ -49,7 +64,9 @@ public partial class BossNotice : Window
         }
         double dpi=CoordinateService.Scale(anchor);
         int width=CoordinateService.Pixels(Width,dpi), height=CoordinateService.Pixels(Height,dpi);
-        CoordinateService.Place(handle,new(origin.X+(bounds.Width-width)/2,origin.Y+bounds.Height/7,width,height));
+        int y=bounds.Height/7;
+        if(slot>=0) y=Math.Min(Math.Max(0,bounds.Height-height),y+(slot+1)*(height+8));
+        CoordinateService.Place(handle,new(origin.X+(bounds.Width-width)/2,origin.Y+y,width,height));
     }
 
     internal void Dismiss()

@@ -11,6 +11,9 @@ public sealed class AlertSettings
     // v0.9.1 stored one shared OCR configuration. Move it to its original dungeon on load.
     [JsonPropertyName("Boss"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BossSettings? LegacyBoss { get; set; }
+    public EffectGroup Buffs {get;set;}=new();
+    public EffectGroup Debuffs {get;set;}=new();
+    internal EffectArea? DebuffArea=>Debuffs.Area??EffectArea.Above(Health);
     public HealthRegion? Health { get; set; }
     public string SelectedDungeon { get; set; } = "글렌 베르나";
     public int Volume { get; set; } = 25;
@@ -38,6 +41,8 @@ public sealed class AlertSettings
     {
         Volume = Math.Clamp(Volume, 0, 100);
         Patterns ??= new();
+        (Buffs??=new()).Normalize();
+        (Debuffs??=new()).Normalize();
         var defaults = new AlertSettings();
         Glenn ??= defaults.Glenn;
         Bri ??= defaults.Bri;

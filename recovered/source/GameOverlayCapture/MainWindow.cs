@@ -401,6 +401,15 @@ public partial class MainWindow : Window
         if (reveal) Rows.ScrollIntoView(Rows.SelectedItem);
     }
 
+    internal RegionPickerWindow PickEffect(Target target,string title,EffectArea? area)
+    {
+        var picker=new RegionPickerWindow(target,area!=null);
+        picker.ConfigureEffect(title,area);
+        ShowPicker(picker);
+        if(!exiting && picker.Result!=null && area==null) Active.GamePath=target.Path;
+        return picker;
+    }
+
     private HealthRegion? PickBossArea(Target target,BossAreaFinder finder)
     {
         var picker = new RegionPickerWindow(target,finder);

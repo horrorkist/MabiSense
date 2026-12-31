@@ -18,10 +18,13 @@ using Windows.Media.Ocr;
 namespace GameOverlayCapture.Services;
 
 internal sealed record BossReading(BitmapSource? Image, string Raw, decimal? Percent, string Note, long Elapsed,
-    string? BossName=null,BitmapSource? NameImage=null,long? SampledAt=null);
+    string? BossName=null,BitmapSource? NameImage=null,long? SampledAt=null, EffectSample[]? Effects=null);
 
 internal sealed record BossCapture(Target Target, RectData Hp, int Width, int Height, RectData? NameArea=null)
 {
+    internal EffectScan? Scan {get;init;}
+    internal bool ReadHealth {get;init;}=true;
+
     public bool WindowReady()
     {
         if (NativeMethods.GetWindowThreadProcessId(Target.Handle,out uint pid)==0 || Target.Pid!=pid)
@@ -40,10 +43,10 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
     public async Task RunAsync(Func<BossReading,Task> report,bool once, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (!Valid(Hp)) throw new InvalidOperationException("체력 숫자 영역을 다시 지정하세요.");
+        if (ReadHealth && !Valid(Hp)) throw new InvalidOperationException("체력 숫자 영역을 다시 지정하세요.");
         if (!GraphicsCaptureSession.IsSupported()) throw new NotSupportedException("이 PC는 창 캡처를 지원하지 않습니다.");
         if (!WindowReady()) throw new InvalidOperationException("게임 창을 복원하세요.");
-        var engine=BossOcr.CreateEngine();
+        var engine=ReadHealth ? BossOcr.CreateEngine() : null;
         using var device=WindowSnapshot.CreateDevice();
         do
         {
@@ -53,7 +56,7 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
     }
 
     private async Task ReadFramesAsync(Windows.Graphics.DirectX.Direct3D11.IDirect3DDevice device,
-        OcrEngine engine,Func<BossReading,Task> report,bool once,CancellationToken token)
+        OcrEngine? engine,Func<BossReading,Task> report,bool once,CancellationToken token)
     {
         var item=WindowSnapshot.Item(Target.Handle);
         var size=item.Size;
@@ -118,7 +121,10 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
                     throw new InvalidOperationException("창 크기를 확인하세요.");
                 bitmap.CopyToBuffer(buffer);
             }
-            var reading=await ReadFrameAsync(engine,pixels,size.Width,client,token);
+            var reading=engine!=null ? await ReadFrameAsync(engine,pixels,size.Width,client,token)
+                : new BossReading(null,"",null,"아이콘 감지 중",0);
+            if(Scan?.HasWork==true)
+                reading=reading with {Effects=Scan.Read(pixels,size.Width,client,reading,token)};
             token.ThrowIfCancellationRequested();
             if (WindowReady()) await report(reading with {Elapsed=timer.ElapsedMilliseconds,SampledAt=since});
             else if (once) throw new InvalidOperationException("게임 창을 복원하세요.");

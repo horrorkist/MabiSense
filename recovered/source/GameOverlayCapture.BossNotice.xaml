@@ -3,7 +3,10 @@
  <Border Background="{DynamicResource Notice}" CornerRadius="15" BorderBrush="{DynamicResource Glow}" BorderThickness="1.5" Padding="15,8">
   <DockPanel>
    <Border Width="90" CornerRadius="10" Background="{DynamicResource HeaderTab}" Margin="0,4,16,4">
+    <Grid>
+     <Image Name="EffectImage" Width="48" Height="48" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
     <TextBlock Name="Hp" FontFamily="Segoe UI" Foreground="{DynamicResource Glow}" FontSize="30" VerticalAlignment="Center" HorizontalAlignment="Center" FontWeight="Bold"/>
+    </Grid>
    </Border>
    <StackPanel VerticalAlignment="Center">
     <TextBlock Name="Caption" Foreground="{DynamicResource Glow}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>

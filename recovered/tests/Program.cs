@@ -42,6 +42,20 @@ static class Program
         try
         {
             var app = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+            if(args is ["--effect-frame",var path])
+            {
+                EffectChecks.Logic();
+                EffectChecks.Reference(path);
+                return 0;
+            }
+            if(args is ["--effects"])
+            {
+                Directory.CreateDirectory(dir);
+                Console.WriteLine(dir);
+                EffectChecks.Logic();
+                EffectChecks.Live(dir,StartTarget,Snapshot,Pump);
+                return 0;
+            }
             if (args is ["--ocr"])
             {
                 Directory.CreateDirectory(dir);
@@ -105,6 +119,8 @@ static class Program
             LayerNameChecks.Run();
             ReorderChecks.Run();
             AlertChecks.Run(dir, Snapshot, Pump);
+            EffectChecks.Logic();
+            EffectChecks.Live(dir,StartTarget,Snapshot,Pump);
             BossChecks.Run();
             BossChecks.Live(dir,StartTarget,Snapshot,Pump);
             Screen();

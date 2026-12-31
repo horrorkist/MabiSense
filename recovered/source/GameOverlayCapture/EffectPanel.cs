@@ -1,0 +1,282 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using GameOverlayCapture.Models;
+using GameOverlayCapture.Native;
+using GameOverlayCapture.Services;
+
+namespace GameOverlayCapture;
+
+public partial class EffectPanel : UserControl
+{
+    private sealed class Row(EffectRule rule,string sound) : INotifyPropertyChanged
+    {
+        public EffectRule Rule=>rule;
+        public string Summary=>rule.Condition+"  ·  "+sound;
+        public string Status {get;private set;}=rule.Alert.Enabled?"대기":"꺼짐";
+        public string Detail {get;private set;}="";
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public void Show(string status,string detail="")
+        {
+            if(status==Status && detail==Detail) return;
+            Status=status; Detail=detail;
+            PropertyChanged?.Invoke(this,new(null));
+        }
+    }
+
+    private readonly Dictionary<EffectRule,EffectTracker> trackers=new();
+    private readonly List<BossNotice> notices=[];
+    private Row[] rows=[];
+    private AlertSettings settings=null!;
+    private BossPanel host=null!;
+    private Action changed=null!,stopPreview=null!;
+    private SoundCatalog catalog=null!;
+    private PatternAlertWindow? editor;
+    private List<AlertSound> sounds=[];
+    private bool boss;
+    private MainWindow Main=>(MainWindow)Window.GetWindow(this);
+    private EffectGroup Group=>boss ? settings.Debuffs : settings.Buffs;
+    private EffectArea? Area=>boss ? settings.DebuffArea : settings.Buffs.Area;
+    private const string Tip="처음 상태는 알리지 않습니다. 적용은 연속 2회, 해제는 연속 3회 확인합니다.";
+
+    public EffectPanel() => InitializeComponent();
+    internal void Initialize(BossPanel monitor,SoundCatalog library,Action dirty,Action stop)
+    {
+        host=monitor;
+        catalog=library;
+        changed=dirty;
+        stopPreview=stop;
+        host.Effects=this;
+    }
+
+    internal void UseProfile(AlertSettings profile)
+    {
+        settings=profile;
+        Stop();
+        if(Visibility==Visibility.Visible) Open(boss);
+    }
+
+    internal void Open(bool debuff)
+    {
+        boss=debuff;
+        Heading.Text=boss?"보스 디버프":"내 버프";
+        Help.Text=boss?"보스 이름과 체력이 확인되는 동안 체력바 위의 검은 줄을 살핍니다. 던전 패턴 알람과 별도로 동작합니다.":
+            "게임에서 버프 목록을 열고 반투명 창의 네 모서리에 맞춰 지정하세요. 목록을 옮기면 영역도 다시 지정하세요.";
+        Feedback.Text=Tip;
+        RefreshRows();
+    }
+
+    private string SoundName(EffectRule r)=>r.Alert.Sound switch
+    {
+        null=>boss?"낮은 신호":"짧은 신호",
+        PatternAlert.Silent=>"소리 없음",
+        _=>sounds.Find(s=>s.Id==r.Alert.Sound)?.Title??"파일 없음"
+    };
+
+    private void RefreshRows()
+    {
+        Enable.IsChecked=Group.Enabled;
+        rows=Group.Rules.Select(r=>new Row(r,SoundName(r))).ToArray();
+        Rows.ItemsSource=rows;
+        Count.Text=$"{rows.Length}개";
+        Empty.Visibility=rows.Length==0 ? Visibility.Visible:Visibility.Collapsed;
+        Step.Text=Area==null?"먼저 감지 영역을 지정하세요":"아직 등록한 효과가 없습니다";
+        UpdateTarget();
+    }
+
+    internal void SetSounds(List<AlertSound> list)
+    {
+        sounds=list;
+        if(Visibility==Visibility.Visible && settings!=null) RefreshRows();
+    }
+
+    private bool NeedsHealth(Target? target)=>boss && (settings.Health is not {} hp ||
+        target!=null && NativeMethods.GetClientRect(target.Handle,out var bounds) &&
+        (hp.ClientWidth!=bounds.Width || hp.ClientHeight!=bounds.Height));
+
+    internal void UpdateTarget()
+    {
+        if(settings==null || Visibility!=Visibility.Visible) return;
+        var target=host.GameTarget;
+        var area=Area;
+        bool automatic=boss && Group.Area==null;
+        bool needHealth=NeedsHealth(target);
+        bool minimized=target!=null && NativeMethods.IsIconic(target.Handle);
+        SelectWindow.Visibility=target==null?Visibility.Visible:Visibility.Collapsed;
+        AutoArea.Visibility=boss && !automatic && EffectArea.Above(settings.Health)!=null ? Visibility.Visible:Visibility.Collapsed;
+        Pick.Content=needHealth?"체력 영역 지정":area==null?"영역 지정":"영역 변경";
+        Pick.IsEnabled=target!=null && !minimized;
+        AreaText.Text=area==null ? needHealth?"보스 체력바를 먼저 지정하세요":"감지 영역 미지정":
+            $"{(automatic?"체력바 위 자동":"직접 지정")}   ·   {area.Box.Width} × {area.Box.Height} px";
+        AreaText.ToolTip=area==null?null:$"X {area.Box.X}   Y {area.Box.Y}";
+        bool ready=target!=null && !minimized && NativeMethods.GetClientRect(target.Handle,out var client) &&
+            area!=null && area.Width==client.Width && area.Height==client.Height;
+        Add.IsEnabled=ready && !needHealth && rows.Length<24;
+        Monitor.Text=target==null?"대상 창 연결 대기":minimized?"창 복원 대기":needHealth?"이름과 체력이 있는 바 전체를 선택하세요":
+            area==null?"목록 전체를 지정하세요":!ready?"창 크기가 다릅니다. 영역을 다시 지정하세요.":
+            !Group.Enabled?"알람 꺼짐":!Group.Active?"켜진 아이콘 없음":
+            host.Running?"아이콘 감지 중":"감지 대기";
+    }
+
+    private void SaveChanges()
+    {
+        changed();
+        host.Stop();
+        RefreshRows();
+        host.RefreshRule();
+    }
+
+    private void ToggleGroup(object sender,RoutedEventArgs e)
+    {
+        Group.Enabled=Enable.IsChecked==true;
+        SaveChanges();
+    }
+
+    private void ResetArea(object sender,RoutedEventArgs e)
+    {
+        Group.Area=null;
+        SaveChanges();
+    }
+
+    private void PickArea(object sender,RoutedEventArgs e)
+    {
+        if(host.GameTarget is not {} target) return;
+        if(NeedsHealth(target))
+        {
+            host.PickHp.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            RefreshRows();
+            return;
+        }
+        var picker=Main.PickEffect(target,Heading.Text,null);
+        if(picker.SelectedArea is not {} area) return;
+        if(!area.Valid) { Feedback.Text="목록의 테두리에 맞춰 더 작은 영역을 선택하세요.";return; }
+        Group.Area=area;
+        Feedback.Text="영역을 저장했습니다. 효과가 보이면 아이콘을 등록하세요.";
+        SaveChanges();
+    }
+
+    private void Register(object sender,RoutedEventArgs e)
+    {
+        if(host.GameTarget is not {} target || Area is not {} area || rows.Length>=24) return;
+        var picker=Main.PickEffect(target,Heading.Text,area);
+        if(picker.SelectedIcon is not {} icon) return;
+        int w=icon.PixelWidth,h=icon.PixelHeight;
+        var pixels=new byte[w*h*4];
+        icon.CopyPixels(pixels,w*4,0);
+        var light=Enumerable.Range(0,w*h).Select(i=>(pixels[4*i]+pixels[4*i+1]+pixels[4*i+2])/3);
+        if(light.Max()-light.Min()<32)
+        { Feedback.Text="아이콘의 색상 차이가 부족합니다. 그림 전체를 다시 선택하세요.";return; }
+        if(Group.Rules.Any(r=>r.Width==w && r.Height==h && r.Pixels.SequenceEqual(pixels)))
+        { Feedback.Text="이미 등록한 아이콘입니다.";return; }
+        int number=1;
+        string name;
+        do { name=(boss?"디버프 ":"버프 ")+number++; } while(Group.Rules.Any(r=>r.Name==name));
+        Configure(new(name,w,h,pixels,new()),true);
+    }
+
+    private void ToggleRule(object sender,RoutedEventArgs e)
+    {
+        if(sender is not CheckBox {DataContext:Row row} box) return;
+        int i=Group.Rules.IndexOf(row.Rule);
+        Group.Rules[i]=row.Rule with {Alert=row.Rule.Alert with {Enabled=box.IsChecked==true}};
+        SaveChanges();
+    }
+
+    private void Edit(object sender,RoutedEventArgs e)=>Configure(((Row)((Button)sender).DataContext).Rule,false);
+
+    private void Configure(EffectRule rule,bool adding)
+    {
+        var profile=settings;
+        var group=Group;
+        stopPreview();
+        try
+        {
+            sounds=catalog.Scan();
+            var dialog=new PatternAlertWindow(rule,boss,settings.Volume,sounds){Owner=Main};
+            Main.ConfigureScrolling(dialog);
+            editor=dialog;
+            if(dialog.ShowDialog()!=true || dialog.EffectResult is not {} edited || settings!=profile) return;
+            if(adding)
+            {
+                if(group.Rules.Count==0 && edited.Alert.Enabled) group.Enabled=true;
+                group.Rules.Add(edited);
+            }
+            else group.Rules[group.Rules.IndexOf(rule)]=edited;
+            Feedback.Text=group.Enabled?Tip:"상단 스위치로 감지를 켜세요.";
+            SaveChanges();
+        }
+        catch(Exception ex) { Feedback.Text="아이콘 설정 실패 · "+ex.Message; }
+        finally {editor=null;}
+    }
+
+    private void Delete(object sender,RoutedEventArgs e)
+    {
+        var row=(Row)((Button)sender).DataContext;
+        if(MessageBox.Show(Main,$"‘{row.Rule.Name}’ 아이콘과 알람 설정을 삭제할까요?",Heading.Text,MessageBoxButton.YesNo)!=MessageBoxResult.Yes) return;
+        Group.Rules.Remove(row.Rule);
+        SaveChanges();
+    }
+
+    private void Test(object sender,RoutedEventArgs e)
+    {
+        var rule=((Row)((Button)sender).DataContext).Rule;
+        var handle=host.GameTarget is {} t && NativeMethods.IsWindowVisible(t.Handle) && !NativeMethods.IsIconic(t.Handle) ?
+            t.Handle:new WindowInteropHelper(Main).Handle;
+        Notify(handle,rule,boss,true);
+    }
+
+    internal void Receive(BossReading reading,Target target)
+    {
+        if(reading.Effects==null) { Pause();return; }
+        foreach(var sample in reading.Effects.OrderByDescending(s=>s.Boss))
+        {
+            if(!trackers.TryGetValue(sample.Rule,out var tracker)) trackers[sample.Rule]=tracker=new();
+            bool fire=tracker.Observe(sample,reading.SampledAt??Environment.TickCount64);
+            if(sample.Boss==boss && Visibility==Visibility.Visible)
+            {
+                var row=rows.FirstOrDefault(r=>r.Rule==sample.Rule);
+                row?.Show(sample.Present==null ? sample.State : tracker.Present==sample.Present ?
+                    sample.Present==true?"적용 중":"없음":"확인 중",sample.Score>0?$"유사도 {sample.Score}%":sample.State);
+            }
+            if(fire) Notify(target.Handle,sample.Rule,sample.Boss,false);
+        }
+    }
+
+    private void Notify(nint handle,EffectRule rule,bool debuff,bool demo)
+    {
+        var popup=notices.FirstOrDefault(n=>!n.IsVisible);
+        if(popup==null)
+        {
+            if(notices.Count==3) popup=notices[2];
+            else notices.Add(popup=new BossNotice());
+        }
+        popup.PresentEffect(handle,rule,debuff,demo,notices.IndexOf(popup));
+        Feedback.Text=$"{(demo?"시험":DateTime.Now.ToString("HH:mm:ss"))}  ·  {rule.Name}  ·  {rule.Condition}  ·  {rule.Message}";
+        if(rule.Alert.Sound==PatternAlert.Silent || settings.Volume==0) return;
+        try
+        {
+            var id=rule.Alert.Sound??(debuff?"tone/3":"tone/2");
+            var sound=sounds.Find(s=>s.Id==id);
+            if(sound==null) {Feedback.Text+="  ·  파일 없음";return;}
+            if(host.PlayEffect(sound,debuff,demo)) {editor?.StopPreview();stopPreview();}
+        }
+        catch(Exception ex) { Feedback.Text="알람음 재생 실패 · "+ex.Message; }
+    }
+
+    internal void Pause()
+    {
+        trackers.Clear();
+        foreach(var row in rows) if(row.Rule.Alert.Enabled) row.Show("대기");
+    }
+
+    internal void Stop()
+    {
+        Pause();
+        foreach(var popup in notices) popup.Close();
+        notices.Clear();
+    }
+}

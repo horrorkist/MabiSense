@@ -34,7 +34,7 @@ public partial class RegionPickerWindow : Window
     private CancellationTokenSource? capture;
     private bool analysisFailed;
     public RectData? Result { get; private set; }
-    public bool Ready => source != null && (finder==null ? detector != null : scanned);
+    public bool Ready => source != null && (effectArea || (finder==null ? detector != null : scanned));
 
     public RegionPickerWindow(Target target,bool lockSquare)
     {
@@ -47,6 +47,27 @@ public partial class RegionPickerWindow : Window
         Label.Text=target.Title;
         Loaded+=Refresh;
         Closed+=(_,_)=>{ capture?.Cancel(); refine?.Cancel(); };
+    }
+
+    private bool effectArea;
+    private EffectArea? iconBand;
+    private int fullWidth,fullHeight;
+    internal EffectArea? SelectedArea=>Result is {} box ? new(box,fullWidth,fullHeight) : null;
+    internal BitmapSource? SelectedIcon=>source!=null && Result is {} box ?
+        new CroppedBitmap(source,new RectI(box.X,box.Y,box.Width,box.Height)) : null;
+
+    internal void ConfigureEffect(string title,EffectArea? area)
+    {
+        iconBand=area;
+        effectArea=area==null;
+        if(area!=null) RenderOptions.SetBitmapScalingMode(Scene,BitmapScalingMode.NearestNeighbor);
+        PickerHeading.Text=title+(area==null?" 영역 지정":" 아이콘 등록");
+        Purpose.Text=area==null?"목록 전체를 테두리에 맞춰 선택":"효과 아이콘 하나만 선택";
+        Shortcuts.Text="드래그  영역 선택    ·    F5  화면 갱신    ·    Enter  확정";
+        Suggest.IsChecked=effectArea;
+        Square.Visibility=Visibility.Collapsed;
+        if(effectArea) Suggest.Content="목록 테두리 자동 맞춤";
+        Confirm.Content=area==null?"영역 사용":"아이콘 사용";
     }
 
     private void Cancel(object sender,RoutedEventArgs e) => Close();
@@ -72,6 +93,16 @@ public partial class RegionPickerWindow : Window
         {
             var bitmap=await Task.Run(()=>WindowSnapshot.CaptureAsync(target,token),token);
             if(token.IsCancellationRequested) return;
+            fullWidth=bitmap.PixelWidth;
+            fullHeight=bitmap.PixelHeight;
+            if(iconBand is {} band)
+            {
+                if(!band.Valid || band.Width!=fullWidth || band.Height!=fullHeight)
+                    throw new InvalidOperationException("게임 창 크기와 감지 영역을 확인하세요.");
+                var r=band.Box;
+                bitmap=new CroppedBitmap(bitmap,new RectI(r.X,r.Y,r.Width,r.Height));
+                bitmap.Freeze();
+            }
             source=bitmap;
             Scene.Source=bitmap;
             Loading.Visibility=Visibility.Collapsed;
@@ -83,6 +114,7 @@ public partial class RegionPickerWindow : Window
                 await ScanBossAsync(bitmap,token);
                 return;
             }
+            if(effectArea) return;
             if ((long)bitmap.PixelWidth*bitmap.PixelHeight>20000000)
             {
                 analysisFailed=true;
@@ -195,12 +227,14 @@ public partial class RegionPickerWindow : Window
     {
         if(invalid || Refining || source==null || Selected is not RectI r) return;
         if(!NativeMethods.GetClientRect(target.Handle,out var client) ||
-           client.Width!=source.PixelWidth || client.Height!=source.PixelHeight ||
+           client.Width!=fullWidth || client.Height!=fullHeight ||
            NativeMethods.IsIconic(target.Handle) || NativeMethods.GetWindowThreadProcessId(target.Handle,out uint pid)==0 || pid!=target.Pid)
         {
             Status.Text="대상 창이 변경됐습니다. F5로 화면을 갱신하고 다시 선택하세요.";
             return;
         }
+        if(iconBand!=null && (r.Width is <8 or >80 || r.Height is <8 or >80))
+        { Status.Text="아이콘 하나만 선택하세요. 한 변은 8~80px입니다."; return; }
         Result=new(r.X,r.Y,r.Width,r.Height);
         DialogResult=true;
     }
@@ -292,6 +326,16 @@ public partial class RegionPickerWindow : Window
         var p=ToPixel(e.GetPosition(Surface));
         if(drag is Point a && (a-p).Length<3 && Inside(p) && Suggest.IsChecked==true &&
             SuggestAt((int)p.X,(int)p.Y,null) is RectI box) Select(box);
+        else if(effectArea && drag!=null && manual is RectI region && Suggest.IsChecked==true)
+        {
+            var snapped=EffectRegion.Refine(source,region);
+            if(snapped!=null && region!=snapped)
+            {
+                suggestion=snapped;
+                applied=true;
+                Paint();
+            }
+        }
         else if(drag!=null && manual is RectI drawn && finder!=null && Suggest.IsChecked==true)
             RefineBoss(drawn);
         drag=null;
@@ -354,12 +398,20 @@ public partial class RegionPickerWindow : Window
         Compare.IsEnabled=suggestion!=null&&!invalid;
         Compare.Content=applied?"직접 선택으로 복귀   Tab":"추천 적용   Tab";
         if(finder!=null) { PaintBoss(); return; }
+        if(effectArea)
+        {
+            Status.Text="반투명 목록의 모서리를 따라 전체 영역을 드래그하세요.";
+            Hint.Text=suggestion!=null ? (applied?"테두리에 맞췄습니다.":"직접 지정한 영역입니다.")+" Tab으로 비교하세요." :
+                "목록 위치가 바뀌면 영역을 다시 지정하세요.";
+            return;
+        }
+        if(iconBand!=null) Status.Text="아이콘 하나만 드래그하세요. 옆의 이름과 남은 시간은 제외합니다.";
         Hint.Text=analysisFailed?"추천을 사용할 수 없습니다. 직접 드래그하세요.":Suggest.IsChecked!=true?"직접 선택 모드입니다.":detector==null?"이미지 경계를 분석하고 있습니다.":
             applied?"추천 영역을 적용했습니다. 다시 누르면 원래 선택으로 돌아갑니다.":
             suggestion is RectI box?$"추천   {box.Width} × {box.Height} px\n점선 안의 영역과 비교해 보세요.":
             hover!=null?"테두리를 찾았습니다. 클릭하면 이 영역이 선택됩니다.":
             manual==null?"아이콘이나 상태 바 위에 마우스를 올려보세요.":"가까운 다른 후보가 없습니다. 직접 선택을 유지합니다.";
-        Status.Text=source==null?"선택한 창의 화면을 가져오는 중입니다.":Selected==null?"이미지를 드래그하거나 추천 영역을 클릭하세요.":applied?"추천 영역을 보고 있습니다.":"직접 선택한 영역을 보고 있습니다.";
+        if(iconBand==null) Status.Text=source==null?"선택한 창의 화면을 가져오는 중입니다.":Selected==null?"이미지를 드래그하거나 추천 영역을 클릭하세요.":applied?"추천 영역을 보고 있습니다.":"직접 선택한 영역을 보고 있습니다.";
     }
 
 }

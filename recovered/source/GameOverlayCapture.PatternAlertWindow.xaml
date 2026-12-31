@@ -14,6 +14,11 @@
     <TextBlock Name="Threshold" DockPanel.Dock="Right" FontFamily="Segoe UI" Foreground="{DynamicResource Glow}" FontWeight="Bold" FontSize="26" VerticalAlignment="Center"/>
     <StackPanel>
      <TextBlock Name="Location" Foreground="{DynamicResource OnDark}" FontSize="12"/>
+     <DockPanel Name="EffectFields" Visibility="Collapsed" Margin="0,6,0,0">
+      <Image Name="EffectIcon" Width="32" Height="32" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+      <ComboBox Name="Condition" DockPanel.Dock="Right" Width="106" Margin="8,0,0,0" AutomationProperties.Name="알림 조건"/>
+      <TextBox Name="EffectName" MaxLength="24" AutomationProperties.Name="효과 이름" ToolTip="아이콘 이름" Foreground="{DynamicResource Ink}"/>
+     </DockPanel>
      <TextBlock Name="Pattern" Foreground="White" FontSize="17" FontWeight="Bold" Margin="0,3,0,0"/>
     </StackPanel>
    </DockPanel>
@@ -22,7 +27,7 @@
    <DockPanel>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
      <CheckBox Name="EnabledBox" Style="{StaticResource Toggle}" DockPanel.Dock="Right" AutomationProperties.Name="패턴 알람"/>
-     <TextBlock Text="패턴 알람" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+     <TextBlock Name="RuleLabel" Text="패턴 알람" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" Margin="0,0,8,0" VerticalAlignment="Center"/>
      <TextBlock Text="화면 안내 문구" FontWeight="Bold" VerticalAlignment="Center"/>
     </DockPanel>
     <TextBox Name="Message" DockPanel.Dock="Top" MaxLength="36" AutomationProperties.Name="화면 안내 문구" ToolTip="비우면 기본 안내 문구를 사용합니다."/>

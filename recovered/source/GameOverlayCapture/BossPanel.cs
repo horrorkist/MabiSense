@@ -42,7 +42,25 @@ public partial class BossPanel : UserControl
     internal event Action<string>? DungeonDetected;
     private bool loading;
     internal bool Running {get; private set;}
-    internal bool AutoEnabled=>settings!=null && settings.Dungeons.Any(d=>d.Enabled);
+    internal EffectPanel? Effects {get;set;}
+    private bool PatternsEnabled=>settings!=null && settings.Dungeons.Any(d=>d.Enabled);
+    private bool WantHealth=>settings?.Health!=null && (PatternsEnabled || settings.Debuffs.Active && settings.DebuffArea!=null);
+    internal bool AutoEnabled=>PatternsEnabled || settings!=null &&
+        ((settings.Buffs.Active && settings.Buffs.Area!=null) || (settings.Debuffs.Active && settings.DebuffArea!=null && settings.Health!=null));
+    private bool captureHealth;
+    private long lastAudio;
+    private int audioPriority;
+    internal bool PlayEffect(AlertSound sound,bool debuff,bool demo)
+    {
+        int priority=debuff?2:1;
+        long now=Environment.TickCount64;
+        if(!demo && now-lastAudio<250 && audioPriority>=priority) return false;
+        lastAudio=now;
+        audioPriority=priority;
+        editor?.StopPreview();
+        player.Play(sound,settings.Volume);
+        return true;
+    }
     private const string WaitingForEntry="재입장 대기  ·  100% 확인 시 자동 초기화";
     internal Target? GameTarget {get; private set;}
 
@@ -91,6 +109,7 @@ public partial class BossPanel : UserControl
             if(different) ShowReady();
         }
         TryMonitor();
+        Effects?.UpdateTarget();
         // Static loading screens may produce no new frames while the gap elapses.
         if(Running && reentry.Waiting(Environment.TickCount64)) Readout.Text=WaitingForEntry;
     }
@@ -99,7 +118,7 @@ public partial class BossPanel : UserControl
     private void TryMonitor()
     {
         if(loading || !AutoEnabled || current!=null || GameTarget==null ||
-           settings.Health==null || Environment.TickCount64<retryAfter) return;
+           (!WantHealth && !settings.Buffs.Active) || Environment.TickCount64<retryAfter) return;
         Start(false);
     }
 
@@ -148,7 +167,7 @@ public partial class BossPanel : UserControl
 
     internal void RefreshRule()
     {
-        if(Running && !AutoEnabled) { Stop(); ShowReady(); }
+        if(Running && (!AutoEnabled || captureHealth!=WantHealth)) { Stop(); ShowReady(); }
         else if(Running && !(DetectedStage??Stage).Alert(settings).Enabled)
         {
             Fight.Interrupt();
@@ -291,8 +310,20 @@ public partial class BossPanel : UserControl
     {
         if(current!=null) return;
         if(GameTarget is not Target target) { ClearReadout("오버레이에서 대상 창을 선택하세요."); return; }
-        if(settings.Health is not {} hp) { ClearReadout("공통 체력 영역을 먼저 지정하세요."); return; }
-        var capture=new BossCapture(target,hp.Area,hp.ClientWidth,hp.ClientHeight,hp.NameArea);
+        var hp=settings.Health;
+        if(once && hp==null) { ClearReadout("공통 체력 영역을 먼저 지정하세요.");return; }
+        if(!NativeMethods.GetClientRect(target.Handle,out var size)) return;
+        var scan=once?null:new EffectScan(settings,size.Width,size.Height);
+        bool fits=hp!=null && hp.ClientWidth==size.Width && hp.ClientHeight==size.Height;
+        if(once && !fits) {ClearReadout("창 크기가 바뀌었습니다. 체력 영역을 다시 지정하세요.");return;}
+        captureHealth=once || WantHealth && fits;
+        if(!captureHealth && scan?.HasWork!=true)
+        {
+            ClearReadout("창 크기와 감지 영역을 확인하세요.");
+            return;
+        }
+        var capture=new BossCapture(target,hp?.Area??new(),size.Width,size.Height,hp?.NameArea)
+            {Scan=scan,ReadHealth=captureHealth};
         using var request=new CancellationTokenSource();
         current=request;
         Running=!once;
@@ -303,13 +334,18 @@ public partial class BossPanel : UserControl
         Fight.Interrupt();
         route=new();
         ClearReadout("게임 창에서 숫자를 읽고 있습니다.");
-        State.Text=once ? "테스트 중" : "체력 대기";
+        State.Text=once ? "테스트 중" : captureHealth?"체력 대기":"버프 감지";
+        if(!captureHealth) Readout.Text=hp!=null && !fits?"체력 영역과 창 크기를 확인하세요.":"내 버프만 감지 중";
+        Effects?.UpdateTarget();
         try
         {
             await Task.Run(()=>capture.RunAsync(reading=>Dispatcher.InvokeAsync(()=>
             {
                 if(current==request && !request.IsCancellationRequested && (reading.Image==null || capture.WindowReady()))
-                    Receive(reading,once,target);
+                {
+                    if(captureHealth) Receive(reading,once,target);
+                    if(!once && scan?.HasWork==true) Effects?.Receive(reading,target);
+                }
             }).Task,once,request.Token));
         }
         catch(Exception ex)
@@ -451,6 +487,8 @@ public partial class BossPanel : UserControl
             var selected=options.SoundId(stage.Alert(settings));
             var sound=catalog.Scan().Find(s=>string.Equals(s.Id,selected,StringComparison.OrdinalIgnoreCase));
             if(sound==null) { Last.Text+="  ·  음원 없음"; return; }
+            lastAudio=Environment.TickCount64;
+            audioPriority=3;
             player.Play(sound,settings.Volume);
         }
         catch(Exception ex) { Last.Text+="  ·  소리 오류 "+ex.Message; }
@@ -461,16 +499,18 @@ public partial class BossPanel : UserControl
         current=null;
         Running=false;
         ReadOnce.IsEnabled=true;
+        Effects?.Pause();
     }
 
     private void DismissNotice()
     {
-        player.Stop();
+        if(audioPriority==3) player.Stop();
         notice?.Dismiss();
     }
 
     internal void Stop()
     {
+        Effects?.Stop();
         retryAfter=0;
         if(current!=null)
         {

@@ -262,6 +262,7 @@ static class BossChecks
             if(fields[0].Length>0) TextImage(fields[0]).CopyPixels(pixels,bounds.Width*4,20*bounds.Width+bounds.Width/2-25);
             TextImage(fields[1]).CopyPixels(pixels,bounds.Width*4,80*bounds.Width+18);
             TextImage("75%").CopyPixels(pixels,bounds.Width*4,20*bounds.Width+18);
+            if(fields.Length>2) EffectChecks.Draw(pixels,bounds.Width,bounds.Height,fields[2]);
             pixels[^1]=(++frame%2==0 ? 0xFFFFFF : 0);
             w.Content=new Image { Source=BitmapSource.Create(bounds.Width,bounds.Height,96,96,PixelFormats.Bgr32,null,pixels,bounds.Width*4),Stretch=Stretch.Fill };
             w.UpdateLayout();

@@ -22,7 +22,7 @@
   <Grid.ColumnDefinitions><ColumnDefinition Width="248"/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
   <Border Style="{StaticResource Card}" Padding="16,18">
    <DockPanel>
-    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title}" Text="던전별 알람" Margin="3,0,0,14"/>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title}" Text="전투 알람" Margin="3,0,0,8"/>
     <StackPanel DockPanel.Dock="Bottom" Margin="3,10,3,0">
      <TextBlock Name="PreviewNote" Foreground="#955113" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" Visibility="Collapsed" Margin="0,0,0,6"/>
      <Separator Margin="0,0,0,16"/>
@@ -36,6 +36,13 @@
       <Button Name="SoundLibrary" Content="알람음 설정" Click="ToggleLibrary" Height="38" Background="{DynamicResource Selection}" Foreground="{DynamicResource AccentText}"/>
      </DockPanel>
     </StackPanel>
+    <StackPanel DockPanel.Dock="Top" Margin="2,3,2,7">
+     <UniformGrid Columns="2">
+      <Button Name="BuffPage" Content="내 버프" Click="OpenEffects" Margin="0,0,3,0" Padding="3,9"/>
+      <Button Name="DebuffPage" Content="보스 디버프" Click="OpenEffects" Margin="3,0,0,0" Padding="3,9"/>
+     </UniformGrid>
+     <TextBlock Text="던전별 알람" Style="{StaticResource Label}" Margin="2,14,0,0"/>
+    </StackPanel>
     <ListBox Name="Dungeons" SelectionChanged="DungeonChanged" BorderThickness="0" Background="Transparent"
              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
              AutomationProperties.Name="던전 선택">
@@ -47,7 +54,7 @@
      </ListBox.ItemContainerStyle>
      <ListBox.ItemTemplate>
       <DataTemplate>
-       <StackPanel Margin="0,6">
+       <StackPanel Margin="0,3">
         <DockPanel>
          <CheckBox Style="{StaticResource Toggle}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0"
             AutomationProperties.Name="{Binding Name, StringFormat={}{0} 알람}" IsChecked="{Binding Rule.Enabled, Mode=TwoWay}" Click="ToggleDungeon"/>
@@ -70,6 +77,7 @@
     </ListBox>
    </DockPanel>
   </Border>
+  <local:EffectPanel Grid.Column="2" x:Name="Effects" Visibility="Collapsed"/>
   <local:BossPanel Grid.Column="2" x:Name="Boss"/>
   <Border Grid.Column="2" Name="Library" Visibility="Collapsed" Style="{StaticResource Card}" Padding="18,14">
    <DockPanel>
