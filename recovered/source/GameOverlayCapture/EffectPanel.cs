@@ -47,9 +47,9 @@ public partial class EffectPanel : UserControl
     public EffectPanel()
     {
         InitializeComponent();
-        foreach(string label in EffectCatalog.Arcanas.Prepend(EffectCatalog.Common))
+        foreach(string label in EffectCatalog.Arcanas.Prepend(""))
         {
-            var option=new CheckBox {Tag=label,Content=label,Margin=new Thickness(0,2,0,3)};
+            var option=new RadioButton {Tag=label,Content=label};
             option.Click+=ToggleArcana;
             ArcanaOptions.Children.Add(option);
         }
@@ -89,28 +89,27 @@ public partial class EffectPanel : UserControl
         RefreshRows();
     }
 
-    private string SoundName(EffectRule r)=>r.Alert.Sound switch
+    private AlertSound? ResolveSound(EffectRule rule,bool debuff)
     {
-        null=>boss?"낮은 신호":"짧은 신호",
-        PatternAlert.Silent=>"소리 없음",
-        _=>sounds.Find(s=>s.Id==r.Alert.Sound)?.Title??"파일 없음"
-    };
+        var id=rule.Alert.Sound??SoundCatalog.EffectDefault(debuff,sounds);
+        return sounds.Find(s=>s.Id.Equals(id,StringComparison.OrdinalIgnoreCase));
+    }
+
+    private string SoundName(EffectRule rule)=>rule.Alert.Sound==PatternAlert.Silent ? "소리 없음" :
+        ResolveSound(rule,boss)?.Title??"파일 없음";
 
     private void ToggleArcana(object sender,RoutedEventArgs e)
     {
-        if(boss || sender is not CheckBox {Tag:string label} box) return;
+        if(boss || settings==null) return;
         var group=settings.Buffs;
-        if(label==EffectCatalog.Common) group.IncludeCommon=box.IsChecked==true;
-        else
-        {
-            var selected=group.SelectedArcanas??=[];
-            selected.Remove(label);
-            if(box.IsChecked==true) selected.Add(label);
-        }
+        if(sender==CommonBuffs) group.IncludeCommon=CommonBuffs.IsChecked==true;
+        else if(sender is RadioButton {Tag:string name,IsChecked:true} && group.SelectedArcana!=name)
+            group.SelectedArcana=name;
+        else return;
         FilterBox.Clear();
         RuleScroll.ScrollToTop();
         SaveChanges();
-        Feedback.Text=box.IsChecked==true && label!=EffectCatalog.Common && !group.Rules.Any(r=>r.Arcana==label)
+        Feedback.Text=sender!=CommonBuffs && group.SelectedArcana is {Length:>0} label && !group.Rules.Any(r=>r.Arcana==label)
             ? $"{label}에 등록된 버프가 없습니다. 버프 설정에서 분류를 지정하세요." : Tip;
     }
 
@@ -130,15 +129,14 @@ public partial class EffectPanel : UserControl
         if(!boss)
         {
             var buffs=settings.Buffs;
-            foreach(CheckBox option in ArcanaOptions.Children)
+            CommonBuffs.Content=$"{EffectCatalog.Common}  ·  {buffs.Rules.Count(r=>r.Arcana==null)}";
+            CommonBuffs.IsChecked=buffs.IncludeCommon;
+            foreach(RadioButton option in ArcanaOptions.Children)
             {
                 string label=(string)option.Tag;
-                string? arcana=label==EffectCatalog.Common ? null : label;
-                int count=buffs.Rules.Count(r=>r.Arcana==arcana);
-                option.Content=$"{label}  ·  {count}";
-                option.IsChecked=arcana==null ? buffs.IncludeCommon : buffs.SelectedArcanas?.Contains(label)==true;
+                option.Content=label=="" ? "선택 안 함" : $"{label}  ·  {buffs.Rules.Count(r=>r.Arcana==label)}";
+                option.IsChecked=label==(buffs.SelectedArcana??"");
             }
-            ArcanaCount.Text=$"아르카나 {buffs.SelectedArcanas?.Count??0}종";
         }
         rows=Group.SelectedRules.OrderBy(r=>r.Arcana==null ? int.MaxValue : Array.IndexOf(EffectCatalog.Arcanas,r.Arcana))
             .Select(r=>new Row(r,SoundName(r))).ToArray();
@@ -376,8 +374,7 @@ public partial class EffectPanel : UserControl
         if(rule.Alert.Sound==PatternAlert.Silent || settings.Volume==0) return;
         try
         {
-            var id=rule.Alert.Sound??(debuff?"tone/3":"tone/2");
-            var sound=sounds.Find(s=>s.Id==id);
+            var sound=ResolveSound(rule,debuff);
             if(sound==null) {Feedback.Text+="  ·  파일 없음";return;}
             if(host.PlayEffect(sound,debuff,demo)) {editor?.StopPreview();stopPreview();}
         }

@@ -85,7 +85,7 @@ internal static class EffectChecks
         Check(prior.Rules.Count==3 && prior.Rules[0].When==EffectTiming.Both && prior.Rules[0].Alert==new PatternAlert(false,"tone/2","내 문구")
             && prior.Rules[1].When==EffectTiming.Gain && prior.Rules[2].Name=="직접 설정" && prior.SelectedRules.Count()==1,
             "0.11.1 defaults migrate once without restoring deleted or overwriting custom rules");
-        prior.SelectedArcanas!.Add("다크 메이지");
+        prior.SelectedArcana="다크 메이지";
         prior.Rules[0]=prior.Rules[0] with {Timing=EffectTiming.Expiry};
         var saved=ProfileService.Copy(prior);
         saved.Normalize(false);
@@ -96,10 +96,28 @@ internal static class EffectChecks
         Check(Scanned().Length==14 && Scanned().All(s=>s.Rule.Arcana==null),"only common buffs scanned by default");
         fresh.Buffs.IncludeCommon=false;
         Check(!fresh.Buffs.Active && Scanned().Length==0,"no work without a selected category");
-        fresh.Buffs.SelectedArcanas!.Add("다크 메이지");
+        fresh.Buffs.SelectedArcana="다크 메이지";
         Check(Scanned().Select(s=>s.Rule.CatalogId).Order().SequenceEqual(new[]{938,943}),"only selected arcana sent to scanner");
-        fresh.Buffs.SelectedArcanas.Add("세인트 바드");
-        Check(Scanned().Length==6 && Scanned().All(s=>s.Rule.Arcana is "다크 메이지" or "세인트 바드"),"multiple arcana groups");
+        fresh.Buffs.SelectedArcana="세인트 바드";
+        Check(Scanned().Length==4 && Scanned().All(s=>s.Rule.Arcana=="세인트 바드"),"switching arcana excludes previous group");
+        var legacy=System.Text.Json.JsonSerializer.Deserialize<EffectGroup>(
+            """{"SelectedArcanas":["다크 메이지","세인트 바드","미지원"],"IncludeCommon":false}""")!;
+        legacy.Normalize(false);
+        Check(legacy.SelectedArcana=="세인트 바드" && !legacy.IncludeCommon &&
+            ProfileService.Copy(legacy).SelectedArcanas is ["세인트 바드"],"last supported legacy selection survives round trip");
+        var existing=new EffectGroup {DefaultsAdded=true,Rules=[Icon(1164)]};
+        existing.Normalize(true);
+        Check(debuffs.Count==9 && Included(1176) && existing.Rules.Count==2 && existing.Rules[1].CatalogId==1176
+            && existing.Rules[1].When==EffectTiming.Expiry && existing.Rules[1].Alert.Sound==null,"add Dissonance once without restoring other defaults");
+        existing.Rules.RemoveAt(1);
+        existing=ProfileService.Copy(existing);
+        existing.Normalize(true);
+        Check(existing.Rules.Count==1,"Dissonance stays deleted after reload");
+        var personal=Icon(1176) with {Name="내 불협",Timing=EffectTiming.Loss,Alert=new(false,PatternAlert.Silent)};
+        var custom=new EffectGroup {DefaultsAdded=true,Rules=[personal]};
+        custom.Normalize(true);
+        Check(custom.Rules.Single()==personal,"preserve customized Dissonance");
+        Check(SoundCatalog.EffectDefault(true,[])=="tone/3" && SoundCatalog.EffectDefault(false,[])=="tone/2","missing library uses built-in effect tones");
         var mine=Icon(192) with {Name="내 비바체",Alert=new(false,"tone/2","직접 지정"),Timing=EffectTiming.Gain};
         migrated.Buffs.Rules.Add(mine);
         migrated.Buffs.Enabled=true;
@@ -177,7 +195,7 @@ internal static class EffectChecks
             EffectRule Timed(int id)=>EffectCatalog.All.Single(e=>e.Id==id).Rule with {Timing=EffectTiming.Expiry};
             var defaults=new GameProfile().Alerts;
             defaults.Health=settings.Health;
-            defaults.Buffs.SelectedArcanas=EffectCatalog.Arcanas.ToList();
+            defaults.Buffs.SelectedArcana="다크 메이지";
             defaults.Buffs.Area=settings.Buffs.Area;
             defaults.Buffs.Enabled=defaults.Debuffs.Enabled=true;
             var allScan=new EffectScan(defaults,width,height);
@@ -207,6 +225,13 @@ internal static class EffectChecks
             Check(simulated.Single(s=>EffectScan.SameIcon(s.Rule,card)).Seconds==30 &&
                 simulated.Single(s=>EffectScan.SameIcon(s.Rule,Timed(1164))).Present==false,
                 "synthetic Hanged Man card uses its own red 30s countdown");
+            var dissonance=Timed(1176);
+            for(int y=0;y<16;y++) Array.Copy(dissonance.Pixels,y*64,pixels,((1772+y)*width+1654)*4,64);
+            var result=allScan.Read(pixels,width,new(0,0,width,height),new(null,"",100,"",0,"고목의 페타크"),default);
+            var sample=result.Single(s=>s.Rule.CatalogId==1176);
+            var tracker=new EffectTracker();
+            Check(sample.Seconds==30 && !tracker.Observe(sample,100) && tracker.Observe(sample,300)
+                && !tracker.Observe(sample,500),"synthetic Dissonance 30s fires once");
             return;
         }
         var suggested=EffectRegion.Refine(image,new(435,768,320,284));
@@ -237,7 +262,7 @@ internal static class EffectChecks
             image.CopyPixels(new(458,top,16,16),pixels,width*4,(top*width+458)*4);
         }
         Check(allAbsent,"removed icon not confused with nearby effects");
-        settings.Buffs.SelectedArcanas=["다크 메이지"];
+        settings.Buffs.SelectedArcana="다크 메이지";
         settings.Buffs.Rules=new[]{938,59,177,406,1186,1225,176}.Select(id=>EffectCatalog.All.Single(e=>e.Id==id).Rule).ToList();
         settings.Debuffs.Rules=EffectCatalog.All.Where(e=>e.Boss && e.Category=="공통 효과").Select(e=>e.Rule).ToList();
         scan=new EffectScan(settings,width,height);
@@ -416,13 +441,14 @@ internal static class EffectChecks
             Check(panel.Rows.Items.Count==1,"shared Ladeca buff rule");
             void SelectGroup(string name)
             {
-                var box=panel.ArcanaOptions.Children.OfType<CheckBox>().Single(c=>(string)c.Tag==name);
-                box.IsChecked=box.IsChecked!=true;
+                System.Windows.Controls.Primitives.ToggleButton box=name==EffectCatalog.Common ? panel.CommonBuffs :
+                    panel.ArcanaOptions.Children.OfType<RadioButton>().Single(c=>(string)c.Tag==name);
+                box.IsChecked=box is RadioButton || box.IsChecked!=true;
                 box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 pump();
             }
             SelectGroup("다크 메이지");
-            Check(panel.Rows.Items.Count==16 && profile.Buffs.SelectedArcanas!.Contains("다크 메이지"),"activate dark mage and clear search");
+            Check(panel.Rows.Items.Count==16 && profile.Buffs.SelectedArcana=="다크 메이지","activate dark mage and clear search");
             snapshot(main,"arcana-mage");
             panel.FilterBox.Text="마나피어싱";pump();
             Check(panel.Rows.Items.Count==1,"mana piercing alias");
@@ -430,13 +456,26 @@ internal static class EffectChecks
             Check(panel.Rows.Items.Count==2,"filter only selected arcana");
             SelectGroup(EffectCatalog.Common);
             SelectGroup("세인트 바드");
-            Check(panel.Rows.Items.Count==6,"arcana-only view");
+            Check(panel.Rows.Items.Count==4 && profile.Buffs.SelectedArcana=="세인트 바드" &&
+                panel.ArcanaOptions.Children.OfType<RadioButton>().Count(c=>c.IsChecked==true)==1,"single arcana-only view");
             snapshot(main,"arcana-only");
             SelectGroup(EffectCatalog.Common);
-            SelectGroup("다크 메이지");
-            SelectGroup("세인트 바드");
+            SelectGroup("");
+            Check(panel.Rows.Items.Count==14 && profile.Buffs.SelectedArcana=="","common buffs without an arcana");
             panel.DebuffPage.IsSelected=true; pump();
-            Check(panel.Rows.Items.Count==8,"default debuffs visible before capture");
+            var sounds=new SoundCatalog(Path.Combine(work,"Sounds"),Path.GetFullPath("../../DBM_Alerts")).Scan();
+            panel.SetSounds(sounds);
+            pump();
+            Check(panel.Rows.Items.Count==9 && SoundCatalog.EffectDefault(true,sounds)==SoundCatalog.DebuffId &&
+                panel.Rows.Items.Cast<object>().All(row=>row.GetType().GetProperty("Summary")?.GetValue(row)?.ToString()?.Contains("Debuff")==true),
+                "all default debuffs resolve NSRT Debuff");
+            var dissonance=profile.Debuffs.Rules.Single(r=>r.CatalogId==1176);
+            var editor=new PatternAlertWindow(dissonance,true,0,sounds){Owner=main,ShowActivated=false,Left=-3000,Top=0,WindowStartupLocation=WindowStartupLocation.Manual};
+            editor.Show();pump();
+            Check(editor.Condition.SelectedIndex==(int)EffectTiming.Expiry && editor.Choices.SelectedItem?.GetType().GetProperty("Source")?.GetValue(editor.Choices.SelectedItem)?.ToString()=="Debuff",
+                "Dissonance editor uses Debuff as default preview");
+            snapshot(editor,"dissonance");
+            editor.Close();
             snapshot(main,"default-debuffs");
             panel.FilterBox.Text="매달린남자";pump();
             Check(panel.Rows.Items.Count==1,"find shared card in active list");
@@ -444,7 +483,7 @@ internal static class EffectChecks
             profile.Debuffs.Rules.Clear();
             panel.BuffPage.IsSelected=true; pump();
             FromCatalog("마나피어싱",938,null);
-            Check(profile.Buffs.Rules.Single().Arcana=="다크 메이지" && panel.Rows.Items.Count==0 && profile.Buffs.SelectedArcanas!.Count==0,
+            Check(profile.Buffs.Rules.Single().Arcana=="다크 메이지" && panel.Rows.Items.Count==0 && profile.Buffs.SelectedArcana=="",
                 "adding hidden buff keeps inactive group off");
             profile.Buffs.Rules.Clear();
             profile.Buffs.Enabled=false;

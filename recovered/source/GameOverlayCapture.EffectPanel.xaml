@@ -31,12 +31,34 @@
     </ListBox>
     <DockPanel Name="ArcanaPanel" Margin="3,12,0,6">
      <Separator DockPanel.Dock="Top" Margin="0,0,3,10"/>
-     <DockPanel DockPanel.Dock="Top" Margin="0,0,4,6">
-      <TextBlock Name="ArcanaCount" DockPanel.Dock="Right" Foreground="{DynamicResource Accent}" FontSize="12" VerticalAlignment="Center"/>
-      <TextBlock Text="감지할 버프" FontWeight="Bold"/>
-     </DockPanel>
+     <CheckBox Name="CommonBuffs" DockPanel.Dock="Top" Margin="0,0,0,10" Content="공통 버프" Click="ToggleArcana"/>
+     <TextBlock DockPanel.Dock="Top" Text="사용 아르카나" FontWeight="Bold" Margin="0,0,0,4"/>
      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Name="ArcanaOptions"/>
+      <StackPanel Name="ArcanaOptions">
+       <StackPanel.Resources>
+        <Style TargetType="RadioButton">
+         <Setter Property="Cursor" Value="Hand"/>
+         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+          <DockPanel Background="Transparent" Height="20">
+           <Grid Width="16" Height="16" Margin="0,0,9,0">
+            <Ellipse Name="Ring" Fill="White" Stroke="{DynamicResource MutedControl}"/>
+            <Ellipse Name="Dot" Fill="{DynamicResource Accent}" Margin="4" Visibility="Hidden"/>
+           </Grid>
+           <ContentPresenter VerticalAlignment="Center"/>
+          </DockPanel>
+          <ControlTemplate.Triggers>
+           <Trigger Property="IsChecked" Value="True">
+            <Setter TargetName="Dot" Property="Visibility" Value="Visible"/>
+            <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Accent}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentText}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+           </Trigger>
+           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Accent}"/></Trigger>
+          </ControlTemplate.Triggers>
+         </ControlTemplate></Setter.Value></Setter>
+        </Style>
+       </StackPanel.Resources>
+      </StackPanel>
      </ScrollViewer>
     </DockPanel>
    </DockPanel>

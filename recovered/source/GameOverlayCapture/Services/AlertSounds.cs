@@ -17,6 +17,13 @@ internal sealed record AlertSound(string Id, string Title, string Source, string
 internal sealed class SoundCatalog(string directory, string comparisonDirectory)
 {
     public string Folder { get; } = directory;
+
+    internal const string DebuffId="library/AddOns/NSRT/Debuff.ogg";
+    internal static string EffectDefault(bool boss,List<AlertSound> sounds)
+    {
+        if(!boss) return "tone/2";
+        return sounds.Find(s=>s.Id.Equals(DebuffId,StringComparison.OrdinalIgnoreCase))?.Id??"tone/3";
+    }
     private static bool Supported(string file) => Path.GetExtension(file).ToLowerInvariant() is ".ogg" or ".wav" or ".mp3";
 
     public List<AlertSound> Scan()

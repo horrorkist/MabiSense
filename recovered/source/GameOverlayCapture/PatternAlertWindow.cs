@@ -34,7 +34,7 @@ public partial class PatternAlertWindow : Window
     }
 
     internal PatternAlertWindow(EffectRule rule,bool boss,int volume,List<AlertSound> sounds)
-        : this(volume,sounds,boss?"tone/3":"tone/2","기본 알람음",rule.Alert,null,rule)
+        : this(volume,sounds,SoundCatalog.EffectDefault(boss,sounds),"기본 알람음",rule.Alert,null,rule)
     {
         debuff=boss;
         Title=boss?"보스 디버프 설정":"내 버프 설정";

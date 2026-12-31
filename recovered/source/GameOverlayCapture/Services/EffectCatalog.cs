@@ -40,7 +40,7 @@ internal static class EffectCatalog
     private static readonly Lazy<EffectRule[]> selfDefaults=new(()=>Defaults(false,
         [192,193,680,511,177,63,1150,435,1040,1186,1225,645,406,407,408,59]));
     private static readonly Lazy<EffectRule[]> bossDefaults=new(()=>Defaults(true,
-        [1164,1165,1166,392,912,211,1138,1026]));
+        [1164,1165,1166,1176,392,912,211,1138,1026]));
 
     private static EffectRule[] Defaults(bool boss,int[] ids)
     {
@@ -68,21 +68,28 @@ internal static class EffectCatalog
 
     internal static void AddDefaults(EffectGroup group,bool boss)
     {
+        // Profiles that already had the original defaults receive only newer effects.
+        // Respect previous deletions and existing choices including muted rules.
+        const int revision=1;
+        if(group.DefaultsAdded && (!boss || group.DefaultRevision>=revision)) return;
         var defaults=(boss ? bossDefaults : selfDefaults).Value;
         foreach(var rule in defaults)
         {
+            if(group.DefaultsAdded && rule.CatalogId!=1176) continue;
             if(group.Rules.Count>=EffectGroup.MaxRules) break;
             if(group.Rules.Any(r=>r.Name.Replace(" ","")==rule.Name.Replace(" ","") ||
                 EffectScan.SameIcon(r,rule))) continue;
             group.Rules.Add(rule with {Pixels=rule.Pixels.ToArray()});
         }
+        group.DefaultsAdded=true;
+        if(boss) group.DefaultRevision=revision;
     }
 
     // v0.11.1 populated every former arcana entry with Expiry, including
     // targets, obsolete skills and unrelated conditions. Only retire unchanged defaults.
     internal static void MigrateArcanas(EffectGroup group)
     {
-        group.SelectedArcanas=[];
+        group.SelectedArcana="";
         if(group.Rules.Count==0) return;
         var candidates=All.Where(e=>e.LegacyDefault || e.Rule.Arcana!=null).ToArray();
         for(int i=group.Rules.Count-1;i>=0;i--)

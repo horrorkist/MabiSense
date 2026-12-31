@@ -61,10 +61,17 @@ public sealed class EffectGroup
     public bool Enabled {get;set;}
     public EffectArea? Area {get;set;}
     public List<EffectRule> Rules {get;set;}=[];
-    public List<string>? SelectedArcanas {get;set;}
+    public int DefaultRevision {get;set;}
+    // Keep the v0.12.0 wire format. An absent key identifies pre-arcana profiles.
+    [JsonIgnore] public string? SelectedArcana {get;set;}
+    public string[]? SelectedArcanas
+    {
+        get=>SelectedArcana==null ? null : SelectedArcana=="" ? [] : [SelectedArcana];
+        set=>SelectedArcana=value==null ? null : value.LastOrDefault(a=>Services.EffectCatalog.Arcanas.Contains(a))??"";
+    }
     public bool IncludeCommon {get;set;}=true;
     internal bool Includes(EffectRule rule)=>rule.Arcana is null ? IncludeCommon :
-        SelectedArcanas?.Contains(rule.Arcana)==true;
+        SelectedArcana==rule.Arcana;
     internal IEnumerable<EffectRule> SelectedRules=>Rules.Where(Includes);
     internal bool Active => Enabled && SelectedRules.Any(r=>r.Alert.Enabled);
     internal void Normalize(bool boss)
@@ -79,12 +86,8 @@ public sealed class EffectGroup
             if(rule.Timing==null)
                 Rules[i]=rule with { Timing=rule.OnGain ? EffectTiming.Gain : Services.EffectCatalog.Recommend(rule,boss) };
         }
-        if(!boss && SelectedArcanas==null) Services.EffectCatalog.MigrateArcanas(this);
+        if(!boss && SelectedArcana==null) Services.EffectCatalog.MigrateArcanas(this);
         if(boss) IncludeCommon=true;
-        if(!DefaultsAdded)
-        {
-            Services.EffectCatalog.AddDefaults(this,boss);
-            DefaultsAdded=true;
-        }
+        Services.EffectCatalog.AddDefaults(this,boss);
     }
 }
