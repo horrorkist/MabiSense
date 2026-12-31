@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -42,6 +43,24 @@ static class Program
         try
         {
             var app = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+            if(args is ["--reopen-placement"])
+            {
+                var probe=new MainWindow(Environment.CurrentDirectory,false)
+                    {ShowInTaskbar=false,ShowActivated=false,Opacity=0};
+                probe.Show();
+                Pump();
+                NativeMethods.GetWindowRect(new WindowInteropHelper(probe).Handle,out var r);
+                Console.WriteLine(JsonSerializer.Serialize(new RectData(r.Left,r.Top,r.Width,r.Height)));
+                probe.Close();
+                return 0;
+            }
+            if(args is ["--placement"])
+            {
+                Directory.CreateDirectory(dir);
+                Console.WriteLine(dir);
+                WindowPlacement();
+                return 0;
+            }
             if(args is ["--display"])
             {
                 Directory.CreateDirectory(dir);
@@ -252,6 +271,50 @@ static class Program
         trayRestore.Close();
         fourth.Closing-=ToTray;
         fourth.Close();
+        foreach(var screen in System.Windows.Forms.Screen.AllScreens)
+        {
+            var area=screen.WorkingArea;
+            var initial=Open();
+            var hwnd=new WindowInteropHelper(initial).Handle;
+            CoordinateService.Place(hwnd,new(area.Left+24,area.Top+26,area.Width/2,area.Height/2));
+            Pump();
+            double dpi=CoordinateService.Scale(hwnd);
+            int width=Math.Min(area.Width-48,CoordinateService.Pixels(1154,dpi));
+            int height=Math.Min(area.Height-52,CoordinateService.Pixels(748,dpi));
+            if(width<initial.MinWidth*dpi || height<initial.MinHeight*dpi) { initial.Close(); continue; }
+            CoordinateService.Place(hwnd,new(area.Left+24,area.Top+26,width,height));
+            Pump();
+            var resized=Bounds(initial);
+            initial.Close();
+            using var json=JsonDocument.Parse(File.ReadAllText(state));
+            var stored=json.RootElement;
+            Check(stored.GetProperty("Scale").GetDouble()==dpi && stored.GetProperty("Width").GetInt32()==resized.Width &&
+                stored.GetProperty("Height").GetInt32()==resized.Height,"persist final pixel size and DPI on "+screen.DeviceName);
+            // Start with a fresh WPF dispatcher and the process's initial monitor DPI.
+            var start=new ProcessStartInfo(Environment.ProcessPath!,"--reopen-placement")
+                {WorkingDirectory=path,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true};
+            using var probe=Process.Start(start)!;
+            Check(probe.WaitForExit(12000) && probe.ExitCode==0 &&
+                JsonSerializer.Deserialize<RectData>(probe.StandardOutput.ReadToEnd())==resized,
+                "new process restores saved bounds on "+screen.DeviceName);
+            for(int attempt=1;attempt<=2;attempt++)
+            {
+                var reopened=Open();
+                Check(Bounds(reopened)==resized,$"restore on {screen.DeviceName} at {dpi:P0}, restart {attempt}");
+                if(attempt==2)
+                {
+                    reopened.WindowState=WindowState.Maximized;
+                    Pump();
+                }
+                reopened.Close();
+            }
+            var maximized=Open();
+            Check(maximized.WindowState==WindowState.Maximized,"restore maximized on "+screen.DeviceName);
+            maximized.WindowState=WindowState.Normal;
+            Pump();
+            Check(Bounds(maximized)==resized,"preserve normal bounds on "+screen.DeviceName);
+            maximized.Close();
+        }
         File.WriteAllText(state,"""{"X":-90000,"Y":-90000,"Width":960,"Height":624,"Scale":1.0,"Maximized":false}""");
         var moved=Open();
         var visible=Bounds(moved);
