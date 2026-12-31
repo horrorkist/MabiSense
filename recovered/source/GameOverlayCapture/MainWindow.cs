@@ -24,6 +24,8 @@ public partial class MainWindow : Window
     private Forms.NotifyIcon? tray;
     private bool loading, dirty, exiting, picking;
     private Layer? firstCapture;
+    private readonly string guideFile;
+    private bool targetGuidePending;
     private GameProfile Active => library.Current;
     private Layer[] Selected => Rows.SelectedItems.Cast<LayerRow>().Select(r => r.Item).ToArray();
 
@@ -37,6 +39,8 @@ public partial class MainWindow : Window
         Width = Math.Min(Width,SystemParameters.WorkArea.Width);
         Height = Math.Min(Height,SystemParameters.WorkArea.Height);
         placement=new(this,directory);
+        guideFile=Path.Combine(directory,"layout-guide.seen");
+        targetGuidePending=!File.Exists(guideFile);
         store = new(directory,System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX);
         library = store.Load();
         var palette=InterfacePalette.Find(library.ThemeColor);
@@ -65,7 +69,7 @@ public partial class MainWindow : Window
         var catalog = new SoundCatalog(Path.Combine(directory,"Sounds"),Path.Combine(AppContext.BaseDirectory,"DBM_Alerts"));
         Alerts.Initialize(catalog, MarkDirty, PickBossArea);
         Effects.Initialize(Alerts.Boss,catalog,MarkDirty,Alerts.Stop);
-        foreach(var coach in new[]{ OverlayCoach,GroupCoach,Alerts.Boss.HealthCoach,Effects.EffectCoach,Effects.BoostCoach })
+        foreach(var coach in new[]{ OverlayCoach,GroupCoach,LayoutCoach,Alerts.Boss.HealthCoach,Effects.EffectCoach,Effects.BoostCoach })
             coach.Advance+=ShowTutorialStep;
         Effects.Volume.SetBinding(Slider.ValueProperty,new System.Windows.Data.Binding(nameof(Slider.Value))
             { Source=Alerts.Volume, Mode=System.Windows.Data.BindingMode.TwoWay });
@@ -225,6 +229,7 @@ public partial class MainWindow : Window
     }
 
     private const string IconHint="스킬 아이콘에 마우스를\n올리면 캡처 영역을\n자동으로 인식합니다.";
+    private const string LayoutHint="알림과 오버레이 그룹을 게임 위에서\n원하는 위치로 옮길 수 있어요.";
 
     private void StartTutorial(object sender,RoutedEventArgs e) => ShowTutorialStep(1);
 
@@ -233,6 +238,8 @@ public partial class MainWindow : Window
         switch(step)
         {
             case 1:
+                targetGuidePending=true;
+                LayoutCoach.HideFor(Active);
                 if(firstCapture!=null) GroupCoach.HideFor(Active);
                 Navigate(OverlayTab,new());
                 OverlayCoach.Replay(step,IconHint+"\n정방형 캡처는 그룹으로\n끌어다 놓을 수 있어요.");
@@ -256,6 +263,10 @@ public partial class MainWindow : Window
                 Effects.BoostCoach.Replay(step,"투아림 게이지의 숫자 세 자리와 %가 들어가도록 영역을 지정하세요.");
                 break;
             case 6:
+                Navigate(OverlayTab,new());
+                LayoutCoach.Replay(step,LayoutHint);
+                break;
+            case 7:
                 Navigate(Manage,new());
                 break;
         }
@@ -285,10 +296,28 @@ public partial class MainWindow : Window
 
     private void EditDisplayClick(object sender,RoutedEventArgs e)=>OpenLayout();
 
+    // Record the first visible live session separately from profile edits, even on Cancel.
+    internal bool TakeTargetGuide()
+    {
+        if(!targetGuidePending) return false;
+        targetGuidePending=false;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(guideFile)!);
+            File.WriteAllText(guideFile,"1");
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.TraceWarning(ex.Message);
+        }
+        return true;
+    }
+
     internal void OpenLayout(string? selected=null)
     {
         if(picking || exiting) return;
         var profile=Active;
+        LayoutCoach.HideFor(profile);
         string key=selected??(Effects.IsVisible ? Effects.DisplayKey :
             Workspace.IsVisible && Selected.FirstOrDefault() is {} layer ? manager.Root(layer).Id : "combat");
         var game=manager.Targets.GameTarget(profile,Targets.SelectedItem as Target);
@@ -328,6 +357,7 @@ public partial class MainWindow : Window
         bool reduce=Active.Display?.ReduceMotion==true;
         OverlayCoach.ReduceMotion=reduce;
         GroupCoach.ReduceMotion=reduce;
+        LayoutCoach.ReduceMotion=reduce;
         Alerts.Boss.HealthCoach.ReduceMotion=reduce;
         Effects.EffectCoach.ReduceMotion=reduce;
         Effects.BoostCoach.ReduceMotion=reduce;
@@ -340,6 +370,7 @@ public partial class MainWindow : Window
         Profiles.ItemsSource = library.Profiles;
         Profiles.SelectedIndex = library.Selected;
         ProfileName.Text = Active.Name;
+        LayoutCoach.Update(Active,0,targetGuidePending || !Active.All.Any(l=>!l.IsGroup) ? LayoutHint : null);
         UpdateCoachMotion();
         Alerts.Boss.DisplayProfile=Active;
         Effects.UseProfile(Active.Alerts);

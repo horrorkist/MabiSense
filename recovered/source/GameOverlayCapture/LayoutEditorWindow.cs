@@ -56,6 +56,7 @@ internal partial class LayoutEditorWindow : Window
         Height=Math.Min(Height,SystemParameters.WorkArea.Height);
         SearchBox.Visibility=choices.Count>6?Visibility.Visible:Visibility.Collapsed;
         Search.TextChanged+=(_,_)=>Filter();
+        Targets.DropDownOpened+=(_,_)=>TargetCoach.HideFor(profile);
         Targets.SelectionChanged+=(_,_)=>{ if(!choosing && Targets.SelectedItem is Choice c) Select(c); };
         for(int i=0;i<6;i++)
         {
@@ -74,7 +75,7 @@ internal partial class LayoutEditorWindow : Window
         CloseDetail.Click+=(_,_)=>{ Inspect.IsChecked=false; Render(); };
         RaiseBar.Click+=(_,_)=>Render();
         Light.Click+=(_,_)=>Render();
-        Reduce.Click+=(_,_)=>{ Remember(); Result.ReduceMotion=Reduce.IsChecked==true; UseLegacy=false; Render(); };
+        Reduce.Click+=(_,_)=>{ Remember(); TargetCoach.ReduceMotion=Result.ReduceMotion=Reduce.IsChecked==true; UseLegacy=false; Render(); };
         Recommend.Click+=(_,_)=>Preset(false);
         Classic.Click+=(_,_)=>Preset(true);
         UndoButton.Click+=(_,_)=>Undo();
@@ -139,6 +140,7 @@ internal partial class LayoutEditorWindow : Window
 
     private void Select(Choice selection)
     {
+        if(current!=selection && TargetCoach.IsVisible) TargetCoach.HideFor(profile);
         lastEdit=null;
         current=selection;
         Search.Clear();
@@ -155,6 +157,7 @@ internal partial class LayoutEditorWindow : Window
         PlayOne.IsEnabled=selection.Layer==null;
         SimulateHide();
         Reduce.IsChecked=Result.ReduceMotion;
+        TargetCoach.ReduceMotion=Result.ReduceMotion;
         restoring=true;
         try
         {
@@ -237,7 +240,9 @@ internal partial class LayoutEditorWindow : Window
                 "클래식 카드 배치",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
         Remember();
         var preset=DisplaySettings.Recommended();
-        foreach(var choice in choices.Take(3)) Result.Items[choice.Key]=preset.Get(choice.Key);
+        if(!legacy)
+            foreach(var key in DisplaySettings.Kinds.Append("missing").Append("boost"))
+                Result.Items[key]=preset.Get(key);
         UseLegacy=legacy;
         if(legacy)
         {

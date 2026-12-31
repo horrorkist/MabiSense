@@ -56,7 +56,7 @@ internal static class DisplayChecks
     private static void LiveRegions(nint hwnd,Action<Window,string> snapshot,Action pump)
     {
         Check(DisplayGeometry.TryClient(hwnd,out var client),"live guide test client");
-        var profile=new GameProfile{Display=DisplaySettings.Recommended()};
+        var profile=new GameProfile{Display=DisplaySettings.Recommended(),Layers=GameProfile.Create().Layers};
         var hp=new RectData(650,500,102,31);
         var name=new RectData(235,500,260,31);
         var buffs=new RectData(33,130,200,170);
@@ -78,6 +78,21 @@ internal static class DisplayChecks
             Check(editor.PlayAll.IsVisible && editor.PlayOne.IsVisible && editor.SampleCount.IsVisible &&
                 editor.SampleCount.Text=="3개 연속","live editing defaults to staggered playback controls");
             snapshot(editor,"live-controls");
+            Check(editor.TargetCoach.IsVisible && editor.TargetCoach.Message.Text.Contains("선택") &&
+                editor.TargetCoach.Pulse.HasAnimatedProperties,"guide on first live target selection");
+            var placeholder=editor.Stage.Children.OfType<Grid>().Single(x=>Equals(x.Tag,"empty-group"));
+            Check(placeholder.Width==50 && placeholder.Height==50 && placeholder.IsHitTestVisible &&
+                Math.Abs(Canvas.GetLeft(placeholder)+25-client.Width*.5)<=.5 && profile.Layers.Single().Members.Count==0,
+                "unselected empty group shows clickable first cell at saved pivot");
+            var label=editor.Stage.Children.OfType<Border>().Single(x=>Equals(x.Tag,"empty-label"));
+            var caption=new Rect(Canvas.GetLeft(label),Canvas.GetTop(label),label.Width,label.Height);
+            var band=profile.Alerts.DebuffArea!.Box;
+            Check(!caption.IntersectsWith(new Rect(band.X,band.Y,band.Width,band.Height)) && !label.IsHitTestVisible,
+                "empty caption clears debuff region without blocking mouse");
+            editor.Targets.IsDropDownOpen=true;
+            pump();
+            Check(!editor.TargetCoach.IsVisible,"opening target picker dismisses guide");
+            editor.Targets.IsDropDownOpen=false;
             Viewbox[] Cards()=>editor.Stage.Children.OfType<Viewbox>().Where(v=>v.Child is NoticeVisual).ToArray();
             // Exercise the actual timer once, then drive the expiry boundaries
             // with explicit elapsed times so CI load cannot skip a transition.
@@ -137,9 +152,14 @@ internal static class DisplayChecks
             pump();
             Check(!surface.IsVisible && !Has("내 버프") && !editor.LiveGuides.IsVisible,"leaving live edit clears region outlines");
             Check(editor.PlayAll.IsVisible && editor.SampleCount.IsVisible,"window preview retains playback controls");
+            Check(Has("empty-group"),"unselected placeholder in window preview");
+            editor.Only.IsChecked=true;
+            editor.Only.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Check(!Has("empty-group"),"explicit selection-only view hides other groups");
             Click(editor.LiveButton);
             pump();
             Check(editor.LiveGuides.IsVisible && editor.PlayAll.IsVisible,"can re-enter game editing");
+            Check(!editor.TargetCoach.IsVisible && Has("empty-group"),"reentry keeps empty groups without repeating target guide");
             editor.Targets.SelectedIndex=3;
             pump();
             Check(Has("missing") && !editor.PlayOne.IsEnabled,"editable persistent missing-icon strip");
@@ -171,6 +191,19 @@ internal static class DisplayChecks
             Layout:{Columns:10,CellSize:50,Gap:0,Locked:true}} &&
             DisplaySettings.Kinds.All(k=>initial.Display?.Get(k)==DisplaySettings.Recommended().Get(k)) &&
             initial.Display?.Items.Count==3,"fresh install uses main and default alert layout");
+        var recommended=initial.Display!;
+        Check(recommended.Get("combat") is {Place:{Anchor:Pin.Top,Y:177},Style.Scale:100} &&
+            recommended.Get("buff") is {Place:{Anchor:Pin.Center,X:-280,Y:107},Style.Scale:60} &&
+            recommended.Get("debuff") is {Place:{Anchor:Pin.Bottom,X:416,Y:-142},Style.Scale:70} &&
+            recommended.Get("boost") is {Place:{Anchor:Pin.Center,X:261,Y:129},Style:{Shape:NoticeShape.Icon,Scale:70}} &&
+            recommended.Get("missing") is {Place:{Target:"boss",Y:-71},CellSize:40},"alert locations and sizes use the personalized preset");
+        var old=DisplaySettings.Draft(new GameProfile());
+        Check(old.Get("boost").Place.Y==-160 && old.Get("missing").CellSize==36,
+            "legacy profiles retain implicit HUD defaults");
+        firstRun.Save(startup);
+        var reloaded=firstRun.Load().Current.Display!;
+        Check(reloaded.Boost==recommended.Boost && reloaded.Missing==recommended.Missing,
+            "recommended HUD anchors survive save and reload");
         var alerts=initial.Alerts;
         Check(alerts.Dungeons.All(d=>d.Enabled) && BossPresets.Stages.All(s=>s.Events.All(p=>alerts.Pattern(s,p).Enabled)),
             "all dungeon and pattern alerts on for new profiles");
@@ -192,6 +225,12 @@ internal static class DisplayChecks
             !restored.Alerts.Debuffs.Enabled && !restored.Alerts.TuairimEnabled && !restored.Alerts.Debuffs.Rules[0].Alert.Enabled &&
             restored.Alerts.Debuffs.Rules.Single(r=>r.CatalogId==1176).Alert.Enabled,"saved alert switches survive reload");
         var sample=GameProfile.Create();
+        var emptyView=new LayoutEditorWindow(sample,0,"combat");
+        Open(emptyView,pump);
+        snapshot(emptyView,"empty-group");
+        Check(emptyView.Stage.Children.OfType<Grid>().Any(x=>Equals(x.Tag,"empty-group")) &&
+            !emptyView.TargetCoach.IsVisible,"empty group visible before selection and no live hint in virtual editor");
+        Click(emptyView.CancelButton);
         var mainGroup=sample.Layers.Single();
         mainGroup.Locked=false;
         var frame=new RectData(-1920,60,1920,1080);
@@ -207,7 +246,11 @@ internal static class DisplayChecks
         snapshot(groupView,"group-center");
         Click(groupView.Classic);
         Check(groupView.UseLegacy,"classic card preset");
+        groupView.Result.Items["boost"]=old.Get("boost");
+        groupView.Result.Items["missing"]=old.Get("missing");
         Click(groupView.Recommend);
+        Check(groupView.Result.Get("boost")==recommended.Boost && groupView.Result.Get("missing")==recommended.Missing,
+            "default button also restores boost and missing icons");
         Check(!groupView.UseLegacy && DisplaySettings.Kinds.All(k=>groupView.Result.Get(k)==sample.Display!.Get(k)) &&
             groupView.Result.Get(mainGroup.Id)==DisplaySettings.Capture(mainGroup),"default preset matches new profile and keeps capture layout");
         Click(groupView.UndoButton);
@@ -267,7 +310,7 @@ internal static class DisplayChecks
         string key=DisplaySettings.RuleKey(stage,pattern);
         layout.Overrides[key]=StylePatch.Between(basis,basis with {Scale=130,Template="{체력} · {행동}"});
         layout.Items["combat"]=layout.Get("combat") with {Style=basis with {FadeOut=650}};
-        Check(layout.Resolve("combat",key) is {Scale:130,FadeOut:650} && layout.Get("combat").Style.Scale==110,"sparse rule style inherits revised group fade");
+        Check(layout.Resolve("combat",key) is {Scale:130,FadeOut:650} && layout.Get("combat").Style.Scale==100,"sparse rule style inherits revised group fade");
         var effect=profile.Alerts.Buffs.Rules.First();
         layout.Overrides[effect.Id]=new(){Visible=false};
         profile.Display=layout;
@@ -387,6 +430,8 @@ internal static class DisplayChecks
         nint foreground=0;
         var main=new MainWindow(folder2,false,()=>foreground);
         Open(main,pump);
+        main.Targets.SelectedIndex=-1;
+        snapshot(main,"layout-guide");
         main.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>
         {
             var editor=main.OwnedWindows.OfType<LayoutEditorWindow>().Single();
@@ -422,6 +467,7 @@ internal static class DisplayChecks
             {
                 Check(!main.IsVisible && editor.IsVisible && editor.LiveGuides.IsVisible,
                     "opening from main defaults to game editing without covering the game");
+                Check(editor.TargetCoach.IsVisible && !main.TakeTargetGuide(),"first live entry consumed once after virtual editor");
                 var surface=Window.GetWindow(editor.Stage);
                 var panel=new WindowInteropHelper(editor).Handle;
                 var canvas=new WindowInteropHelper(surface).Handle;
@@ -454,6 +500,13 @@ internal static class DisplayChecks
         Check(main.IsVisible,"return to main after game editing");
         if(gameWindow.IsLoaded) gameWindow.Close();
         main.Close();
+        var secondMain=new MainWindow(folder2,false,()=>0);
+        Open(secondMain,pump);
+        Check(!secondMain.TakeTargetGuide(),"live entry guide stays completed after restart");
+        Click(secondMain.Manage);
+        Click(secondMain.ReplayTutorial);
+        Check(secondMain.TakeTargetGuide(),"tutorial replay re-enables target guide");
+        secondMain.Close();
         var follower=new Layer{Layout=new LayoutItem{Place=new(group.Id)}};
         profile.Layers.Add(follower);
         layout.Items["buff"]=layout.Get("buff") with {Place=new(group.Id)};

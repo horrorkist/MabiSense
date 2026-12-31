@@ -334,20 +334,22 @@ static class Program
         Click("EffectTab");
         main.Effects.BuffPage.IsSelected=true;
         Snapshot(main,"fresh-buffs");
-        Check(main.Effects.EffectCoach.Next is { IsVisible:true, Content:"다음  3/5" },"buffs automatic navigation");
+        Check(main.Effects.EffectCoach.Next is { IsVisible:true, Content:"다음  3/6" },"buffs automatic navigation");
         Check(main.Effects.AreaText.Text=="버프 영역 미지정","buff area missing label");
         main.Effects.DebuffPage.IsSelected=true;
         Snapshot(main,"fresh-debuffs");
-        Check(main.Effects.EffectCoach.Next is { IsVisible:true, Content:"다음  4/5" },"debuffs automatic navigation");
+        Check(main.Effects.EffectCoach.Next is { IsVisible:true, Content:"다음  4/6" },"debuffs automatic navigation");
         Check(main.Effects.AreaText.Text=="디버프 영역 미지정" && fresh.Alerts.Debuffs.Rules.Count(r=>r.Alert.Enabled)==7,
             "debuff area missing label and optional rules off");
         main.Effects.BoostPage.IsSelected=true;
         Snapshot(main,"fresh-tuairim");
-        Check(main.Effects.BoostCoach.Next is { IsVisible:true, Content:"완료" },"tuairim automatic navigation");
+        Check(main.Effects.BoostCoach.Next is { IsVisible:true, Content:"다음  5/6" },"tuairim automatic navigation");
         Check(!main.Alerts.Boss.Running && main.Effects.BoostRegion.Text=="투아림 영역 미지정","no scan when all regions are unset");
         Click("OverlayTab");
         Snapshot(main,"empty");
         Check(main.OverlayCoach.IsVisible,"empty profile shows first overlay coach");
+        Check(main.LayoutCoach.Next.IsVisible && main.LayoutCoach.Message.Text.Contains("오버레이 그룹") &&
+            main.LayoutCoach.Pulse.HasAnimatedProperties,"header layout coach on fresh profile");
         var overlayHint=main.OverlayCoach;
         Check(overlayHint.Message.Text.Contains("스킬 아이콘") && overlayHint.Message.Text.Contains("자동") &&
             overlayHint.Bubble.Background==main.FindResource("Accent"),"theme-colored skill hover guidance");
@@ -374,6 +376,8 @@ static class Program
         Next(main.Effects.EffectCoach,"버프 목록");
         Next(main.Effects.EffectCoach,"디버프");
         Next(main.Effects.BoostCoach,"투아림");
+        Check(main.LayoutCoach.Next.Content as string=="완료","last tutorial step points to layout button");
+        Next(main.LayoutCoach,"오버레이 그룹");
         Check(main.Settings.IsVisible && fresh.Alerts.Health==null,"new profile tutorial completes without requiring replay");
         Click("OverlayTab");
         Check(!overlayHint.Pulse.HasAnimatedProperties,"dismissed coach releases animation clock");
@@ -390,7 +394,7 @@ static class Program
         {
             Check(coach.Next.IsVisible && coach.Message.Text.Contains(step),"tutorial navigation "+step);
             Check(coach.Pulse.HasAnimatedProperties,"active tutorial pulses for "+step);
-            if(coach!=overlayHint)
+            if(coach!=overlayHint && coach!=main.LayoutCoach)
                 Check(coach.Bubble.Background is SolidColorBrush {Color:{R:197,G:34,B:53}} &&
                     coach.Pointer.Fill==coach.Bubble.Background && coach.Next.Foreground==coach.Bubble.Background,
                     "red coach and pointer for "+step);
@@ -409,6 +413,8 @@ static class Program
         Next(main.Effects.EffectCoach,"디버프");
         Check(main.Effects.BoostEnable.IsChecked==true,"new Tuairim switch on");
         Next(main.Effects.BoostCoach,"투아림");
+        Check(main.LayoutCoach.Next.Content as string=="완료","last tutorial step points to layout button");
+        Next(main.LayoutCoach,"오버레이 그룹");
         Check(main.Settings.IsVisible && fresh.Layers.Count==1 && fresh.Alerts.Health==null,"tutorial completes without setup changes");
         Field<TextBox>("ProfileName").Text="기본 전투";
         Click("RenameProfile");

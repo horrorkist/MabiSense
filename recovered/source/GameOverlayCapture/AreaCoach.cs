@@ -13,7 +13,8 @@ internal partial class AreaCoach : UserControl
     private readonly ConditionalWeakTable<object,object> dismissed=new();
     private object? current;
     private string? automatic;
-    private int step;
+    private const int Steps=6;
+    private int step=-1;
     private bool replay;
     internal event Action<int>? Advance;
     private bool reduceMotion;
@@ -82,7 +83,7 @@ internal partial class AreaCoach : UserControl
         DockPanel.SetDock(Next,narrow?Dock.Bottom:Dock.Right);
         Next.HorizontalAlignment=HorizontalAlignment.Right;
         Next.Margin=narrow?new Thickness(0,5,0,0):new Thickness(8,0,0,0);
-        Next.Content=step==5?"완료":$"다음  {step}/5";
+        Next.Content=step==0?"확인":step==Steps?"완료":$"다음  {step}/{Steps}";
         Next.Visibility=Visibility.Visible;
     }
 
@@ -95,15 +96,19 @@ internal partial class AreaCoach : UserControl
 
     private void NextHint(object sender,RoutedEventArgs e)
     {
-        int next=step+1;
+        int completed=step;
         CloseHint(sender,e);
-        Advance?.Invoke(next);
+        if(completed>0) Advance?.Invoke(completed+1);
     }
 
     internal void HideFor(object context)
     {
         if(!dismissed.TryGetValue(context,out _)) dismissed.Add(context,new object());
-        if(current==context && !replay) Visibility=Visibility.Collapsed;
+        if(current==context)
+        {
+            EndTour();
+            Visibility=Visibility.Collapsed;
+        }
     }
 
     private void CloseHint(object sender,RoutedEventArgs e)

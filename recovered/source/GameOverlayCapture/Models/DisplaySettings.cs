@@ -206,7 +206,30 @@ public sealed class DisplaySettings
         return Overrides.TryGetValue(ruleKey,out var patch) ? patch.Apply(basis) : basis;
     }
 
-    internal static DisplaySettings Recommended() => new() {Items=Kinds.ToDictionary(k=>k,Default)};
+    // New profiles and explicit resets only. Keep the original fallbacks above for
+    // existing profiles where an unchanged HUD position was serialized as null.
+    internal static DisplaySettings Recommended()
+    {
+        var preset=new DisplaySettings();
+        void Lane(string key,Placement place,int scale)
+        {
+            var item=Default(key);
+            preset.Items[key]=item with
+            {
+                Place=place,
+                Style=item.Style with {Scale=scale,Opacity=90,FontSize=22,IconSize=48,Shadow=false}
+            };
+        }
+        // Use the nearest vertical anchor so the lower lanes follow window height.
+        Lane("combat",new("client",Pin.Top,Pin.Top,5,177),100);
+        Lane("buff",new("client",Pin.Center,Pin.Top,-280,107),60);
+        Lane("debuff",new("client",Pin.Bottom,Pin.Top,416,-142),70);
+        var boost=Default("boost");
+        preset.Boost=boost with {Place=new("client",Pin.Center,Pin.Center,261,129),
+            Style=boost.Style with {Scale=70,Shape=NoticeShape.Icon}};
+        preset.Missing=Default("missing") with {Place=new("boss",Pin.Top,Pin.Bottom,0,-71),CellSize=40};
+        return preset;
+    }
     internal DisplaySettings Copy() => new(){Missing=Missing,Boost=Boost,Items=new(Items),Overrides=new(Overrides),Groups=new(Groups),Routes=new(Routes),ReduceMotion=ReduceMotion};
 
     internal static LayoutItem Capture(Layer layer) =>
@@ -218,7 +241,7 @@ public sealed class DisplaySettings
 
     internal static DisplaySettings Draft(GameProfile profile)
     {
-        var draft=profile.Display?.Copy()??Recommended();
+        var draft=profile.Display?.Copy()??new DisplaySettings();
         foreach(var key in Kinds) draft.Items.TryAdd(key,Default(key));
         draft.Items["missing"]=draft.Get("missing");
         draft.Items["boost"]=draft.Get("boost");

@@ -21,6 +21,7 @@ internal partial class LayoutEditorWindow
     private readonly List<(Choice Choice,RectData Box)> hits=[];
     private readonly List<NoticeVisual> samples=[];
     private readonly List<RectData> occupied=[];
+    private readonly List<RectData> groupLabels=[];
     private IReadOnlyDictionary<string,RectData> captures=new Dictionary<string,RectData>();
     private bool visibleGame;
     private static readonly Brush dark=Backdrop(false),bright=Backdrop(true);
@@ -109,6 +110,7 @@ internal partial class LayoutEditorWindow
         Stage.Height=client.Height;
         Stage.Background=live!=null ? null : Light.IsChecked==true ? bright : dark;
         occupied.Clear();
+        groupLabels.Clear();
         rects.Clear();
         hits.Clear();
         Dimensions.Text=$"{(visibleGame ? "게임 창" : "가상 화면")}  ·  {client.Width} × {client.Height}  ·  {dpi:P0}";
@@ -128,7 +130,7 @@ internal partial class LayoutEditorWindow
             plate.Tag="nameplate";
             Put(plate,hp);
         }
-        if(bar!=null) occupied.Add(bar);
+        if(bar!=null || live==null || ShowNameplate.IsChecked==true) occupied.Add(hp);
         void Reserve(EffectArea? area)
         {
             if(area!=null && area.Width==client.Width && area.Height==client.Height)
@@ -137,11 +139,10 @@ internal partial class LayoutEditorWindow
         Reserve(profile.Alerts.DebuffArea);
         Reserve(profile.Alerts.Buffs.Area);
         captures=CaptureLayout.Project(profile,client,dpi,bar,Result.Items);
-        bool isolate=Only.IsChecked==true && play==null;
+        bool isolate=live==null && Only.IsChecked==true && play==null;
         foreach(var choice in choices.Where(c=>c.Layer!=null))
         {
             if(isolate && current!=choice) continue;
-            if(choice.Layer!.Source==null && current!=choice) continue;
             var bounds=captures[choice.Key];
             DrawCapture(choice,DisplayGeometry.Clamp(bounds,client));
         }
@@ -204,6 +205,11 @@ internal partial class LayoutEditorWindow
     private void DrawCapture(Choice choice,RectData r)
     {
         var layer=choice.Layer!;
+        if(layer.IsGroup && layer.Members.Count==0)
+        {
+            DrawEmptyGroup(choice,r);
+            return;
+        }
         var item=Result.Get(choice.Key);
         var cells=CaptureLayout.Tiles(layer,item);
         var panel=new Canvas{ClipToBounds=true,Background=Brushes.Transparent};
@@ -234,6 +240,37 @@ internal partial class LayoutEditorWindow
         if(panel.Children.Count==0) panel.Background=Brushes.SlateGray;
         if(layer.Hidden) panel.Opacity=.6;
         Put(panel,r,choice);
+    }
+
+    private void DrawEmptyGroup(Choice choice,RectData r)
+    {
+        // Use the projected first cell as the hit target, without creating a real member.
+        var fill=new SolidColorBrush(Color.FromArgb(224,24,44,61));
+        var cell=new Grid {Tag="empty-group",Children={
+            new Rectangle {Fill=fill,Stroke=Brushes.PaleTurquoise,StrokeThickness=Math.Min(2*dpi,r.Width*.08),
+                StrokeDashArray=new DoubleCollection{3,2},RadiusX=5,RadiusY=5},
+            new Path {Data=Geometry.Parse("M0,0 H8 V8 H0 Z M11,0 H19 V8 H11 Z M0,11 H8 V19 H0 Z M11,11 H19 V19 H11 Z"),
+                Stretch=Stretch.Uniform,Fill=Brushes.PaleTurquoise,Margin=new(r.Width*.28)}
+        }};
+        Put(cell,r,choice);
+        // Keep labels legible when the preview shrinks a high-resolution desktop.
+        double scale=live==null ? Math.Max(dpi,client.Width/960d) : dpi;
+        var label=new Border {Tag="empty-label",Background=fill,CornerRadius=new(5*scale),Padding=new(7*scale,3*scale,7*scale,3*scale),
+            Child=new TextBlock {Text=choice.Label+"  ·  빈 그룹",FontSize=13*scale,FontWeight=FontWeights.SemiBold,
+                Foreground=Brushes.White,TextTrimming=TextTrimming.CharacterEllipsis}};
+        label.Measure(new Size(Math.Min(230*scale,client.Width),double.PositiveInfinity));
+        int width=(int)Math.Ceiling(label.DesiredSize.Width), height=(int)Math.Ceiling(label.DesiredSize.Height);
+        int gap=(int)Math.Ceiling(10*dpi);
+        int x=r.X+(r.Width-width)/2,y=r.Y+(r.Height-height)/2;
+        RectData[] candidates=[
+            new(x,r.Y-height-gap,width,height),new(r.X+r.Width+gap,y,width,height),
+            new(x,r.Y+r.Height+gap,width,height),new(r.X-width-gap,y,width,height)
+        ];
+        var obstacles=occupied.Concat(captures.Values).Concat(groupLabels);
+        var box=candidates.Select(b=>DisplayGeometry.Clamp(b,client)).MinBy(b=>obstacles.Count(o=>
+            o.X<b.X+b.Width && o.X+o.Width>b.X && o.Y<b.Y+b.Height && o.Y+o.Height>b.Y))!;
+        groupLabels.Add(box);
+        Put(label,box);
     }
 
     private IEnumerable<string> PreviewLanes()
