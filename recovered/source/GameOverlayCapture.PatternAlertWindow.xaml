@@ -16,7 +16,7 @@
      <TextBlock Name="Location" Foreground="{DynamicResource OnDark}" FontSize="12"/>
      <DockPanel Name="EffectFields" Visibility="Collapsed" Margin="0,6,0,0">
       <Image Name="EffectIcon" Width="32" Height="32" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
-      <ComboBox Name="Condition" DockPanel.Dock="Right" Width="106" Margin="8,0,0,0" AutomationProperties.Name="알림 조건"/>
+      <ComboBox Name="Condition" DockPanel.Dock="Right" Width="140" Margin="8,0,0,0" AutomationProperties.Name="알림 조건"/>
       <TextBox Name="EffectName" MaxLength="24" AutomationProperties.Name="효과 이름" ToolTip="아이콘 이름" Foreground="{DynamicResource Ink}"/>
      </DockPanel>
      <TextBlock Name="Pattern" Foreground="White" FontSize="17" FontWeight="Bold" Margin="0,3,0,0"/>

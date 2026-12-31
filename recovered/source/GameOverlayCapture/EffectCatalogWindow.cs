@@ -25,7 +25,7 @@ public partial class EffectCatalogWindow : Window
     {
         InitializeComponent();
         this.boss=boss;
-        Heading.Text=Title=boss ? "보스 디버프 아이콘 등록" : "내 버프 아이콘 등록";
+        Heading.Text=Title=boss ? "보스 디버프 추가" : "내 버프 추가";
         var entries=EffectCatalog.All.Where(e=>e.Boss==boss).ToArray();
         choices=entries.Select(e=>new Choice(e,
             registered.FirstOrDefault(r=>EffectScan.SameIcon(r,e.Rule))?.Name,
@@ -66,11 +66,12 @@ public partial class EffectCatalogWindow : Window
         Next.IsEnabled=choice!=null && choice.Existing==null;
         Hint.Text=choice==null ? "목록에 없는 효과는 이전 화면에서 직접 캡처할 수 있습니다." :
             choice.Existing!=null ? $"‘{choice.Existing}’에 같은 모양이 이미 등록되어 있습니다. 기존 알람 설정을 확인하세요." :
+            choice.Effect.Id==63 ? "공격력 증가 아이콘입니다. 다른 효과와 그림이 비슷하니 게임에서 물리 공격력 강화 아이콘과 대조하세요." :
             choice.Similar.Length>0 ? $"아이콘만으로 {string.Join(", ",choice.Similar)} 효과와 구분하기 어렵습니다." :
             choice.Effect.Category=="개별 스킬 아이콘" ? "공통 효과로 표시되는 스킬입니다. 보스 바에 표시된 그림과 일치할 때만 선택하세요." :
             choice.Effect.Id is 1164 or 1165 or 1166 ? "여러 스킬이 공유하는 효과입니다. 스킬이나 시전자가 달라도 같은 아이콘을 감지합니다." :
             boss ? "보스마다 표시되는 효과가 다릅니다. 체력바 위 아이콘과 비교한 뒤 등록하세요." :
-            "알람 설정에서 이름, 적용·해제 조건과 소리를 선택하세요. 버프 목록 영역은 나중에 지정해도 됩니다.";
+            "알람 설정에서 이름, 알림 시점과 소리를 선택하세요. 버프 목록 영역은 나중에 지정해도 됩니다.";
     }
 
     private void DoubleClick(object sender,MouseButtonEventArgs e)

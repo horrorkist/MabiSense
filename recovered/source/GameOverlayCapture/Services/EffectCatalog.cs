@@ -11,7 +11,7 @@ namespace GameOverlayCapture.Services;
 internal sealed record CatalogEffect(bool Boss, int Id, string Category, EffectRule Rule, string Keywords)
 {
     public string Name => Rule.Name;
-    public string Detail => $"{Category}  ·  #{Id}";
+    public string Detail => $"{Category}  ·  #{Id}  ·  {Rule.Condition}";
     public BitmapSource Icon { get; } = Rule.Icon;
     private readonly string searchText = Normalize($"{Rule.Name} {Keywords} {Category}");
     private static string Normalize(string text) => new(text.Where(char.IsLetterOrDigit).ToArray());
@@ -29,6 +29,15 @@ internal static class EffectCatalog
 {
     private static readonly Lazy<CatalogEffect[]> entries = new(Load);
     internal static IReadOnlyList<CatalogEffect> All => entries.Value;
+
+    internal static EffectTiming Recommend(EffectRule rule,bool boss)
+    {
+        string name=rule.Name.Replace(" ","");
+        var match=All.FirstOrDefault(e=>e.Boss==boss && e.Name.Replace(" ","")==name);
+        if(match!=null) return match.Rule.When;
+        var candidates=All.Where(e=>e.Boss==boss && EffectScan.SameIcon(e.Rule,rule)).Select(e=>e.Rule.When).Distinct().ToArray();
+        return candidates.Length==1 ? candidates[0] : EffectTiming.Loss;
+    }
 
     private static Stream Open(string name) =>
         typeof(EffectCatalog).Assembly.GetManifestResourceStream("MabiSense.Conditions."+name)
@@ -55,7 +64,7 @@ internal static class EffectCatalog
                 icon.CopyPixels(pixels,64,0);
                 images.Add(imageId,pixels);
             }
-            result.Add(new(row[0]=="boss",id,row[2],new(row[3],16,16,pixels,new()),row[5]));
+            result.Add(new(row[0]=="boss",id,row[2],new(row[3],16,16,pixels,new(),Timing:Enum.Parse<EffectTiming>(row[6])),row[5]));
         }
         return result.ToArray();
     }

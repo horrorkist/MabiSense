@@ -41,7 +41,7 @@ public partial class EffectPanel : UserControl
     private MainWindow Main=>(MainWindow)Window.GetWindow(this);
     private EffectGroup Group=>boss ? settings.Debuffs : settings.Buffs;
     private EffectArea? Area=>boss ? settings.DebuffArea : settings.Buffs.Area;
-    private const string Tip="처음 상태는 알리지 않습니다. 적용은 연속 2회, 해제는 연속 3회 확인합니다.";
+    private const string Tip="만료 알람은 남은 시간이 화면에 표시될 때 동작합니다.";
 
     public EffectPanel()
     {
@@ -73,6 +73,7 @@ public partial class EffectPanel : UserControl
     private void OpenGroup()
     {
         RuleScroll.ScrollToTop();
+        Add.Content=boss?"＋ 디버프 추가":"＋ 버프 추가";
         Heading.Text=boss?"보스 디버프":"내 버프";
         Help.Text=boss?"보스 이름과 체력이 확인되는 동안 체력바 위의 검은 줄을 살핍니다. 던전 패턴 알람과 별도로 동작합니다.":
             "게임에서 버프 목록을 열고 반투명 창의 네 모서리에 맞춰 지정하세요. 목록을 옮기면 영역도 다시 지정하세요.";
@@ -209,7 +210,7 @@ public partial class EffectPanel : UserControl
         int number=1;
         string name;
         do { name=(boss?"디버프 ":"버프 ")+number++; } while(Group.Rules.Any(r=>r.Name==name));
-        Configure(captured with {Name=name},true);
+        Configure(captured with {Name=name,Timing=EffectCatalog.Recommend(captured,boss)},true);
     }
 
     private void ToggleRule(object sender,RoutedEventArgs e)
@@ -274,9 +275,15 @@ public partial class EffectPanel : UserControl
             {
                 var row=rows.FirstOrDefault(r=>r.Rule==sample.Rule);
                 row?.Show(sample.Present==null ? sample.State : tracker.Present==sample.Present ?
-                    sample.Present==true?"적용 중":"없음":"확인 중",sample.Score>0?$"유사도 {sample.Score}%":sample.State);
+                    sample.Present==true ? sample.Rule.When==EffectTiming.Expiry ? sample.TimeLabel : "적용 중" : "없음":"확인 중",sample.Score>0?$"유사도 {sample.Score}%":sample.State);
             }
-            if(fire) Notify(target.Handle,sample.Rule,sample.Boss,false);
+            if(fire)
+            {
+                var rule=sample.Rule;
+                if(rule.When==EffectTiming.Both)
+                    rule=rule with { Timing=sample.Present==true ? EffectTiming.Gain : EffectTiming.Loss };
+                Notify(target.Handle,rule,sample.Boss,false);
+            }
         }
     }
 

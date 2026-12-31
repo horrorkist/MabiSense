@@ -7,7 +7,12 @@ using GameOverlayCapture.Models;
 
 namespace GameOverlayCapture.Services;
 
-internal readonly record struct EffectSample(EffectRule Rule,bool Boss,string? Identity,bool? Present,int Score,string State);
+internal readonly record struct EffectSample(EffectRule Rule,bool Boss,string? Identity,bool? Present,int Score,string State,
+    int? Seconds=null,bool MinutesOnly=false)
+{
+    internal string TimeLabel=>Seconds is not int n ? "시간 대기" :
+        MinutesOnly ? $"{n/60}분" : n>=60 ? $"{n/60}분 {n%60}초" : $"{n}초";
+}
 
 // An unknown sample invalidates the baseline. Returning from a hidden panel or a
 // different target must not look like the old target just lost an effect.
@@ -16,6 +21,21 @@ internal sealed class EffectTracker
     private string? identity;
     private bool? confirmed;
     private int streak;
+    private bool warned;
+    private int? previousSeconds;
+    private bool ObserveTime(EffectSample sample)
+    {
+        int? seconds=sample.Present==true ? sample.Seconds : null;
+        var previous=previousSeconds;
+        previousSeconds=seconds;
+        if(streak==-3 || (seconds>30 && previous>30)) warned=false;
+        // Never estimate the deadline from an M label. Confirm the boundary twice,
+        // tolerating one or two unreadable seconds without alerting on a stale effect.
+        if(warned || sample.MinutesOnly || seconds is not (>=28 and <=30) ||
+           previous is not (>=28 and <=30) || seconds>previous || previous-seconds>1) return false;
+        warned=true;
+        return true;
+    }
     private long? last;
     internal bool? Present=>confirmed;
 
@@ -26,15 +46,20 @@ internal sealed class EffectTracker
         {
             streak=0;
             confirmed=null;
+            previousSeconds=null;
+            // Keep the last known boss across a brief OCR dropout.
+            if(sample.Identity!=null && sample.Identity!=identity) warned=false;
         }
-        identity=sample.Identity;
+        identity=sample.Identity??identity;
         last=now;
         if(sample.Present is not bool found) return false;
         streak=found ? Math.Max(0,streak)+1 : Math.Min(0,streak)-1;
-        if(streak is not (2 or -3)) return false;
         var before=confirmed;
-        confirmed=found;
-        return before.HasValue && before!=found && sample.Rule.OnGain==found;
+        bool transition=streak is 2 or -3;
+        if(transition) confirmed=found;
+        if(sample.Rule.When==EffectTiming.Expiry) return ObserveTime(sample);
+        return transition && before.HasValue && before!=found &&
+            (sample.Rule.When==EffectTiming.Both || (sample.Rule.When==EffectTiming.Gain)==found);
     }
 }
 
@@ -81,17 +106,20 @@ internal sealed class EffectScan
                     results.Add(new(rule,band.Boss,identity,null,0,reason??"영역이 작음"));
                     continue;
                 }
-                int score=Match(area,rule,pixels,stride,client,token);
+                int score=Match(area,rule,pixels,stride,client,token,out var position);
                 if(score<PresentScore && enlarged.TryGetValue(rule,out var variants))
                 {
                     foreach(var variant in variants)
                     {
-                        score=Math.Max(score,Match(area,variant,pixels,stride,client,token));
+                        int other=Match(area,variant,pixels,stride,client,token,out var location);
+                        if(other>score) {score=other;position=location;}
                         if(score>=PresentScore) break;
                     }
                 }
                 bool? found=score>=PresentScore ? true : score<=74 ? false : null;
-                results.Add(new(rule,band.Boss,identity,found,score,found==null?"유사 아이콘":"확인 중"));
+                var time=found==true && rule.When==EffectTiming.Expiry
+                    ? EffectTime.Read(pixels,stride,client,area,position,band.Boss) : default;
+                results.Add(new(rule,band.Boss,identity,found,score,found==null?"유사 아이콘":"확인 중",time.Seconds,time.MinutesOnly));
             }
         }
         return results.ToArray();
@@ -160,12 +188,13 @@ internal sealed class EffectScan
     private const int PresentScore=86;
     internal static bool SameIcon(EffectRule left,EffectRule right) =>
         left.Width==right.Width && left.Height==right.Height &&
-        Match(new(0,0,right.Width,right.Height),left,right.Pixels,right.Width,new(0,0,right.Width,right.Height),default)>=PresentScore;
+        Match(new(0,0,right.Width,right.Height),left,right.Pixels,right.Width,new(0,0,right.Width,right.Height),default,out _)>=PresentScore;
 
     // Pixel-aligned search over the entire band. Ignore the animated outside
     // border and lower-right counters. Reject unrelated positions cheaply.
-    private static int Match(RectData box,EffectRule rule,byte[] pixels,int stride,Int32Rect client,CancellationToken token)
+    private static int Match(RectData box,EffectRule rule,byte[] pixels,int stride,Int32Rect client,CancellationToken token,out Int32Rect position)
     {
+        position=default;
         int w=rule.Width,h=rule.Height;
         var icon=rule.Pixels;
         Span<int> offsets=stackalloc int[64];
@@ -221,7 +250,11 @@ internal sealed class EffectScan
                         if(++verifications>512) return 80;
                         error=Verify(at,error);
                     }
-                    if(error<best) best=error;
+                    if(error<best)
+                    {
+                        best=error;
+                        position=new(box.X+(at-first)/4,box.Y+y,w,h);
+                    }
                 }
                 if(best==0) return 100;
             }

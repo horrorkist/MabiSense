@@ -18,6 +18,7 @@ public partial class PatternAlertWindow : Window
     private readonly List<Choice> choices=[];
     private readonly BossPattern? pattern;
     private readonly EffectRule? effect;
+    private readonly bool debuff;
     internal EffectRule? EffectResult {get;private set;}
     private readonly AlertPreview player=new();
     private readonly int volume;
@@ -35,6 +36,7 @@ public partial class PatternAlertWindow : Window
     internal PatternAlertWindow(EffectRule rule,bool boss,int volume,List<AlertSound> sounds)
         : this(volume,sounds,boss?"tone/3":"tone/2","기본 알람음",rule.Alert,null,rule)
     {
+        debuff=boss;
         Title=boss?"보스 디버프 설정":"내 버프 설정";
         Location.Text=Title+"  ·  이름과 알림 조건";
         EffectIcon.Source=rule.Icon;
@@ -53,7 +55,7 @@ public partial class PatternAlertWindow : Window
         this.volume=volume;
         this.pattern=pattern;
         this.effect=effect;
-        Condition.ItemsSource=new[]{"해제 시","적용 시"};
+        Condition.ItemsSource=new[]{"해제 시","적용 시","적용·해제 시","만료 30초 전"};
         var fallback=sounds.Find(s=>s.Id.Equals(sound,StringComparison.OrdinalIgnoreCase));
         choices.Add(new(null,label,fallback?.Title??"파일 없음",fallback));
         choices.Add(new(PatternAlert.Silent,"소리 없음","화면만 표시",null));
@@ -70,7 +72,7 @@ public partial class PatternAlertWindow : Window
         player.Stop();
         EnabledBox.IsChecked=options.Enabled;
         Message.Text=pattern!=null?options.Action(pattern):options.Message??"";
-        Condition.SelectedIndex=effect?.OnGain==true ? 1:0;
+        Condition.SelectedIndex=(int)(effect?.When??EffectTiming.Loss);
         selected=choices.First(c=>string.Equals(c.Id,options.Sound,StringComparison.OrdinalIgnoreCase));
         Search.Clear();
         Filter(this,new RoutedEventArgs());
@@ -127,7 +129,7 @@ public partial class PatternAlertWindow : Window
     private void Restore(object sender,RoutedEventArgs e)
     {
         LoadOptions(PatternAlert.Default);
-        Condition.SelectedIndex=0;
+        if(effect!=null) Condition.SelectedIndex=(int)EffectCatalog.Recommend(effect,debuff);
     }
 
     private void Save(object sender,RoutedEventArgs e)
@@ -139,7 +141,7 @@ public partial class PatternAlertWindow : Window
         {
             string name=EffectName.Text.Trim();
             if(name.Length==0) { Status.Text="효과 이름을 입력하세요."; EffectName.Focus();return; }
-            EffectResult=effect with {Name=name,OnGain=Condition.SelectedIndex==1,Alert=Result};
+            EffectResult=effect with {Name=name,OnGain=Condition.SelectedIndex==1,Timing=(EffectTiming)Condition.SelectedIndex,Alert=Result};
         }
         DialogResult=true;
     }

@@ -20,7 +20,7 @@ public partial class BossNotice : Window
         slot=index;
         anchor=hwnd;
         until=Environment.TickCount64+3200;
-        Caption.Text=(demo?"시험  ·  ":"")+(boss?"보스 디버프":"내 버프")+"  /  "+(rule.OnGain?"적용":"해제");
+        Caption.Text=(demo?"시험  ·  ":"")+(boss?"보스 디버프":"내 버프")+"  /  "+rule.Condition;
         EffectImage.Source=rule.Icon;
         Pattern.Text=rule.Name;
         ActionText.Text=rule.Message;

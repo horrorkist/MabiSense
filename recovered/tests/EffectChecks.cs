@@ -28,6 +28,13 @@ internal static class EffectChecks
         for(int y=123;y<Math.Min(177,height);y++) for(int x=7;x<245;x++)
             pixels[y*width+x]=x>=14 && x<238 && y>=130 && y<170 ? 0x282830:0xBBBCC4;
         if(state=="off") return;
+        if(state=="expires")
+        {
+            var icon=EffectCatalog.All.Single(e=>e.Id==1138).Rule.Pixels;
+            for(int y=0;y<16;y++) Buffer.BlockCopy(icon,y*64,pixels,((y+139)*width+23)*4,64);
+            RedTime((x,y)=>pixels[(y+159)*width+23+x]=0xff0000,true);
+            return;
+        }
         int start=state=="move"?176:23;
         for(int y=0;y<16;y++) for(int x=0;x<16;x++)
             pixels[(y+139)*width+start+x]= Math.Abs(x-8)+Math.Abs(y-8)<5?0xE9FAFF:
@@ -37,7 +44,7 @@ internal static class EffectChecks
     internal static void Logic()
     {
         var catalog=EffectCatalog.All;
-        Check(catalog.Count(e=>!e.Boss)==116 && catalog.Count(e=>e.Boss)==39 &&
+        Check(catalog.Count(e=>!e.Boss)==138 && catalog.Count(e=>e.Boss)==47 &&
             catalog.Select(e=>e.Id).Distinct().Count()==catalog.Count && catalog.All(e=>e.Rule.Valid && e.Icon.IsFrozen),
             "packaged KR status names and 16px icons");
         Check(catalog.Where(e=>e.Boss && e.Matches("잿빛 연막술")).Select(e=>e.Id).SequenceEqual(new[]{1164,1165,351})
@@ -45,6 +52,16 @@ internal static class EffectChecks
         EffectRule Icon(int id)=>catalog.Single(e=>e.Id==id).Rule;
         Check(EffectScan.SameIcon(Icon(406),Icon(407)) && EffectScan.SameIcon(Icon(59),Icon(676)) &&
             !EffectScan.SameIcon(Icon(1186),Icon(1225)), "distinguish similar pet buffs and flag icon conflicts");
+        Check(new[]{192,193,680,511,177,63,1150,435,1040,1186,1225,645,406,407,408,1164,1165,1166,392,912,1138}
+            .All(id=>Icon(id).When==EffectTiming.Expiry) && Icon(59).When==EffectTiming.Both &&
+            catalog.Where(e=>e.Category=="아르카나").All(e=>e.Rule.When==EffectTiming.Expiry),"timed and toggle defaults");
+        var old=new AlertSettings();
+        old.Buffs.Rules.Add(Icon(59) with {Timing=null});
+        old.Buffs.Rules.Add(Icon(177) with {Timing=null,OnGain=true});
+        old.Buffs.Rules.Add(Icon(680) with {Timing=EffectTiming.Loss});
+        old.Normalize();
+        Check(old.Buffs.Rules.Select(r=>r.When).SequenceEqual(new[]{EffectTiming.Both,EffectTiming.Gain,EffectTiming.Loss}),
+            "migrate legacy defaults while keeping explicit conditions");
         var rule=new EffectRule("테스트",16,16,new byte[1024],new());
         var tracker=new EffectTracker();
         long clock=0;
@@ -62,8 +79,34 @@ internal static class EffectChecks
         Check(!Step(true)&&!Step(true)&&!Step(false,"A",1000)&&!Step(false)&&!Step(false),"stale frames discarded");
         rule=rule with {OnGain=true};
         Check(!Step(true)&&Step(true)&&!Step(true),"application rule fires only once");
+        rule=Icon(59);
+        tracker=new();
+        Check(!Step(false)&&!Step(false)&&!Step(false)&&!Step(true)&&Step(true)&&!Step(true)&&
+            !Step(false)&&!Step(false)&&Step(false)&&!Step(false),"mana shield gain and loss once each");
+        tracker=new();
+        bool Time(int? seconds,string name="B",bool minutes=false) =>
+            tracker.Observe(new(Icon(1164),true,name,true,100,"",seconds,minutes),clock+=200);
+        Check(!Time(240,minutes:true)&&!Time(32)&&!Time(30)&&!Time(31)&&!Time(30)&&Time(30)
+            &&!Time(29)&&!Time(null)&&!Time(29)&&!Time(29),"stable deadline with no repeat or spurious early warning");
+        Check(!tracker.Observe(new(Icon(1164),true,null,null,0,""),clock+=200) && !Time(29) && !Time(29),
+            "no duplicate expiry after a missed boss name");
+        Check(!Time(120)&&!Time(120)&&!Time(31)&&!Time(29)&&Time(28),"re-arm refreshed duration and tolerate dropped 30");
+        Check(!Time(30,"C")&&!Time(30,"D")&&!Time(null,"D")&&!Time(14,"D")&&!Time(14,"D"),
+            "different boss, unreadable timer and short remaining duration are silent");
         var area=EffectArea.Above(new(new(2076,1971,102,30),3840,2160,new(1659,1971,261,30)));
         Check(area?.Box==new RectData(1657,1930,523,36),"derive debuff band from boss frame");
+    }
+
+    private static void RedTime(Action<int,int> put,bool boss)
+    {
+        string[] digits=["####...###..","...##.#...#.","...##.#...#.","...#..#...#.",".###..#...#.","...##.#...#.","...##.#...#.","...##.#...#.","####...###.."];
+        string[] unit=boss ? ["....","....","....",".###","#...","###.","...#","...#","###."] :
+            ["...##....",".........",".######..",".....#...","...###...","###...##.","....#....","....#....","#########"];
+        for(int y=0;y<9;y++)
+        {
+            string line=digits[y]+unit[y];
+            for(int x=0;x<line.Length;x++) if(line[x]=='#') put(x,y-(x>=12 && !boss ? 1 : 0));
+        }
     }
 
     // Optional local reference frame, never copied into the repository.
@@ -74,10 +117,32 @@ internal static class EffectChecks
         var pixels=new byte[width*height*4];
         image.CopyPixels(pixels,width*4,0);
         var settings=new AlertSettings();
-        var bar=BossBarDetector.Find(image,new(1500,1880,840,140),default).First();
+        var bar=BossBarDetector.Find(image,new(1500,height-265,840,200),default).First();
         RectData Box(Int32Rect r)=>new(r.X,r.Y,r.Width,r.Height);
         settings.Health=new(Box(bar.Hp),width,height,Box(bar.Label));
         Console.WriteLine("Debuffs "+settings.DebuffArea?.Box);
+        if(width==3818 && height==1998)
+        {
+            settings.Buffs.Area=new(new(445,778,300,360),width,height);
+            settings.Buffs.Enabled=settings.Debuffs.Enabled=true;
+            EffectRule Timed(int id)=>EffectCatalog.All.Single(e=>e.Id==id).Rule with {Timing=EffectTiming.Expiry};
+            settings.Buffs.Rules=new[]{177,612,1150,435}.Select(Timed).ToList();
+            settings.Debuffs.Rules=new[]{1164,1165,1166,392,426,912,1094,1138}.Select(Timed).ToList();
+            var scan2=new EffectScan(settings,width,height);
+            EffectSample[] Frame()=>scan2.Read(pixels,width,new(0,0,width,height),new(null,"",100,"",0,"고목의 페타크"),default);
+            var rows=Frame();
+            Check(rows.All(s=>s.Present==true) && rows.Take(4).Select(s=>s.Seconds).SequenceEqual(new int?[]{481,157,1478,1483}),
+                "reference: 8m01, 2m37, 24m38, 24m43");
+            Check(rows.Skip(4).Select(s=>s.Seconds).SequenceEqual(new int?[]{240,240,240,540,240,540,null,240})
+                && rows.Count(s=>s.MinutesOnly)==7,"reference: eight aligned boss icons, seven M labels and one blank");
+            for(int y=1789;y<1803;y++) for(int x=1653;x<1671;x++)
+                Array.Fill(pixels,(byte)80,(y*width+x)*4,3);
+            RedTime((x,y)=>{int i=((1792+y)*width+1654+x)*4;pixels[i]=pixels[i+1]=0;pixels[i+2]=255;},true);
+            var changed=Frame();
+            Check(changed[4].Seconds==30 && !changed[4].MinutesOnly && changed[5].Seconds==240,
+                "synthetic 30s under first icon doesn't leak to neighboring 4M");
+            return;
+        }
         var suggested=EffectRegion.Refine(image,new(435,768,320,284));
         Check(suggested==new Int32Rect(445,778,300,264),"snap 4K buff window "+suggested);
         settings.Buffs.Area=new(new(445,778,300,264),width,height);
@@ -110,6 +175,15 @@ internal static class EffectChecks
         settings.Debuffs.Rules=EffectCatalog.All.Where(e=>e.Boss && e.Category=="공통 효과").Select(e=>e.Rule).ToList();
         scan=new EffectScan(settings,width,height);
         Check(Read().All(s=>s.Present==!s.Boss),"packaged buffs on 4K reference and empty boss area");
+        var durations=Read();
+        Check(durations[2].Seconds==1204 && durations[3].Seconds==252 && durations[4].Seconds==32 && durations[5].Seconds==32,
+            "reference: minutes and two adjacent red 32s buff labels");
+        var clean=(byte[])pixels.Clone();
+        for(int y=959;y<975;y++) for(int x=704;x<734;x++) Array.Fill(pixels,(byte)70,(y*width+x)*4,3);
+        RedTime((x,y)=>{int i=((962+y)*width+709+x)*4;pixels[i]=pixels[i+1]=0;pixels[i+2]=255;},false);
+        var timed=Read();
+        Check(timed[4].Seconds==30 && timed[5].Seconds==32,"synthetic red Korean 30s stays on matched buff row");
+        pixels=clean;
         foreach(int i in Enumerable.Range(0,7))
         {
             int top=i<6?863+i*24:1017;
@@ -233,7 +307,10 @@ internal static class EffectChecks
                     {
                         var dialog=Application.Current.Windows.OfType<PatternAlertWindow>().SingleOrDefault();
                         if(dialog==null) return;
-                        completed=dialog.EffectName.Text==EffectCatalog.All.Single(e=>e.Id==id).Name;
+                        var option=EffectCatalog.All.Single(e=>e.Id==id);
+                        completed=dialog.EffectName.Text==option.Name && dialog.Condition.SelectedIndex==(int)option.Rule.When;
+                        if(id==1164) snapshot(dialog,"expiry-settings");
+                        if(id==59) snapshot(dialog,"toggle-settings");
                         if(completed) dialog.Apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                         else dialog.Close();
                     },DispatcherPriority.ContextIdle);
@@ -262,12 +339,12 @@ internal static class EffectChecks
             Check(panel.IsVisible && panel.Pick.IsEnabled,"buff page shares overlay target");
             Check(panel.Add.IsEnabled && !panel.CaptureIcon.IsEnabled,"catalog before region selection");
             FromCatalog("마나 실드",59,"buff-catalog");
-            Check(profile.Buffs.Area==null && profile.Buffs.Rules.Single().Name=="마나실드","register before capture");
+            Check(profile.Buffs.Area==null && profile.Buffs.Rules.Single().Name=="마나실드" && profile.Buffs.Rules[0].When==EffectTiming.Both,"register before capture");
             FromCatalog("#676",676,null,true);
             profile.Buffs.Rules.Clear();
             panel.DebuffPage.IsSelected=true; pump();
             FromCatalog("연막",1164,"debuff-catalog");
-            Check(profile.Debuffs.Rules.Single().Name=="방어/보호 감소" && profile.Health==null,"debuff catalog without HP");
+            Check(profile.Debuffs.Rules.Single().Name=="방어/보호 감소" && profile.Health==null && profile.Debuffs.Rules[0].When==EffectTiming.Expiry,"debuff catalog without HP");
             var catalogExport=Path.Combine(work,"catalog.json");
             ProfileService.Export((GameProfile)main.Profiles.SelectedItem,catalogExport);
             Check(store.ReadProfile(catalogExport).Alerts.Debuffs.Rules.Single().Pixels.SequenceEqual(
@@ -326,6 +403,21 @@ internal static class EffectChecks
             Check(panel.DebuffPage.IsSelected && !tabs.IsVisible,"remember debuff selection");
             Click(main.AlertTab);
             Check(tabs.Boss.IsVisible && !panel.IsVisible && tabs.Dungeons.SelectedIndex==1,"remember dungeon selection");
+
+            tabs.Boss.Stop();
+            var clover=EffectCatalog.All.Single(e=>e.Id==1138).Rule with {Alert=new(true,PatternAlert.Silent)};
+            profile.Debuffs.Rules[0]=clover;
+            Click(main.EffectTab);
+            panel.BuffPage.IsSelected=true;
+            panel.DebuffPage.IsSelected=true;
+            pump();
+            Scene("expires","브론타나스");
+            tabs.Boss.RefreshRule();
+            Wait(()=>Status("30초") && ActiveNotice(clover.Name),"red 30s boss countdown triggers expiry notice");
+            var expiry=Application.Current.Windows.OfType<BossNotice>().Single(n=>n.IsVisible && n.Pattern.Text==clover.Name);
+            Check(expiry.Caption.Text.Contains("만료 30초 전"),"expiry notice caption");
+            snapshot(expiry,"expiry-notice");
+            snapshot(main,"expiry-live");
         }
         finally {main.Close();process.StandardInput.Close();process.WaitForExit(5000);}
     }

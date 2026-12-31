@@ -61,7 +61,7 @@ public partial class RegionPickerWindow : Window
         iconBand=area;
         effectArea=area==null;
         if(area!=null) RenderOptions.SetBitmapScalingMode(Scene,BitmapScalingMode.NearestNeighbor);
-        PickerHeading.Text=title+(area==null?" 영역 지정":" 아이콘 등록");
+        PickerHeading.Text=title+(area==null?" 영역 지정":" 직접 캡처");
         Purpose.Text=area==null?"목록 전체를 테두리에 맞춰 선택":"효과 아이콘 하나만 선택";
         Shortcuts.Text="드래그  영역 선택    ·    F5  화면 갱신    ·    Enter  확정";
         Suggest.IsChecked=effectArea;

@@ -26,11 +26,13 @@ public sealed record EffectArea(RectData Box,int Width,int Height)
     }
 }
 
+public enum EffectTiming { Loss, Gain, Both, Expiry }
+
 public sealed record EffectRule(string Name,int Width,int Height,byte[] Pixels,
-    PatternAlert Alert,bool OnGain=false)
+    PatternAlert Alert,bool OnGain=false,EffectTiming? Timing=null)
 {
     internal bool Valid => !string.IsNullOrWhiteSpace(Name) && Name.Length<=24 && Alert!=null &&
-        Width is >=8 and <=80 && Height is >=8 and <=80 && Pixels?.Length==Width*Height*4;
+        (Timing==null || Enum.IsDefined(Timing.Value)) && Width is >=8 and <=80 && Height is >=8 and <=80 && Pixels?.Length==Width*Height*4;
     [JsonIgnore] public BitmapSource Icon
     {
         get
@@ -40,9 +42,16 @@ public sealed record EffectRule(string Name,int Width,int Height,byte[] Pixels,
             return image;
         }
     }
-    [JsonIgnore] public string Condition => OnGain ? "적용 시" : "해제 시";
-    [JsonIgnore] public string Message => string.IsNullOrWhiteSpace(Alert.Message) ?
-        (OnGain ? "효과가 적용되었습니다" : "다시 적용하세요") : Alert.Message;
+    [JsonIgnore] public EffectTiming When => Timing ?? (OnGain ? EffectTiming.Gain : EffectTiming.Loss);
+    [JsonIgnore] public string Condition => When switch
+    {
+        EffectTiming.Gain=>"적용 시", EffectTiming.Both=>"적용·해제 시", EffectTiming.Expiry=>"만료 30초 전", _=>"해제 시"
+    };
+    [JsonIgnore] public string Message => !string.IsNullOrWhiteSpace(Alert.Message) ? Alert.Message : When switch
+    {
+        EffectTiming.Gain=>"효과가 적용되었습니다", EffectTiming.Both=>"적용과 해제를 모두 알립니다",
+        EffectTiming.Expiry=>"곧 만료됩니다. 효과를 갱신하세요", _=>"효과가 해제되었습니다"
+    };
 }
 
 public sealed class EffectGroup
@@ -51,10 +60,17 @@ public sealed class EffectGroup
     public EffectArea? Area {get;set;}
     public List<EffectRule> Rules {get;set;}=[];
     internal bool Active => Enabled && Rules.Any(r=>r.Alert.Enabled);
-    internal void Normalize()
+    internal void Normalize(bool boss)
     {
         Rules??=[];
         if(Rules.Count>24 || Rules.Any(r=>r==null || !r.Valid) || Area is {Valid:false})
             throw new System.IO.InvalidDataException("등록된 버프 또는 디버프 영역과 아이콘을 확인하세요.");
+        // Migrate legacy loss defaults once. Never override explicit selections or legacy gain rules.
+        for(int i=0;i<Rules.Count;i++)
+        {
+            var rule=Rules[i];
+            if(rule.Timing==null)
+                Rules[i]=rule with { Timing=rule.OnGain ? EffectTiming.Gain : Services.EffectCatalog.Recommend(rule,boss) };
+        }
     }
 }

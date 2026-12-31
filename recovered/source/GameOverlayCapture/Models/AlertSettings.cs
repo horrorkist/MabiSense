@@ -41,8 +41,8 @@ public sealed class AlertSettings
     {
         Volume = Math.Clamp(Volume, 0, 100);
         Patterns ??= new();
-        (Buffs??=new()).Normalize();
-        (Debuffs??=new()).Normalize();
+        (Buffs??=new()).Normalize(false);
+        (Debuffs??=new()).Normalize(true);
         var defaults = new AlertSettings();
         Glenn ??= defaults.Glenn;
         Bri ??= defaults.Bri;
