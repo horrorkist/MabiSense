@@ -35,11 +35,11 @@ public sealed class TargetWindowService : IDisposable
     internal bool IsActive(nint hwnd)=>foreground==hwnd || foregroundPid==Environment.ProcessId;
     public event Action? Changed;
 
-    private readonly Func<nint> readForeground;
+    internal Func<nint> ReadForeground { get; }
 
     public TargetWindowService(Func<nint>? foregroundProvider=null)
     {
-        readForeground = foregroundProvider ?? NativeMethods.GetForegroundWindow;
+        ReadForeground = foregroundProvider ?? NativeMethods.GetForegroundWindow;
         timer.Tick += (_,_) => Poll(false);
         timer.Start();
     }
@@ -55,7 +55,7 @@ public sealed class TargetWindowService : IDisposable
             candidates = null;
             nextSearch = Environment.TickCount64 + 1600;
         }
-        foreground = readForeground();
+        foreground = ReadForeground();
         NativeMethods.GetWindowThreadProcessId(foreground, out foregroundPid);
         Changed?.Invoke();
     }

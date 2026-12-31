@@ -13,7 +13,9 @@ namespace GameOverlayCapture;
 
 internal partial class LayoutEditorWindow
 {
-    private readonly DispatcherTimer watch=new(){Interval=TimeSpan.FromMilliseconds(220)};
+    private readonly DispatcherTimer watch=new(){Interval=TimeSpan.FromMilliseconds(120)};
+    private readonly Func<nint> readForeground;
+    private readonly uint clientPid;
     private Window? live;
     private Rect normalBounds;
     private WindowState formerState;
@@ -21,6 +23,9 @@ internal partial class LayoutEditorWindow
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(nint hwnd,nint after,int x,int y,int width,int height,uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetWindow(nint hwnd,uint command);
 
     private void SetLive(bool enabled)
     {
@@ -72,10 +77,9 @@ internal partial class LayoutEditorWindow
             };
             live.PreviewKeyDown+=EditorKey;
             live.Closed+=LiveClosed;
-            live.Show();
-            PositionSurface();
             watch.Tick+=TrackClient;
             watch.Start();
+            TrackClient(null,EventArgs.Empty);
         }
         else if(live!=null)
         {
@@ -103,6 +107,7 @@ internal partial class LayoutEditorWindow
             WindowState=formerState;
             PreviewBox.Child=Stage;
             ReadClient();
+            SetPanelVisible(true);
         }
         if(UseLegacy){LegacyEntries();ShowValues();}
         Render();
@@ -113,6 +118,29 @@ internal partial class LayoutEditorWindow
         if(live==null)return;
         var hwnd=new WindowInteropHelper(live).Handle;
         SetWindowPos(hwnd,new WindowInteropHelper(this).Handle,client.X,client.Y,client.Width,client.Height,0x10);
+    }
+
+    private void SetPanelVisible(bool visible)
+    {
+        var hwnd=new WindowInteropHelper(this).Handle;
+        if(NativeMethods.IsWindowVisible(hwnd)==visible) return;
+        // Window.Hide() would end the modal ShowDialog session and discard the draft.
+        // Toggle only the HWND, without activating the panel or changing its z-order.
+        const uint keepBoundsAndFocus=0x0001|0x0002|0x0004|0x0010;
+        const uint show=0x0040,hide=0x0080;
+        SetWindowPos(hwnd,0,0,0,0,0,keepBoundsAndFocus|(visible?show:hide));
+    }
+
+    private bool EditingForeground()
+    {
+        var foreground=readForeground();
+        if(foreground==clientHandle) return true;
+        if(foreground==0 || live==null) return false;
+        // Keep the session interactive while using its controls or a confirmation.
+        const uint owner=4; // GW_OWNER
+        var panel=new WindowInteropHelper(this).Handle;
+        return foreground==panel || foreground==new WindowInteropHelper(live).Handle ||
+            GetWindow(foreground,owner)==panel;
     }
 
     private void LiveClosed(object? sender,EventArgs e)
@@ -127,27 +155,44 @@ internal partial class LayoutEditorWindow
         if(live==null)return;
         live.Closed-=LiveClosed;
         ((Viewbox)live.Content).Child=null;
-        if(live.IsVisible)live.Close();
+        live.Close();
         live=null;
     }
 
     private void TrackClient(object? sender,EventArgs e)
     {
         if(live==null)return;
-        if(WindowState==WindowState.Minimized || !DisplayGeometry.TryClient(clientHandle,out RectData game) ||
-            !NativeMethods.IsWindowVisible(clientHandle))
+        if(WindowState==WindowState.Minimized || NativeMethods.GetWindowThreadProcessId(clientHandle,out var pid)==0 ||
+            pid!=clientPid)
         {
             SetLive(false);
             Status.Text="편집 중인 배치를 가상 화면으로 옮겼습니다.";
             return;
         }
+        if(!EditingForeground() || !NativeMethods.IsWindowVisible(clientHandle) ||
+            !DisplayGeometry.TryClient(clientHandle,out var game))
+        {
+            EndDrag(false);
+            if(live.IsVisible) live.Hide();
+            SetPanelVisible(false);
+            return;
+        }
         double scale=CoordinateService.Scale(clientHandle);
-        if(client==game && dpi==scale)return;
-        EndDrag(true);
-        client=game;
-        dpi=scale;
-        PositionSurface();
-        if(UseLegacy){LegacyEntries();ShowValues();}
-        Render();
+        bool changed=client!=game || dpi!=scale;
+        if(changed)
+        {
+            EndDrag(true);
+            client=game;
+            dpi=scale;
+            if(UseLegacy){LegacyEntries();ShowValues();}
+            Render();
+        }
+        SetPanelVisible(true);
+        if(!live.IsVisible)
+        {
+            live.Show();
+            PositionSurface();
+        }
+        else if(changed) PositionSurface();
     }
 }

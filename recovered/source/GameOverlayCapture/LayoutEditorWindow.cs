@@ -38,9 +38,11 @@ internal partial class LayoutEditorWindow : Window
     internal DisplaySettings Result { get; private set; }
     internal bool UseLegacy { get; private set; }
 
-    internal LayoutEditorWindow(GameProfile source,nint hwnd,string selectedKey)
+    internal LayoutEditorWindow(GameProfile source,nint hwnd,string selectedKey,Func<nint>? foregroundProvider=null)
     {
         clientHandle=hwnd;
+        readForeground=foregroundProvider??Native.NativeMethods.GetForegroundWindow;
+        Native.NativeMethods.GetWindowThreadProcessId(hwnd,out clientPid);
         // Keep source layers untouched even while simulating a disappearing middle slot.
         profile=new() { Layers=ProfileService.Copy(source.Layers), Alerts=source.Alerts };
         Result=DisplaySettings.Draft(source);

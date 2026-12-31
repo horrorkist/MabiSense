@@ -247,7 +247,7 @@ public partial class MainWindow : Window
         Alerts.Boss.Notices.ClearMissing();
         try
         {
-            var editor=new LayoutEditorWindow(profile,game?.Handle??0,key){Owner=this};
+            var editor=new LayoutEditorWindow(profile,game?.Handle??0,key,manager.Targets.ReadForeground){Owner=this};
             ConfigureScrolling(editor);
             bool hideMain=game!=null && NativeMethods.IsWindowVisible(game.Handle) &&
                 DisplayGeometry.TryClient(game.Handle,out _);

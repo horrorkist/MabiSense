@@ -7,8 +7,10 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using System.Windows.Automation;
+using System.Windows.Interop;
 using GameOverlayCapture;
 using GameOverlayCapture.Models;
+using GameOverlayCapture.Native;
 using GameOverlayCapture.Services;
 
 internal static class DisplayChecks
@@ -30,6 +32,16 @@ internal static class DisplayChecks
     }
 
     private static void Click(Button button)=>button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    private static void WaitUntil(Func<bool> condition,Action pump,string label)
+    {
+        long deadline=Environment.TickCount64+2000;
+        while(!condition() && Environment.TickCount64<deadline)
+        {
+            System.Threading.Thread.Sleep(15);
+            pump();
+        }
+        Check(condition(),label);
+    }
     private static void Open(Window window,Action pump)
     {
         window.WindowStartupLocation=WindowStartupLocation.Manual;
@@ -50,7 +62,7 @@ internal static class DisplayChecks
         var buffs=new RectData(33,130,200,170);
         profile.Alerts.Health=new(hp,client.Width,client.Height,name);
         profile.Alerts.Buffs.Area=new(buffs,client.Width,client.Height);
-        var editor=new LayoutEditorWindow(profile,hwnd,"debuff");
+        var editor=new LayoutEditorWindow(profile,hwnd,"debuff",()=>hwnd);
         Open(editor,pump);
         try
         {
@@ -134,7 +146,14 @@ internal static class DisplayChecks
             snapshot(Window.GetWindow(editor.Stage),"missing-placement");
             editor.Targets.SelectedIndex=4;
             pump();
-            Check(Has("투아림") && editor.PlayOne.IsEnabled,"gauge guide follows boost selection");
+            Check(client.Y!=0 && Matches("투아림",TuairimGauge.Region(null,client.Width,client.Height)!) &&
+                editor.PlayOne.IsEnabled,"default gauge guide matches scan at nonzero game origin");
+            var custom=new RectData(390,300,80,32);
+            profile.Alerts.TuairimArea=new(custom,client.Width+100,client.Height+60);
+            editor.ShowRegions.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Check(Matches("투아림",custom with {X=340,Y=270}) && profile.Alerts.TuairimArea.Box==custom,
+                "custom gauge guide uses resized crop without moving saved coordinates");
+            snapshot(Window.GetWindow(editor.Stage),"live-tuairim");
             Click(editor.PlayOne);
             Check(Cards().Length==1 && ((NoticeVisual)Cards()[0].Child).Pattern.Text=="투아림 부스트",
                 "selectable boost playback");
@@ -302,7 +321,8 @@ internal static class DisplayChecks
             savedHud.Alerts.TuairimEnabled && savedHud.Alerts.TuairimThreshold==87 && savedHud.Alerts.TuairimArea==hudProfile.Alerts.TuairimArea,
             "HUD placements and gauge crop round trip without changing classic alerts");
         var folder2=Path.Combine(folder,"draft-profile");
-        var main=new MainWindow(folder2,false);
+        nint foreground=0;
+        var main=new MainWindow(folder2,false,()=>foreground);
         Open(main,pump);
         main.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>
         {
@@ -329,6 +349,7 @@ internal static class DisplayChecks
         var gameWindow=new Window{Width=1050,Height=720};
         Open(gameWindow,pump);
         var handle=new System.Windows.Interop.WindowInteropHelper(gameWindow).Handle;
+        foreground=handle;
         main.Targets.ItemsSource=new[]{new Target(handle,(uint)Environment.ProcessId,"Game","","","")};
         main.Targets.SelectedIndex=0;
         main.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>
@@ -338,6 +359,29 @@ internal static class DisplayChecks
             {
                 Check(!main.IsVisible && editor.IsVisible && editor.LiveGuides.IsVisible,
                     "opening from main defaults to game editing without covering the game");
+                var surface=Window.GetWindow(editor.Stage);
+                var panel=new WindowInteropHelper(editor).Handle;
+                var canvas=new WindowInteropHelper(surface).Handle;
+                bool Visible()=>NativeMethods.IsWindowVisible(panel) && NativeMethods.IsWindowVisible(canvas);
+                bool Hidden()=>!NativeMethods.IsWindowVisible(panel) && !NativeMethods.IsWindowVisible(canvas);
+                editor.Targets.SelectedIndex=4;
+                editor.ShowNameplate.IsChecked=false;
+                foreground=new WindowInteropHelper(main).Handle;
+                WaitUntil(Hidden,pump,"background hides live panel and guides together");
+                foreground=handle;
+                WaitUntil(Visible,pump,"returning to the game restores both HWNDs");
+                Check(editor.Targets.SelectedIndex==4 && editor.ShowNameplate.IsChecked==false &&
+                    !main.IsVisible && Window.GetWindow(editor.Stage)==surface,"foreground switch preserves modal edit session");
+                foreground=panel;
+                gameWindow.WindowState=WindowState.Minimized;
+                WaitUntil(Hidden,pump,"minimized game suspends editing without a virtual window");
+                gameWindow.WindowState=WindowState.Normal;
+                WaitUntil(Visible,pump,"live controls can take focus while editing");
+                foreground=0;
+                WaitUntil(Hidden,pump,"second focus loss hides the session");
+                gameWindow.Close();
+                WaitUntil(()=>NativeMethods.IsWindowVisible(panel) && !editor.LiveGuides.IsVisible &&
+                    !editor.Topmost && !surface.IsVisible,pump,"closing a suspended game recovers draft in normal editor");
             }
             catch(Exception ex){error=ex;}
             finally {editor.Close();}
@@ -345,7 +389,7 @@ internal static class DisplayChecks
         Click(main.EditDisplay);
         if(error!=null) throw error;
         Check(main.IsVisible,"return to main after game editing");
-        gameWindow.Close();
+        if(gameWindow.IsLoaded) gameWindow.Close();
         main.Close();
         var follower=new Layer{Layout=new LayoutItem{Place=new(group.Id)}};
         profile.Layers.Add(follower);
