@@ -16,14 +16,14 @@
     <Button DockPanel.Dock="Right" Name="RefreshButton" Click="Refresh" Content="화면 갱신   F5"/>
     <Button DockPanel.Dock="Right" Click="Cancel" Background="#15253A" Content="취소" Margin="0,0,10,0"/>
     <Image Name="Mark" Source="/MabiSense;component/assets/MabiSense.png" RenderOptions.BitmapScalingMode="HighQuality" Height="36" Width="36" Margin="0,0,12,0"/>
-    <TextBlock Text="영역 지정" FontWeight="Bold" FontSize="19" VerticalAlignment="Center"/>
+    <TextBlock Name="PickerHeading" Text="영역 지정" FontWeight="Bold" FontSize="19" VerticalAlignment="Center"/>
     <TextBlock Name="Label" Style="{StaticResource Sub}" Margin="18,0,8,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
    </DockPanel>
   </Border>
   <Border DockPanel.Dock="Bottom" Background="#15253A" Padding="22,12">
    <DockPanel>
-    <TextBlock DockPanel.Dock="Right" Foreground="#8CA7C1" Text="확정 후 실시간 표시"/>
-    <TextBlock Text="드래그  직접 선택      ·      Tab  추천 비교      ·      방향키  1px 이동      ·      Enter  확정      ·      Esc  취소" Style="{StaticResource Sub}"/>
+    <TextBlock Name="Purpose" DockPanel.Dock="Right" Foreground="#8CA7C1" Text="확정 후 실시간 표시"/>
+    <TextBlock Name="Shortcuts" Text="드래그  직접 선택      ·      Tab  추천 비교      ·      방향키  1px 이동      ·      Enter  확정      ·      Esc  취소" Style="{StaticResource Sub}"/>
    </DockPanel>
   </Border>
   <Border DockPanel.Dock="Right" Background="#15253A" Width="280" Padding="20,14,20,16">
@@ -34,7 +34,10 @@
       <TextBlock Text="미리보기" FontSize="17" FontWeight="Bold"/>
      </DockPanel>
      <Border BorderBrush="#344B62" BorderThickness="1" Margin="0,14,0,14" Background="#091520" CornerRadius="9" Height="154" Padding="12">
-      <Image Name="Crop" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+      <DockPanel>
+       <Image Name="NameCrop" DockPanel.Dock="Top" Height="40" Margin="0,0,0,8" Visibility="Collapsed" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+       <Image Name="Crop" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+      </DockPanel>
      </Border>
      <CheckBox Name="Suggest" Foreground="#F4FAFF" Content="영역 추천" IsChecked="True" VerticalContentAlignment="Center" Click="Changed"/>
      <Border Background="#20364E" Padding="12" CornerRadius="8" Margin="0,10,0,16">

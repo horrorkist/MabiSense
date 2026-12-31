@@ -22,7 +22,7 @@ public partial class RegionPickerWindow : Window
     RectI? manual, suggestion, hover;
     Point? drag;
     bool applied,typing,invalid;
-    RectI? Selected=>applied?suggestion:manual;
+    RectI? Selected=>applied?suggestion:manual??AutoPreview;
     RectI? Display=>Selected??hover;
     bool IsSquare=>Square.IsChecked==true;
     double Scale=>source==null?1:Math.Min(Stage.ActualWidth/source.PixelWidth,Stage.ActualHeight/source.PixelHeight);
@@ -34,18 +34,19 @@ public partial class RegionPickerWindow : Window
     private CancellationTokenSource? capture;
     private bool analysisFailed;
     public RectData? Result { get; private set; }
-    public bool Ready => source != null && detector != null;
+    public bool Ready => source != null && (finder==null ? detector != null : scanned);
 
     public RegionPickerWindow(Target target,bool lockSquare)
     {
         InitializeComponent();
+        PreviewMouseDown += PointerScroll.KeepPosition;
         this.target=target;
         Square.IsChecked=lockSquare;
         Width=Math.Min(Width,SystemParameters.WorkArea.Width);
         Height=Math.Min(Height,SystemParameters.WorkArea.Height);
         Label.Text=target.Title;
         Loaded+=Refresh;
-        Closed+=(_,_)=>capture?.Cancel();
+        Closed+=(_,_)=>{ capture?.Cancel(); refine?.Cancel(); };
     }
 
     private void Cancel(object sender,RoutedEventArgs e) => Close();
@@ -61,6 +62,8 @@ public partial class RegionPickerWindow : Window
         RefreshButton.IsEnabled=false;
         source=null;
         detector=null;
+        candidates=[];
+        scanned=false;
         Scene.Source=null;
         Loading.Visibility=Visibility.Visible;
         Loading.Text="대상 창을 불러오는 중입니다…";
@@ -75,6 +78,11 @@ public partial class RegionPickerWindow : Window
             Label.Text=$"{target.Title}   ·   {bitmap.PixelWidth} × {bitmap.PixelHeight} px";
             RefreshButton.IsEnabled=true;
             Paint();
+            if(finder!=null)
+            {
+                await ScanBossAsync(bitmap,token);
+                return;
+            }
             if ((long)bitmap.PixelWidth*bitmap.PixelHeight>20000000)
             {
                 analysisFailed=true;
@@ -109,6 +117,7 @@ public partial class RegionPickerWindow : Window
             else
             {
                 analysisFailed=true;
+                scanned=true;
                 if(!invalid) Paint();
             }
         }
@@ -125,10 +134,11 @@ public partial class RegionPickerWindow : Window
 
     void Select(RectI rect)
     {
+        refine?.Cancel();
         manual=rect;
         hover=null;
         applied=invalid=false;
-        suggestion=Suggest.IsChecked==true?detector?.Suggest(rect.X+rect.Width/2,rect.Y+rect.Height/2,rect,IsSquare):null;
+        suggestion=Suggest.IsChecked==true?SuggestAt(rect.X+rect.Width/2,rect.Y+rect.Height/2,rect):null;
         if(suggestion==manual) suggestion=null;
         Paint();
     }
@@ -136,6 +146,13 @@ public partial class RegionPickerWindow : Window
     void Changed(object sender,RoutedEventArgs e)
     {
         if(source==null) return;
+        if(finder!=null && manual is RectI original)
+        {
+            Select(original);
+            if(Suggest.IsChecked==true) RefineBoss(original);
+            Surface.Focus();
+            return;
+        }
         if(Selected is RectI r)
         {
             if(IsSquare) r.Width=r.Height=Math.Min(r.Width,r.Height);
@@ -147,7 +164,9 @@ public partial class RegionPickerWindow : Window
 
     void Reset(object sender,RoutedEventArgs e)
     {
+        refine?.Cancel();
         manual=suggestion=hover=null;
+        if(finder!=null && Suggest.IsChecked==true && candidates.Length!=0) hover=candidates[0].Box;
         applied=invalid=false;
         drag=null;
         Surface.ReleaseMouseCapture();
@@ -157,6 +176,15 @@ public partial class RegionPickerWindow : Window
 
     void Toggle(object sender,RoutedEventArgs e)
     {
+        if(Refining) return;
+        if(AutoPreview is RectI preview)
+        {
+            int index=Array.FindIndex(candidates,c=>c.Box==preview);
+            if(index>=0) hover=candidates[(index+1)%candidates.Length].Box;
+            Paint();
+            Surface.Focus();
+            return;
+        }
         if(invalid||suggestion==null) return;
         applied=!applied;
         Paint();
@@ -165,7 +193,7 @@ public partial class RegionPickerWindow : Window
 
     void Finish(object sender,RoutedEventArgs e)
     {
-        if(invalid || source==null || Selected is not RectI r) return;
+        if(invalid || Refining || source==null || Selected is not RectI r) return;
         if(!NativeMethods.GetClientRect(target.Handle,out var client) ||
            client.Width!=source.PixelWidth || client.Height!=source.PixelHeight ||
            NativeMethods.IsIconic(target.Handle) || NativeMethods.GetWindowThreadProcessId(target.Handle,out uint pid)==0 || pid!=target.Pid)
@@ -204,7 +232,7 @@ public partial class RegionPickerWindow : Window
         else if(source==null) return;
         else if(e.Key==Key.Enter) Finish(this,new());
         else if(Keyboard.FocusedElement is TextBox) return;
-        else if(e.Key==Key.Tab && suggestion!=null) Toggle(this,new());
+        else if(e.Key==Key.Tab && (suggestion!=null || AutoPreview!=null)) Toggle(this,new());
         else if(Selected is RectI r && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
         {
             int step=Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)?10:1;
@@ -249,26 +277,29 @@ public partial class RegionPickerWindow : Window
         }
         else if(manual==null&&Suggest.IsChecked==true&&!invalid)
         {
-            var found=Inside(p)?detector?.Suggest((int)p.X,(int)p.Y,null,IsSquare):null;
+            var found=Inside(p)?SuggestAt((int)p.X,(int)p.Y,null):null;
+            if(finder!=null && found==null) return;
             if(hover!=found) {hover=found;Paint();}
         }
     }
     void Leave(object sender,MouseEventArgs e)
     {
-        if(drag==null&&hover!=null) {hover=null;Paint();}
+        if(finder==null && drag==null&&hover!=null) {hover=null;Paint();}
     }
     void End(object sender,MouseButtonEventArgs e)
     {
         if(source==null || Scale<=0) return;
         var p=ToPixel(e.GetPosition(Surface));
         if(drag is Point a && (a-p).Length<3 && Inside(p) && Suggest.IsChecked==true &&
-            detector?.Suggest((int)p.X,(int)p.Y,null,IsSquare) is RectI box) Select(box);
+            SuggestAt((int)p.X,(int)p.Y,null) is RectI box) Select(box);
+        else if(drag!=null && manual is RectI drawn && finder!=null && Suggest.IsChecked==true)
+            RefineBoss(drawn);
         drag=null;
         Surface.ReleaseMouseCapture();
     }
     void Resized(object sender,SizeChangedEventArgs e) { if(source!=null&&!invalid) Paint(); }
 
-    void Outline(RectI r,bool recommended)
+    void Outline(RectI r,bool recommended,bool secondary=false)
     {
         double w=r.Width*Scale,h=r.Height*Scale;
         double x=LeftPad+r.X*Scale,y=TopPad+r.Y*Scale;
@@ -281,7 +312,16 @@ public partial class RegionPickerWindow : Window
         }
         var border=new Rectangle { Width=w+4,Height=h+4,Stroke=brush,StrokeThickness=2 };
         if(recommended) border.StrokeDashArray=new DoubleCollection{3,2};
+        if(secondary) border.Opacity=.52;
         Add(border,x-2,y-2);
+        if(!secondary && recommended && (AutoPreview==r || SelectedName==r))
+        {
+            int index=Array.FindIndex(candidates,c=>c.Box==r);
+            string caption=SelectedName==r ? "이름" : SelectedName!=null ? "체력" : $"추천 {index+1}";
+            Add(new Border{Background=brush,CornerRadius=new(4),Padding=new(7,2,7,2),
+                Child=new TextBlock{Text=caption,FontWeight=FontWeights.Bold,Foreground=BrushOf("#102737")}},
+                Math.Clamp(x-2,0,Math.Max(0,Stage.ActualWidth-66)),y>31?y-28:y+h+5);
+        }
         if(recommended) return;
         foreach(double px in new[]{x-1,x+w+1})
             foreach(double py in new[]{y-1,y+h+1})
@@ -303,13 +343,17 @@ public partial class RegionPickerWindow : Window
         XTextBox.IsEnabled=YTextBox.IsEnabled=WidthTextBox.IsEnabled=HeightTextBox.IsEnabled=source!=null;
         Square.IsEnabled=Suggest.IsEnabled=ResetButton.IsEnabled=source!=null;
         Surface.Children.Clear();
-        if(Selected is RectI s) Outline(s,false);
+        if(finder!=null && Suggest.IsChecked==true && manual==null && !invalid)
+            foreach(var other in candidates)
+                if(other.Box!=hover) Outline(other.Box,true,true);
+        if(Selected is RectI s && AutoPreview==null) Outline(s,false);
         if((manual==null?hover:applied?null:suggestion) is RectI candidate) Outline(candidate,true);
         Crop.Source=source!=null && Display is RectI c?new CroppedBitmap(source,c):null;
         SizeLabel.Text=Display is RectI b?$"{b.Width} × {b.Height} px":"";
         Confirm.IsEnabled=Selected!=null&&!invalid;
         Compare.IsEnabled=suggestion!=null&&!invalid;
         Compare.Content=applied?"직접 선택으로 복귀   Tab":"추천 적용   Tab";
+        if(finder!=null) { PaintBoss(); return; }
         Hint.Text=analysisFailed?"추천을 사용할 수 없습니다. 직접 드래그하세요.":Suggest.IsChecked!=true?"직접 선택 모드입니다.":detector==null?"이미지 경계를 분석하고 있습니다.":
             applied?"추천 영역을 적용했습니다. 다시 누르면 원래 선택으로 돌아갑니다.":
             suggestion is RectI box?$"추천   {box.Width} × {box.Height} px\n점선 안의 영역과 비교해 보세요.":

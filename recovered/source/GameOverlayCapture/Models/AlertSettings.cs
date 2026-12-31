@@ -1,29 +1,118 @@
 using System;
+using System.Linq;
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
+using GameOverlayCapture.Services;
 
 namespace GameOverlayCapture.Models;
 
 public sealed class AlertSettings
 {
+    // v0.9.1 stored one shared OCR configuration. Move it to its original dungeon on load.
+    [JsonPropertyName("Boss"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BossSettings? LegacyBoss { get; set; }
+    public HealthRegion? Health { get; set; }
+    public string SelectedDungeon { get; set; } = "글렌 베르나";
     public int Volume { get; set; } = 25;
     public DungeonAlert Glenn { get; set; } = new() { Sound = "tone/1" };
     public DungeonAlert Bri { get; set; } = new() { Sound = "tone/2" };
     public DungeonAlert Tala { get; set; } = new() { Sound = "tone/3" };
+
+    // Stage IDs include the difficulty. Repeated pattern titles within a fight
+    // are distinguished by the nominal threshold, independent of OCR offsets.
+    public Dictionary<string,PatternAlert> Patterns { get; set; } = new();
+
+    internal PatternAlert Pattern(BossStage stage,BossPattern pattern) =>
+        Patterns.GetValueOrDefault($"{stage.Id}/{pattern.Hp}") ?? PatternAlert.Default;
+
+    internal void SetPattern(BossStage stage,BossPattern pattern,PatternAlert value)
+    {
+        string key=$"{stage.Id}/{pattern.Hp}";
+        if(value==PatternAlert.Default) Patterns.Remove(key);
+        else Patterns[key]=value;
+    }
 
     [JsonIgnore] public DungeonAlert[] Dungeons => [Glenn, Bri, Tala];
 
     public void Normalize()
     {
         Volume = Math.Clamp(Volume, 0, 100);
+        Patterns ??= new();
         var defaults = new AlertSettings();
-        if (string.IsNullOrWhiteSpace(Glenn?.Sound)) Glenn = defaults.Glenn;
-        if (string.IsNullOrWhiteSpace(Bri?.Sound)) Bri = defaults.Bri;
-        if (string.IsNullOrWhiteSpace(Tala?.Sound)) Tala = defaults.Tala;
+        Glenn ??= defaults.Glenn;
+        Bri ??= defaults.Bri;
+        Tala ??= defaults.Tala;
+        if (string.IsNullOrWhiteSpace(Glenn.Sound)) Glenn.Sound = defaults.Glenn.Sound;
+        if (string.IsNullOrWhiteSpace(Bri.Sound)) Bri.Sound = defaults.Bri.Sound;
+        if (string.IsNullOrWhiteSpace(Tala.Sound)) Tala.Sound = defaults.Tala.Sound;
+        foreach (var dungeon in Dungeons) dungeon.Boss ??= new();
+        if (LegacyBoss is { } legacy)
+        {
+            legacy.Stage = CurrentStage(legacy.Stage);
+            var stage = BossPresets.Stages.FirstOrDefault(s => s.Id == legacy.Stage)
+                ?? BossPresets.Stages.First(s => s.Id == "b2");
+            legacy.Stage = stage.Id;
+            stage.Alert(this).Boss = legacy;
+            SelectedDungeon = stage.Dungeon;
+            LegacyBoss = null;
+        }
+        Glenn.Boss.Stage = CurrentStage(Glenn.Boss.Stage)=="g-w2" ? "g-w2" : "g-w1";
+        if(Tala.Boss.Stage!="t-h") Tala.Boss.Stage="t-n";
+        // Prefer the last active dungeon when older profiles contain several HP crops.
+        var selected = BossPresets.Stages.FirstOrDefault(s => s.Dungeon == SelectedDungeon)?.Alert(this);
+        foreach (var dungeon in Dungeons.OrderByDescending(d => d == selected))
+        {
+            var boss = dungeon.Boss;
+            if (boss.LegacyHpArea is {} area) Health ??= new(area,boss.ClientWidth,boss.ClientHeight);
+            boss.LegacyHpArea = null;
+            boss.ClientWidth = boss.ClientHeight = 0;
+        }
     }
+
+    private static string CurrentStage(string stage) => stage switch
+    {
+        "g-e1" or "g-n1" => "g-w1",
+        "g-e2" or "g-n2" => "g-w2",
+        _ => stage
+    };
 }
 
-public sealed class DungeonAlert
+public sealed record PatternAlert(bool Enabled=true,string? Sound=null,string? Message=null)
 {
-    public bool Enabled { get; set; }
+    public static readonly PatternAlert Default=new();
+    public const string Silent="silent";
+    public string SoundId(DungeonAlert dungeon)=>string.IsNullOrEmpty(Sound) ? dungeon.Sound : Sound;
+    internal string Action(BossPattern pattern)=>string.IsNullOrWhiteSpace(Message) ? pattern.Action : Message;
+}
+
+public sealed record HealthRegion(RectData Area,int ClientWidth,int ClientHeight,
+    [property: JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] RectData? NameArea=null);
+
+public sealed class BossSettings
+{
+    public string Stage { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int ClientWidth { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int ClientHeight { get; set; }
+    [JsonPropertyName("HpArea"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RectData? LegacyHpArea { get; set; }
+}
+
+public sealed class DungeonAlert : System.ComponentModel.INotifyPropertyChanged
+{
+    public BossSettings Boss { get; set; } = new();
+    private bool enabled;
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    public bool Enabled
+    {
+        get => enabled;
+        set
+        {
+            if (enabled == value) return;
+            enabled=value;
+            PropertyChanged?.Invoke(this,new(nameof(Enabled)));
+        }
+    }
     public string Sound { get; set; } = "";
 }

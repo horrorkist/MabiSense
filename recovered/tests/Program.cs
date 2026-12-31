@@ -42,6 +42,14 @@ static class Program
         try
         {
             var app = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+            if (args is ["--ocr"])
+            {
+                Directory.CreateDirectory(dir);
+                Console.WriteLine(dir);
+                BossChecks.Run();
+                BossChecks.Live(dir,StartTarget,Snapshot,Pump);
+                return 0;
+            }
             if (args.Length>0)
             {
                 RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
@@ -81,17 +89,24 @@ static class Program
                 var timeout = new DispatcherTimer { Interval=TimeSpan.FromSeconds(30) };
                 timeout.Tick += (_,_)=>app.Shutdown();
                 timeout.Start();
-                System.Threading.Tasks.Task.Run(Console.ReadLine).ContinueWith(_=>app.Dispatcher.InvokeAsync(app.Shutdown));
+                if(args[0].StartsWith("BossFixture")) BossChecks.Fixture(w,app);
+                else System.Threading.Tasks.Task.Run(Console.ReadLine).ContinueWith(_=>app.Dispatcher.InvokeAsync(app.Shutdown));
                 return app.Run();
             }
             Directory.CreateDirectory(dir);
             Console.WriteLine(dir);
             var a = new Target(10,11,"Same","Class","path","process");
             Check(TargetWindowService.Match(new Layer { TargetWindowTitle="Same",GamePath="path" },[a,a with {Handle=20}])==null,"ambiguous targets stay disconnected");
+            Check(TargetWindowService.SelectGame("",[a,a],null)==a &&
+                TargetWindowService.SelectGame("",[a,a with {Handle=20}],null)==null &&
+                TargetWindowService.SelectGame("path",[],[a,a with {Handle=20}])==null &&
+                TargetWindowService.SelectGame("path",[a with {Path="other"}],[a])==a,"unique overlay or linked game only");
             Storage();
             LayerNameChecks.Run();
             ReorderChecks.Run();
             AlertChecks.Run(dir, Snapshot, Pump);
+            BossChecks.Run();
+            BossChecks.Live(dir,StartTarget,Snapshot,Pump);
             Screen();
             ConnectionTest();
             Console.WriteLine("ALL CHECKS PASSED");
@@ -189,6 +204,9 @@ static class Program
             Check(((GameProfile)profiles.SelectedItem!).GamePath==target.Path && target.Path.Length>0,"link game executable");
             Click("Manage");
             Field<ComboBox>("Targets").SelectedItem=target;
+            Click("AlertTab");
+            Check(main.Alerts.Boss.GameTarget?.Handle==target.Handle,"reuse selected overlay window");
+            Click("OverlayTab");
             Field<CheckBox>("Square").IsChecked=true;
             void WithPicker(Action<RegionPickerWindow> action)
             {
@@ -256,6 +274,10 @@ static class Program
             {
                 try
                 {
+                    Field<ComboBox>("Targets").SelectedIndex=-1;
+                    Click("AlertTab");
+                    Check(main.Alerts.Boss.GameTarget?.Handle==target.Handle,"connected overlays disambiguate two game windows");
+                    Click("OverlayTab");
                     Click("Manage");
                     Click("Manage");
                     var targets=Field<ComboBox>("Targets");

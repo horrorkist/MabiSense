@@ -34,7 +34,7 @@ internal static class WindowSnapshot
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out RECT rect, int size);
 
-    private static IDirect3DDevice CreateDevice()
+    internal static IDirect3DDevice CreateDevice()
     {
         // BGRA-capable hardware device, with WARP for systems without hardware acceleration.
         int hr = D3D11CreateDevice(0,1,0,32,0,0,7,out var d3d,0,0);
@@ -55,7 +55,7 @@ internal static class WindowSnapshot
         }
     }
 
-    private static GraphicsCaptureItem Item(nint hwnd)
+    internal static GraphicsCaptureItem Item(nint hwnd)
     {
         var factory=GraphicsCaptureItem.As<IGraphicsCaptureItemInterop>();
         var iid=new Guid("79C3F95B-31F7-4EC2-A464-632EF5D30760");
@@ -64,7 +64,7 @@ internal static class WindowSnapshot
         finally { if(ptr!=0) Marshal.Release(ptr); }
     }
 
-    private static Int32Rect ClientArea(nint hwnd,int width,int height)
+    internal static Int32Rect ClientArea(nint hwnd,int width,int height)
     {
         POINT origin=new();
         if(!NativeMethods.GetClientRect(hwnd,out var client) || !NativeMethods.ClientToScreen(hwnd,ref origin)

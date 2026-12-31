@@ -19,7 +19,7 @@
    </DockPanel>
   </Border>
   <DockPanel DockPanel.Dock="Bottom" Margin="24,0,24,14">
-   <TextBlock Text="v0.8" DockPanel.Dock="Right" Foreground="#61738A"/>
+   <TextBlock Text="v0.9.14" DockPanel.Dock="Right" Foreground="#61738A"/>
    <Ellipse Width="7" Height="7" Fill="#0A907B" Margin="0,0,8,0"/>
    <TextBlock Name="Feedback" Foreground="#42566D" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
   </DockPanel>

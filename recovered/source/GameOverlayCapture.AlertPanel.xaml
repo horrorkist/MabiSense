@@ -1,66 +1,77 @@
-<UserControl x:Class="GameOverlayCapture.AlertPanel"
+<UserControl x:Class="GameOverlayCapture.AlertPanel" xmlns:local="clr-namespace:GameOverlayCapture"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
  <UserControl.Resources>
   <ResourceDictionary>
    <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Theme.xaml"/></ResourceDictionary.MergedDictionaries>
-   <Style x:Key="Toggle" TargetType="CheckBox">
+   <Style x:Key="Difficulty" TargetType="RadioButton">
+    <Setter Property="FontSize" Value="12"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
-     <StackPanel Orientation="Horizontal" Background="Transparent">
-      <TextBlock x:Name="State" Text="끔" VerticalAlignment="Center" Foreground="#607086" Margin="0,0,7,0" FontSize="12"/>
-      <Border Name="Track" Width="36" Height="21" CornerRadius="11" Background="#94A6B9" Padding="3">
-       <Ellipse Name="Thumb" Height="15" Width="15" HorizontalAlignment="Left" Fill="White"/>
-      </Border>
-     </StackPanel>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+     <Border Name="Tab" CornerRadius="6" Background="#EDF2F7" Padding="6,5">
+      <ContentPresenter TextElement.FontWeight="SemiBold" HorizontalAlignment="Center"/>
+     </Border>
      <ControlTemplate.Triggers>
-      <Trigger Property="IsChecked" Value="True">
-       <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
-       <Setter TargetName="Track" Property="Background" Value="#08756C"/>
-       <Setter TargetName="State" Property="Text" Value="켬"/>
-       <Setter TargetName="State" Property="Foreground" Value="#08756C"/>
-      </Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tab" Property="Background" Value="#DCECEB"/></Trigger>
+      <Trigger Property="IsChecked" Value="True"><Setter TargetName="Tab" Property="Background" Value="#08756C"/><Setter Property="Foreground" Value="White"/></Trigger>
      </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
    </Style>
   </ResourceDictionary>
  </UserControl.Resources>
  <Grid>
-  <Grid.ColumnDefinitions><ColumnDefinition Width="306"/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
-  <Border Style="{StaticResource Card}">
-   <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel>
-     <TextBlock Text="던전별 알람" Style="{StaticResource Title}"/>
-     <TextBlock Text="자동 감지 준비 중 · 설정과 미리듣기만 가능" Style="{StaticResource Hint}" Margin="0,6,0,13"/>
-     <ListBox Name="Dungeons" SelectionChanged="DungeonChanged" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="던전 선택">
-      <ListBox.ItemTemplate>
-       <DataTemplate>
-        <DockPanel Margin="0,6">
-         <CheckBox Style="{StaticResource Toggle}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0"
-            AutomationProperties.Name="{Binding Name, StringFormat={}{0} 알람}" IsChecked="{Binding Rule.Enabled, Mode=TwoWay}" Click="ToggleDungeon"/>
-         <StackPanel>
-          <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="Bold"/>
-          <TextBlock Text="{Binding SoundName}" ToolTip="{Binding SoundName}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="#52667D" Margin="0,4,0,0"/>
-         </StackPanel>
-        </DockPanel>
-       </DataTemplate>
-      </ListBox.ItemTemplate>
-     </ListBox>
-     <Separator Margin="0,18,0,18"/>
+  <Grid.ColumnDefinitions><ColumnDefinition Width="248"/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
+  <Border Style="{StaticResource Card}" Padding="16,18">
+   <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Title}" Text="던전별 알람" Margin="3,0,0,14"/>
+    <StackPanel DockPanel.Dock="Bottom" Margin="3,10,3,0">
+     <TextBlock Name="PreviewNote" Foreground="#955113" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" Visibility="Collapsed" Margin="0,0,0,6"/>
+     <Separator Margin="0,0,0,16"/>
      <DockPanel>
       <TextBlock DockPanel.Dock="Right" Foreground="#08756C" FontWeight="Bold" Text="{Binding ElementName=Volume,Path=Value,StringFormat={}{0:0}%}"/>
-      <TextBlock Text="알람 음량" FontWeight="Bold"/>
+      <TextBlock Text="전체 음량" FontWeight="SemiBold"/>
      </DockPanel>
-     <Slider Name="Volume" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,9,0,20" ValueChanged="VolumeChanged" AutomationProperties.Name="알람 음량"/>
-     <Border CornerRadius="9" Padding="14,12" Background="#EFF6F6">
-      <StackPanel>
-       <TextBlock Text="내 알람음 추가" FontWeight="Bold" Foreground="#17685F" Margin="0,0,0,5"/>
-       <TextBlock Style="{StaticResource Hint}" Text="폴더 열기로 소리 파일을 넣거나 파일 추가를 눌러 복사하세요. 던전별 설정은 현재 프로필에 저장됩니다."/>
-      </StackPanel>
-     </Border>
+     <Slider Name="Volume" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,6,0,14" ValueChanged="VolumeChanged" AutomationProperties.Name="전체 알람 음량"/>
+     <DockPanel>
+      <Button Name="QuickPlay" DockPanel.Dock="Left" Width="40" Margin="0,0,6,0" Click="QuickPreview" Content="▶" Padding="0" ToolTip="선택한 던전 알람음 미리듣기" AutomationProperties.Name="알람음 미리듣기 또는 정지" IsEnabled="{Binding IsEnabled,ElementName=PreviewCurrent}"/>
+      <Button Name="SoundLibrary" Content="알람음 설정" Click="ToggleLibrary" Height="38" Background="#DDF4EF" Foreground="#096F64"/>
+     </DockPanel>
     </StackPanel>
-   </ScrollViewer>
+    <ListBox Name="Dungeons" SelectionChanged="DungeonChanged" BorderThickness="0" Background="Transparent"
+             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+             AutomationProperties.Name="던전 선택">
+     <ListBox.ItemContainerStyle>
+      <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+       <Setter Property="Margin" Value="0,2"/>
+       <Setter Property="Cursor" Value="Hand"/>
+      </Style>
+     </ListBox.ItemContainerStyle>
+     <ListBox.ItemTemplate>
+      <DataTemplate>
+       <StackPanel Margin="0,6">
+        <DockPanel>
+         <CheckBox Style="{StaticResource Toggle}" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0"
+            AutomationProperties.Name="{Binding Name, StringFormat={}{0} 알람}" IsChecked="{Binding Rule.Enabled, Mode=TwoWay}" Click="ToggleDungeon"/>
+         <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="Bold" VerticalAlignment="Center"/>
+        </DockPanel>
+        <UniformGrid Name="DifficultyButtons" Columns="2" Visibility="Collapsed" Margin="0,10,0,0">
+         <RadioButton Name="Normal" Content="일반" Tag="t-n" Style="{StaticResource Difficulty}" Margin="0,0,3,0"
+                      AutomationProperties.Name="탈라 가흐 일반" IsChecked="{Binding Normal,Mode=OneWay}" Click="DifficultyClick"/>
+         <RadioButton Name="Hard" Content="어려움" Tag="t-h" Style="{StaticResource Difficulty}" Margin="3,0,0,0"
+                      AutomationProperties.Name="탈라 가흐 어려움" IsChecked="{Binding Hard,Mode=OneWay}" Click="DifficultyClick"/>
+        </UniformGrid>
+       </StackPanel>
+       <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding Name}" Value="탈라 가흐">
+         <Setter TargetName="DifficultyButtons" Property="Visibility" Value="Visible"/>
+        </DataTrigger>
+       </DataTemplate.Triggers>
+      </DataTemplate>
+     </ListBox.ItemTemplate>
+    </ListBox>
+   </DockPanel>
   </Border>
-  <Border Grid.Column="2" Style="{StaticResource Card}">
+  <local:BossPanel Grid.Column="2" x:Name="Boss"/>
+  <Border Grid.Column="2" Name="Library" Visibility="Collapsed" Style="{StaticResource Card}" Padding="18,14">
    <DockPanel>
     <DockPanel DockPanel.Dock="Top">
      <Button DockPanel.Dock="Right" Name="AddFiles" Content="＋ 파일 추가" Style="{StaticResource Primary}" Click="AddSounds"/>
@@ -72,7 +83,7 @@
      </Button>
      <TextBlock Text="알람음 보관함" Style="{StaticResource Title}"/>
     </DockPanel>
-    <TextBlock DockPanel.Dock="Top" Text="목록에서 소리를 선택하면 해당 던전에 적용됩니다. ▶ 버튼으로 먼저 들어볼 수 있습니다." Style="{StaticResource Hint}" Margin="0,7,0,13"/>
+    <TextBlock DockPanel.Dock="Top" Text="던전 기본음을 선택하세요. 개별 알람음을 지정한 패턴은 그대로 유지됩니다." Style="{StaticResource Hint}" Margin="0,7,0,13"/>
     <Border DockPanel.Dock="Top" CornerRadius="10" Background="#18334C" Padding="16,13">
      <DockPanel>
       <Button DockPanel.Dock="Right" Name="PreviewCurrent" Content="▶  미리듣기" Background="#75E6CF" Click="PlaySelected" Margin="10,0,0,0" VerticalAlignment="Center"/>

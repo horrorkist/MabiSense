@@ -26,6 +26,13 @@ public partial class App : Application
                 var signal = Services.AlertPreview.Open(tone, out var reader);
                 using (reader)
                     if (signal.Read(new float[128],0,128) == 0) throw new InvalidOperationException("Empty alert tone.");
+                if (!test.Alerts.Boss.IsVisible || test.Alerts.Boss.Rules.Items.Count==0 || Services.BossPresets.Stages.Length!=8)
+                    throw new InvalidOperationException("Missing boss patterns.");
+                test.Alerts.SoundLibrary.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                if (!test.Alerts.Sounds.IsVisible || test.Alerts.Boss.IsVisible)
+                    throw new InvalidOperationException("Missing sound library.");
+                var warning=new BossNotice();
+                warning.Close();
                 using var icon = GetResourceStream(new Uri("assets/MabiSense.ico",UriKind.Relative)).Stream;
                 using var trayIcon = new System.Drawing.Icon(icon, System.Windows.Forms.SystemInformation.SmallIconSize);
                 var dialog = new RegionPickerWindow(new Services.Target(0,0,"UI", "", "", ""),false);

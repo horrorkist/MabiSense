@@ -35,7 +35,7 @@ public partial class MainWindow
         if (deferSelection && pressedRow != null)
         {
             Rows.ReleaseMouseCapture();
-            if (Active.All.Contains(pressedRow)) SelectItem(pressedRow);
+            if (Active.All.Contains(pressedRow)) SelectItem(pressedRow,reveal:false);
             e.Handled = true;
         }
         pressedRow = null;

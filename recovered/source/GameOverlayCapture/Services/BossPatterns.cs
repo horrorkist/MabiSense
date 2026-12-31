@@ -1,0 +1,201 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using GameOverlayCapture.Models;
+
+namespace GameOverlayCapture.Services;
+
+internal sealed record BossPattern(int Hp, string Pattern, string Action)
+{
+    // Preserve the nominal pattern label. Compare unrounded readings in percentage points.
+    public decimal TriggerHp => Hp + 0.1m;
+}
+internal sealed record BossStage(string Id, string Dungeon, string Stage, string Boss, bool PreviewOnly, BossPattern[] Events)
+{
+    public override string ToString() => Stage + "  ·  " + Boss;
+    public DungeonAlert Alert(AlertSettings settings) => Dungeon switch
+    {
+        "글렌 베르나" => settings.Glenn,
+        "브리 레흐" => settings.Bri,
+        "탈라 가흐" => settings.Tala,
+        _ => throw new InvalidOperationException("지원하지 않는 던전입니다.")
+    };
+
+}
+
+internal static class BossPresets
+{
+    public static readonly BossStage[] Stages = Load();
+    private static readonly ILookup<string,BossStage> ByName=Stages
+        .SelectMany(stage=>stage.Boss.Split('→',StringSplitOptions.TrimEntries)
+            .Select(name=>(name,stage)))
+        .ToLookup(pair=>pair.name,pair=>pair.stage);
+
+    // Some stages share a boss. A recognized label identifies the boss, not the difficulty.
+    public static string? Identify(string text)
+    {
+        string key=string.Concat(text.Where(c=>!char.IsWhiteSpace(c)));
+        return ByName.FirstOrDefault(group=>group.Key.Replace(" ","")==key)?.Key;
+    }
+
+    public static IEnumerable<BossStage> ForName(string name)=>ByName[name];
+
+    private static BossStage[] Load()
+    {
+        using var stream = typeof(BossPresets).Assembly.GetManifestResourceStream("MabiSense.BossPresets.json")!;
+        using var doc = JsonDocument.Parse(stream);
+        var stages = doc.RootElement.GetProperty("profiles").Deserialize<BossStage[]>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        foreach(var stage in stages)
+            Array.Sort(stage.Events,(a,b) => b.Hp.CompareTo(a.Hp));
+        return stages;
+    }
+}
+
+// Track the fight separately from the settings page the user is browsing.
+internal sealed class BossRoute
+{
+    public BossStage? Current {get;private set;}
+    private decimal? lastHp;
+    private string? lastName;
+
+    public void Choose(BossStage stage)
+    {
+        if(lastName!=null && BossPresets.ForName(lastName).Contains(stage))
+        {
+            Current=stage;
+            lastHp=null;
+        }
+    }
+
+    public BossStage? Resolve(string name,AlertSettings settings,decimal? hp=null,bool restart=false)
+    {
+        var matches=BossPresets.ForName(name);
+        var first=matches.FirstOrDefault();
+        if(first==null) return null;
+        string preferred=first.Alert(settings).Boss.Stage;
+        if(name=="불완전한 공상")
+        {
+            // Both phases start with the same name. The intermission can span a capture gap.
+            if(Current?.Id=="g-w1" && lastHp==0 && hp==100) preferred="g-w2";
+            else if(!restart && lastName==name && Current!=null) preferred=Current.Id;
+            else if(hp==100 || lastName=="겨울의 찬탈자") preferred="g-w1";
+        }
+        Current=matches.FirstOrDefault(s=>s.Id==preferred)??first;
+        lastHp=hp;
+        lastName=name;
+        return Current;
+    }
+}
+
+internal static class BossSampling
+{
+    public const int IntervalMs=200;
+    public const int MaxGapMs=3*IntervalMs;
+}
+
+// Discard a single implausible frame before it can affect the gauge, phase or low-water mark.
+internal sealed class HpGuard
+{
+    private const decimal LargeDrop=40m, ConfirmationTolerance=3m;
+    private string? boss;
+    private decimal last;
+    private decimal? pending;
+
+    public void Interrupt() => pending=null;
+
+    public bool Accept(string identity,decimal hp)
+    {
+        if(identity==boss && last-hp>=LargeDrop &&
+           (pending is not decimal candidate || Math.Abs(hp-candidate)>ConfirmationTolerance))
+        {
+            pending=hp;
+            return false;
+        }
+        boss=identity;
+        last=hp;
+        pending=null;
+        return true;
+    }
+}
+
+// One entry per stage per encounter. A skipped threshold is consumed without playing a backlog.
+internal sealed class Encounter
+{
+    private readonly Dictionary<string,decimal> lows = new();
+    private (string Stage,string? Name,decimal Hp,long Time)? sample;
+    public void Interrupt() => sample=null;
+    public void Reset(string stageId)
+    {
+        lows.Remove(stageId);
+        if(sample?.Stage==stageId) Interrupt();
+    }
+    public bool Passed(BossStage stage, BossPattern pattern) =>
+        lows.TryGetValue(stage.Id,out var low) && low<=pattern.TriggerHp;
+
+    public BossPattern? Observe(BossStage stage,decimal hp,long now,string? name=null,AlertSettings? settings=null)
+    {
+        if (hp is < 0 or > 100) { Interrupt(); return null; }
+        var prior=sample;
+        if(prior is {} seen && seen.Time>=now) return null;
+        sample=(stage.Id,name,hp,now);
+        if(prior is not {} last || last.Stage!=stage.Id || last.Name!=name ||
+            now-last.Time>BossSampling.MaxGapMs) return null;
+        // Only thresholds crossed by BOTH samples count. This also handles
+        // damage between frames without requiring identical OCR values.
+        decimal confirmed=Math.Max(last.Hp,hp);
+        decimal previous = lows.GetValueOrDefault(stage.Id,101m);
+        if (confirmed >= previous) return null;
+        lows[stage.Id] = confirmed;
+        return stage.Events.LastOrDefault(p => p.TriggerHp < previous && p.TriggerHp >= confirmed &&
+            (settings==null || settings.Pattern(stage,p).Enabled));
+    }
+}
+
+// Only frames from the current capture session can establish a break between fights.
+internal sealed class ReentryDetector
+{
+    public const int GapSeconds = 3;
+    private bool seenHp;
+    private long? missingSince;
+
+    public bool Waiting(long now) => missingSince is long start && now-start >= GapSeconds*1000;
+
+    public bool Observe(decimal? hp,long now)
+    {
+        if (hp == null)
+        {
+            if (seenHp) missingSince ??= now;
+            return false;
+        }
+        bool restart = hp == 100 && Waiting(now);
+        missingSince = null;
+        seenHp = true;
+        return restart;
+    }
+
+    public void Interrupt() => missingSince = null;
+}
+
+internal static class HpText
+{
+    private const string Number = @"(?:[0-9]{1,15}|[0-9]{1,3}(?:,[0-9]{3}){1,4})";
+    private static readonly Regex Ratio = new(@"^("+Number+@")\s*/\s*("+Number+@")$");
+    private static readonly Regex Percent = new(@"^([0-9]{1,3}(?:\.[0-9]{1,6})?)\s*%$");
+    public static decimal? Parse(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length>64) return null;
+        string value=text.Trim().Replace('％','%').Replace('／','/').Replace('，',',').Replace('．','.');
+        // Windows OCR sometimes inserts spaces immediately after thousands separators.
+        value=Regex.Replace(value,@"(?<=[,.])\s+(?=[0-9])","");
+        bool fraction = value.Contains('/');
+        var match = (fraction ? Ratio : Percent).Match(value);
+        if (!match.Success) return null;
+        decimal Read(int i) => decimal.Parse(match.Groups[i].Value,CultureInfo.InvariantCulture);
+        decimal current = Read(1);
+        decimal total = fraction ? Read(2) : 100;
+        return total>0 && current<=total ? current*100/total : null;
+    }
+}

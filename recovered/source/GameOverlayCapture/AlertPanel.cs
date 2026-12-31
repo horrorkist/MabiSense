@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -13,17 +12,13 @@ namespace GameOverlayCapture;
 
 public partial class AlertPanel : UserControl
 {
-    private sealed class Dungeon(string name, DungeonAlert rule) : INotifyPropertyChanged
+    private sealed class Dungeon(BossStage[] stages, AlertSettings settings)
     {
-        public string Name { get; } = name;
-        public DungeonAlert Rule { get; } = rule;
-        public string SoundName { get; private set; } = "";
-        public event PropertyChangedEventHandler? PropertyChanged;
-        public void Update(string title)
-        {
-            SoundName = title;
-            PropertyChanged?.Invoke(this, new(nameof(SoundName)));
-        }
+        public BossStage[] Stages { get; } = stages;
+        public string Name => Stages[0].Dungeon;
+        public DungeonAlert Rule { get; } = stages[0].Alert(settings);
+        public bool Hard => Rule.Boss.Stage=="t-h";
+        public bool Normal => !Hard;
     }
 
     private SoundCatalog catalog = null!;
@@ -38,14 +33,16 @@ public partial class AlertPanel : UserControl
     public AlertPanel()
     {
         InitializeComponent();
+        Boss.DungeonDetected+=FollowDungeon;
         Category.ItemsSource = new[] { "전체", "내 알람음", "기본 신호음", "비교 음원" };
         Category.SelectedIndex = 0;
         IsVisibleChanged += (_,_) => { if (IsVisible) RefreshSounds(); else Stop(); };
         preview.Finished += error => ShowStatus(error == null ? null : "재생 실패 · " + error.Message);
     }
 
-    internal void Initialize(string folder, Action dirty)
+    internal void Initialize(string folder, Action dirty, Func<Target,BossAreaFinder,HealthRegion?> pick)
     {
+        Boss.Initialize(folder,dirty,pick,Stop);
         catalog = new(folder, Path.Combine(AppContext.BaseDirectory, "DBM_Alerts"));
         OpenFolder.ToolTip = folder;
         changed = dirty;
@@ -56,12 +53,13 @@ public partial class AlertPanel : UserControl
         if (settings == value) return;
         Stop();
         loading = true;
-        int index = Math.Max(0,Dungeons.SelectedIndex);
         settings = value;
         Volume.Value = value.Volume;
-        entries = [new("글렌 베르나",value.Glenn), new("브리 레흐",value.Bri), new("탈라 가흐",value.Tala)];
+        entries = BossPresets.Stages.GroupBy(s => s.Dungeon).Select(g => new Dungeon(g.ToArray(),value)).ToArray();
         Dungeons.ItemsSource = entries;
-        Dungeons.SelectedIndex = index;
+        var selected = entries.FirstOrDefault(d => d.Name == value.SelectedDungeon) ?? entries[0];
+        Dungeons.SelectedItem = selected;
+        Boss.UseDungeon(value,selected.Stages);
         loading = false;
         if (IsVisible) RefreshSounds();
     }
@@ -75,6 +73,7 @@ public partial class AlertPanel : UserControl
             var next = catalog.Scan();
             if (onlyIfChanged && sounds.SequenceEqual(next)) return;
             sounds = next;
+            Boss.SetSounds(next);
             if (preview.Playing is string playing && Find(playing) == null) Stop();
             UpdateDisplay();
         }
@@ -84,8 +83,6 @@ public partial class AlertPanel : UserControl
     private void UpdateDisplay()
     {
         if (loading || Current is not Dungeon dungeon) return;
-        foreach (var d in entries)
-            d.Update(Find(d.Rule.Sound)?.Title ?? "파일 없음 · " + Path.GetFileName(d.Rule.Sound));
         DisplayCurrent(dungeon);
         FilterChanged(this, new RoutedEventArgs());
     }
@@ -93,8 +90,8 @@ public partial class AlertPanel : UserControl
     private void DisplayCurrent(Dungeon dungeon)
     {
         SelectedDungeon.Text = dungeon.Name + "   ·   " + (dungeon.Rule.Enabled ? "알람 켬" : "알람 끔");
-        SelectedSound.Text = dungeon.SoundName;
         var selected = Find(dungeon.Rule.Sound);
+        SelectedSound.Text = selected?.Title ?? "파일 없음 · " + Path.GetFileName(dungeon.Rule.Sound);
         PreviewCurrent.IsEnabled = selected != null;
         SelectedSound.ToolTip = selected?.Detail ?? dungeon.Rule.Sound;
     }
@@ -120,8 +117,20 @@ public partial class AlertPanel : UserControl
     private void ShowStatus(string? message=null)
     {
         StopButton.IsEnabled = preview.Playing != null;
+        QuickPlay.Content = preview.Playing == null ? "▶" : "■";
+        QuickPlay.ToolTip = preview.Playing == null ? "선택한 던전 알람음 미리듣기" : "미리듣기 정지";
+        PreviewNote.Text = message ?? "";
+        PreviewNote.Visibility = message != null && Boss.IsVisible ? Visibility.Visible : Visibility.Collapsed;
         Status.Text = message ?? (preview.Playing is string id ? "재생 중  ·  " + Find(id)?.Title :
             $"알람음 {Sounds.Items.Count}개  ·  내 알람음 {sounds.Count(s => s.Id.StartsWith("local/",StringComparison.Ordinal))}개");
+    }
+
+    private void DifficultyClick(object sender, RoutedEventArgs e)
+    {
+        if (loading || sender is not RadioButton { DataContext: Dungeon dungeon, Tag: string id }) return;
+        if (Current!=dungeon) Dungeons.SelectedItem=dungeon;
+        else if (Library.IsVisible) ShowLibrary(false);
+        Boss.Stages.SelectedItem=dungeon.Stages.Single(s=>s.Id==id);
     }
 
     private void ToggleDungeon(object sender, RoutedEventArgs e)
@@ -131,13 +140,50 @@ public partial class AlertPanel : UserControl
         Dungeons.SelectedItem = dungeon;
         DisplayCurrent(dungeon);
         changed();
+        Boss.RefreshRule();
+    }
+
+    internal void DisableCurrent()
+    {
+        var dungeon=entries.FirstOrDefault(d=>d.Name==Boss.DetectedStage?.Dungeon)??Current;
+        if (dungeon==null || !dungeon.Rule.Enabled) return;
+        dungeon.Rule.Enabled = false;
+        Boss.RefreshRule();
+        if(Current==dungeon) DisplayCurrent(dungeon);
+        changed();
+    }
+
+    private void FollowDungeon(string name)
+    {
+        var dungeon=entries.Single(d=>d.Name==name);
+        if(Current==dungeon) return;
+        // Do not invoke DungeonChanged or close the sound library mid-frame.
+        loading=true;
+        try { Dungeons.SelectedItem=dungeon; }
+        finally { loading=false; }
+        UpdateDisplay();
     }
 
     private void DungeonChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (loading) return;
-        Stop();
+        if (loading || Current is not Dungeon dungeon || settings == null) return;
+        ShowLibrary(false);
+        settings.SelectedDungeon = dungeon.Name;
+        Boss.UseDungeon(settings,dungeon.Stages);
         UpdateDisplay();
+        changed();
+    }
+
+    private void ToggleLibrary(object sender, RoutedEventArgs e) => ShowLibrary(Library.Visibility != Visibility.Visible);
+
+    private void ShowLibrary(bool open)
+    {
+        Stop();
+        Boss.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        Library.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        QuickPlay.Visibility = Boss.Visibility;
+        SoundLibrary.Content = open ? "← 체력 · 패턴" : "알람음 설정";
+        if (open) RefreshSounds();
     }
 
     private void SoundChanged(object sender, SelectionChangedEventArgs e)
@@ -146,7 +192,6 @@ public partial class AlertPanel : UserControl
         if (d.Rule.Sound == sound.Id) return;
         Stop();
         d.Rule.Sound = sound.Id;
-        d.Update(sound.Title);
         DisplayCurrent(d);
         changed();
     }
@@ -157,6 +202,7 @@ public partial class AlertPanel : UserControl
         settings.Volume = (int)Math.Round(e.NewValue);
         preview.SetVolume(settings.Volume);
         changed();
+        Boss.RefreshRule();
     }
 
     internal void Stop()
@@ -166,6 +212,11 @@ public partial class AlertPanel : UserControl
     }
 
     private void StopClick(object sender, RoutedEventArgs e) => Stop();
+    private void QuickPreview(object sender, RoutedEventArgs e)
+    {
+        if (preview.Playing != null) Stop();
+        else PlaySelected(sender,e);
+    }
     private void PlaySelected(object sender, RoutedEventArgs e)
     {
         if (Current != null && Find(Current.Rule.Sound) is AlertSound sound) Play(sound);

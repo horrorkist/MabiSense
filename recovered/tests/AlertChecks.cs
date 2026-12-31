@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Input;
 using GameOverlayCapture;
 using GameOverlayCapture.Models;
 using GameOverlayCapture.Services;
@@ -24,6 +25,41 @@ static class AlertChecks
         return null!;
     }
 
+    // Route a single press through the real WPF row without moving the system pointer.
+    private static void ClickPartialSound(ListBox list,Action pump)
+    {
+        list.UpdateLayout();
+        pump();
+        var viewer=Child<ScrollViewer>(list);
+        viewer.ScrollToTop();
+        pump();
+        var first=(ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0);
+        list.Height=Math.Round(first.ActualHeight*1.7);
+        list.UpdateLayout();
+        pump();
+        try
+        {
+            var second=(ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(1);
+            var viewport=Child<ScrollContentPresenter>(viewer);
+            double top=second.TranslatePoint(new Point(),viewport).Y;
+            if(top>=viewport.ActualHeight || top+second.ActualHeight<=viewport.ActualHeight || list.SelectedIndex==1)
+                throw new Exception("Expected an unselected, partially visible row in "+list.Name);
+            double offset=viewer.VerticalOffset;
+            // The first text in a library row belongs to its separate play button.
+            var text=Child<DockPanel>(second).Children.OfType<TextBlock>().Last();
+            foreach(var routed in new[]{Mouse.PreviewMouseDownEvent,Mouse.MouseDownEvent,Mouse.PreviewMouseUpEvent,Mouse.MouseUpEvent})
+                text.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,MouseButton.Left){RoutedEvent=routed});
+            pump();
+            if(list.SelectedIndex!=1 || viewer.VerticalOffset!=offset)
+                throw new Exception($"{list.Name} first click selected {list.SelectedIndex}, offset {offset} -> {viewer.VerticalOffset}");
+            second.BringIntoView();
+            pump();
+            if(viewer.VerticalOffset==offset) throw new Exception("Explicit navigation must still scroll in "+list.Name);
+            Console.WriteLine("PASS first click on partially visible sound in "+list.Name);
+        }
+        finally { list.ClearValue(FrameworkElement.HeightProperty); pump(); }
+    }
+
     public static void Run(string work, Action<Window,string> snapshot, Action pump)
     {
         void Require(bool ok, string label) { if (!ok) throw new Exception(label); }
@@ -31,6 +67,23 @@ static class AlertChecks
         string dir = Path.Combine(work,"alerts");
         string extra = Path.GetFullPath("../../DBM_Alerts");
         var store = new ProfileService(dir,1);
+        string old = Path.Combine(dir,"old.json");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(old,"""{"Name":"기존","Layers":[],"Alerts":{"Boss":{"Stage":"t-h","Fraction":true,"HpArea":{"X":20,"Y":15,"Width":77,"Height":25}}}}""");
+        var migrated=store.ReadProfile(old).Alerts;
+        Require(migrated.SelectedDungeon=="탈라 가흐" && migrated.Tala.Boss.Stage=="t-h"
+            && migrated.Health?.Area.Width==77 && migrated.LegacyBoss==null,"legacy shared HP area");
+        File.WriteAllText(old,"""{"Name":"기존","Layers":[],"Alerts":{"SelectedDungeon":"브리 레흐","Glenn":{"Boss":{"Stage":"g-n2","HpArea":{"Width":70}}},"Bri":{"Boss":{"ClientWidth":1280,"ClientHeight":720,"HpArea":{"Width":81},"NameArea":{"Width":102}}}}}""");
+        var previous=store.ReadProfile(old);
+        Require(previous.Alerts.Health is { Area.Width:81,ClientWidth:1280,ClientHeight:720 } &&
+            previous.Alerts.Glenn.Boss.Stage=="g-w2","prefer last dungeon and migrate winter stage");
+        ProfileService.Export(previous,old);
+        var json=File.ReadAllText(old);
+        Require(!json.Contains("\"HpArea\"") && !json.Contains("\"NameArea\"") &&
+            store.ReadProfile(old).Alerts.Health==previous.Alerts.Health,"preserve HP and discard legacy name region");
+        previous.Alerts.Health=new(new(796,561,102,31),1280,720,new(382,561,260,31));
+        ProfileService.Export(previous,old);
+        Require(store.ReadProfile(old).Alerts.Health==previous.Alerts.Health,"round-trip shared name and HP regions");
         var catalog = new SoundCatalog(Path.Combine(dir,"Sounds"), extra);
         var library = new Library {Profiles=[new(),new() { Name="두 번째" }]};
         store.Save(library);
@@ -71,8 +124,83 @@ static class AlertChecks
             toggle.IsChecked = true;
             toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             Require(rules.Glenn.Enabled && !rules.Bri.Enabled && !rules.Tala.Enabled,"independent switches");
+            var boss=panel.Boss;
+            Require(boss.IsVisible && boss.FindName("Run")==null && boss.AutoEnabled && !boss.Running && boss.Stages.Items.Count==2 &&
+                !boss.SingleBoss.IsVisible && boss.Stages.IsVisible && boss.Stages.SelectedIndex==0,"Glenn phases");
+            Require(boss.SelectWindow.IsVisible && boss.FindName("Targets")==null,"no duplicate game picker");
+            boss.Stages.SelectedIndex=1;
+            Require(boss.Rules.Items.Count==5,"Glenn main fight rules");
+            snapshot(main,"glenn");
+            boss.Stages.SelectedIndex=0;
+            Require(boss.DungeonTitle.Text=="글렌 베르나" && boss.FindName("Format")==null,"automatic HP format");
+            RadioButton Difficulty(int i)
+            {
+                var item=panel.Dungeons.ItemContainerGenerator.ContainerFromIndex(2);
+                var group=Child<System.Windows.Controls.Primitives.UniformGrid>(item);
+                return (RadioButton)group.Children[i];
+            }
+            void SelectDifficulty(int i)
+            {
+                var button=Difficulty(i);
+                button.SetCurrentValue(RadioButton.IsCheckedProperty,true);
+                button.RaiseEvent(new RoutedEventArgs(RadioButton.ClickEvent));
+                pump();
+            }
+            Require(Difficulty(0).IsChecked==true && Difficulty(1).IsVisible,"difficulty visible before selecting Tala");
+            SelectDifficulty(1);
+            Require(boss.AutoEnabled && !rules.Tala.Enabled && boss.DungeonTitle.Text=="탈라 가흐" &&
+                boss.Stages.Items.Count==2,"browsing Tala does not disable Glenn detection");
+            Require(!boss.Stages.IsVisible && boss.SingleBoss.Text.Contains("어려움") && rules.Tala.Boss.Stage=="t-h","sidebar sets difficulty directly");
+            SelectDifficulty(0);
+            Require(boss.Rules.Items.Count==7 && rules.Tala.Boss.Stage=="t-n","normal mode from sidebar");
+            SelectDifficulty(1);
+            Require(boss.Stages.SelectedIndex==1 && rules.Tala.Boss.Stage=="t-h","hard mode applied");
+            var hard=BossPresets.Stages.Single(x=>x.Id=="t-h");
+            var normal=BossPresets.Stages.Single(x=>x.Id=="t-n");
+            var pattern=hard.Events[0];
+            FrameworkElement Row()=> (FrameworkElement)boss.Rules.ItemContainerGenerator.ContainerFromIndex(0);
+            var check=Child<CheckBox>(Row());
+            check.SetCurrentValue(CheckBox.IsCheckedProperty,false);
+            check.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            pump();
+            Require(!rules.Pattern(hard,pattern).Enabled,"per-pattern toggle");
+            var presenter=(ContentPresenter)Row();
+            var edit=(Button)presenter.ContentTemplate.FindName("Edit",presenter);
+            bool edited=false;
+            Exception? dialogError=null;
+            main.Dispatcher.InvokeAsync(()=>{
+                var dialog=Application.Current.Windows.OfType<PatternAlertWindow>().Single();
+                try
+                {
+                    ClickPartialSound(dialog.Choices,pump);
+                    Require(dialog.Selected.Text=="소리 없음","partial choice applied without a second click");
+                    dialog.Search.Text="사용자";
+                    if(dialog.Choices.Items.Count!=2) return;
+                    dialog.Choices.SelectedValue="local/사용자.wav";
+                    dialog.Message.Text="광역기 준비";
+                    snapshot(dialog,"pattern-settings");
+                    dialog.Apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    edited=true;
+                }
+                catch(Exception ex) { dialogError=ex; }
+                finally { if(dialog.IsVisible) dialog.Close(); }
+            },System.Windows.Threading.DispatcherPriority.ContextIdle);
+            Click(edit);
+            if(dialogError!=null) throw new Exception("Pattern dialog failed",dialogError);
+            Require(edited && rules.Pattern(hard,pattern) is {Enabled:false,Message:"광역기 준비",Sound:"local/사용자.wav"} &&
+                rules.Pattern(normal,pattern)==PatternAlert.Default,"custom sound and message by difficulty");
+            Require(rules.Pattern(hard,hard.Events[1]).SoundId(rules.Tala)==rules.Tala.Sound,"inherit dungeon sound");
+            snapshot(main,"tala");
+            panel.Dungeons.SelectedIndex=0;
+            Require(boss.Stages.SelectedIndex==0 && boss.DungeonTitle.Text=="글렌 베르나" && boss.AutoEnabled,"restore Glenn settings");
+            Click(panel.SoundLibrary);
+            Require(!boss.IsVisible && panel.Sounds.IsVisible,"open sound library");
+            panel.Dungeons.SelectedIndex=1;
+            Require(boss.IsVisible && boss.DungeonTitle.Text=="브리 레흐" && !panel.Sounds.IsVisible,"sidebar returns to dungeon settings");
+            panel.Dungeons.SelectedIndex=0;
+            Click(panel.SoundLibrary);
             snapshot(main,"alarms");
-            panel.Sounds.SelectedIndex=1;
+            ClickPartialSound(panel.Sounds,pump);
             Require(rules.Glenn.Sound=="tone/2","apply to dungeon");
             panel.Filter.Text="사용자";
             Require(panel.Sounds.Items.Count==2 && rules.Glenn.Sound=="tone/2","filter never reassigns selection");
@@ -83,12 +211,20 @@ static class AlertChecks
             main.Width=940; main.Height=610;
             snapshot(main,"alarms-small");
             main.Profiles.SelectedIndex=1;
+            pump();
+            Require(Difficulty(0).IsChecked==true,"default normal in another profile");
             Require(panel.Volume.Value==25 && !((GameProfile)main.Profiles.SelectedItem).Alerts.Glenn.Enabled,"isolated game profiles");
             main.Profiles.SelectedIndex=0;
+            pump();
+            Require(Difficulty(1).IsChecked==true,"restore hard difficulty in sidebar");
             Require(panel.Volume.Value==37 && panel.SelectedSound.Text.StartsWith("사용자"),"profile restores alert choice");
             var export=Path.Combine(dir,"saved.json");
             ProfileService.Export((GameProfile)main.Profiles.SelectedItem,export);
             var saved=store.ReadProfile(export);
+            Require(saved.Alerts.SelectedDungeon=="글렌 베르나" && saved.Alerts.Glenn.Boss is { Stage:"g-w1" }
+                && saved.Alerts.Tala.Boss is {Stage:"t-h"},"separate dungeon settings round trip");
+            Require(saved.Alerts.Pattern(hard,pattern)==rules.Pattern(hard,pattern) &&
+                saved.Alerts.Pattern(hard,pattern).Message=="광역기 준비","pattern override round trip");
             Require(saved.Alerts.Volume==37 && saved.Alerts.Glenn.Enabled && saved.Alerts.Glenn.Sound==id &&
                 !File.ReadAllText(export).Contains(dir.Replace("\\","\\\\")),"relative file reference and export");
             File.Delete(entries.Single(s=>s.Id==id).FilePath!);
@@ -110,6 +246,15 @@ static class AlertChecks
             else Require(panel.Status.Text.Contains("실패"),"no audio device handling");
             Click(panel.StopButton);
             Require(!panel.StopButton.IsEnabled,"stop playback");
+            Click(panel.SoundLibrary);
+            Require(panel.QuickPlay.IsVisible && panel.QuickPlay.IsEnabled,"quick preview available");
+            Click(panel.QuickPlay);
+            if (waveOutGetNumDevs()>0)
+            {
+                Require(panel.QuickPlay.Content.Equals("■"),"quick preview started");
+                Click(panel.QuickPlay);
+                Require(!panel.StopButton.IsEnabled,"quick preview stopped");
+            }
             Click(main.OverlayTab);
             Require(main.Workspace.IsVisible && !panel.IsVisible,"return to workspace");
             Console.WriteLine("PASS dungeon toggles, volume, search, switching, persistence, missing files and preview controls");

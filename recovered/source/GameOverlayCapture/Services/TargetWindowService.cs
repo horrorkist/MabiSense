@@ -108,6 +108,33 @@ public sealed class TargetWindowService : IDisposable
         return exact.Count == 1 ? exact[0] : possible.Count == 1 ? possible[0] : null;
     }
 
+    // Reuse the overlay selection and resolved sources. Never guess between game clients.
+    internal Target? GameTarget(GameProfile profile, Target? selection)
+    {
+        static bool Alive(nint handle, uint pid) => handle != 0 &&
+            NativeMethods.GetWindowThreadProcessId(handle,out var actual) != 0 && actual == pid;
+        if (selection != null && Alive(selection.Handle,selection.Pid)) return selection;
+        var sources = profile.Layers.Select(l => l.Source).OfType<Layer>()
+            .Where(l => Alive(l.Handle,l.Pid))
+            .Select(l => new Target(l.Handle,l.Pid,l.TargetWindowTitle,l.TargetWindowClass,l.GamePath,l.ProcessName));
+        IEnumerable<Target> Candidates()
+        {
+            foreach (var window in candidates ??= ListWindows()) yield return window;
+        }
+        var target = SelectGame(profile.GamePath,sources,Candidates());
+        return target != null && Alive(target.Handle,target.Pid) ? target : null;
+    }
+
+    internal static Target? SelectGame(string path, IEnumerable<Target> sources, IEnumerable<Target>? windows)
+    {
+        bool Linked(Target t) => string.Equals(t.Path,path,StringComparison.OrdinalIgnoreCase);
+        var connected = sources.Where(t => path.Length == 0 || Linked(t)).DistinctBy(t => t.Handle).Take(2).ToArray();
+        if (connected.Length != 0) return connected.Length == 1 ? connected[0] : null;
+        if (path.Length == 0 || windows == null) return null;
+        var linked = windows.Where(Linked).Take(2).ToArray();
+        return linked.Length == 1 ? linked[0] : null;
+    }
+
     public Connection Resolve(Layer layer, bool hideInactive)
     {
         if (layer.Source is not Layer source) return new(0, "빈 그룹", !layer.Locked);

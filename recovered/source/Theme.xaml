@@ -95,4 +95,23 @@
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
+ <Style x:Key="Toggle" TargetType="CheckBox">
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+     <StackPanel Orientation="Horizontal" Background="Transparent">
+      <TextBlock x:Name="State" Text="끔" VerticalAlignment="Center" Foreground="#607086" Margin="0,0,7,0" FontSize="12"/>
+      <Border Name="Track" Width="36" Height="21" CornerRadius="11" Background="#94A6B9" Padding="3">
+       <Ellipse Name="Thumb" Height="15" Width="15" HorizontalAlignment="Left" Fill="White"/>
+      </Border>
+     </StackPanel>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsChecked" Value="True">
+       <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+       <Setter TargetName="Track" Property="Background" Value="#08756C"/>
+       <Setter TargetName="State" Property="Text" Value="켬"/>
+       <Setter TargetName="State" Property="Foreground" Value="#08756C"/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+   </Style>
 </ResourceDictionary>

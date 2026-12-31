@@ -1,0 +1,284 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using System.Runtime.InteropServices.WindowsRuntime;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using GameOverlayCapture.Models;
+using GameOverlayCapture.Native;
+using Windows.Globalization;
+using Windows.Graphics.Capture;
+using Windows.Graphics.DirectX;
+using Windows.Graphics.Imaging;
+using Windows.Media.Ocr;
+
+namespace GameOverlayCapture.Services;
+
+internal sealed record BossReading(BitmapSource? Image, string Raw, decimal? Percent, string Note, long Elapsed,
+    string? BossName=null,BitmapSource? NameImage=null,long? SampledAt=null);
+
+internal sealed record BossCapture(Target Target, RectData Hp, int Width, int Height, RectData? NameArea=null)
+{
+    public bool WindowReady()
+    {
+        if (NativeMethods.GetWindowThreadProcessId(Target.Handle,out uint pid)==0 || Target.Pid!=pid)
+            throw new InvalidOperationException("게임 창이 닫혔습니다. 다시 연결되면 자동으로 감지합니다.");
+        if (NativeMethods.IsIconic(Target.Handle) || !NativeMethods.IsWindowVisible(Target.Handle)) return false;
+        if (!NativeMethods.GetClientRect(Target.Handle,out var bounds) || bounds.Width!=Width || bounds.Height!=Height)
+            throw new InvalidOperationException("창 크기가 바뀌었습니다. 영역을 다시 지정하세요.");
+        return true;
+    }
+
+    public bool Valid(RectData r) => r is {Width:>=5 and <=1600, Height:>=5 and <=300, X:>=0,Y:>=0}
+        && r.X<=Width-r.Width && r.Y<=Height-r.Height;
+
+    // Read only the requested HWND. Reopen a stalled stream to sample the final
+    // frame of a static scene without treating a stalled stream as missing HP.
+    public async Task RunAsync(Func<BossReading,Task> report,bool once, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!Valid(Hp)) throw new InvalidOperationException("체력 숫자 영역을 다시 지정하세요.");
+        if (!GraphicsCaptureSession.IsSupported()) throw new NotSupportedException("이 PC는 창 캡처를 지원하지 않습니다.");
+        if (!WindowReady()) throw new InvalidOperationException("게임 창을 복원하세요.");
+        var engine=BossOcr.CreateEngine();
+        using var device=WindowSnapshot.CreateDevice();
+        do
+        {
+            token.ThrowIfCancellationRequested();
+            await ReadFramesAsync(device,engine,report,once,token);
+        } while(!once);
+    }
+
+    private async Task ReadFramesAsync(Windows.Graphics.DirectX.Direct3D11.IDirect3DDevice device,
+        OcrEngine engine,Func<BossReading,Task> report,bool once,CancellationToken token)
+    {
+        var item=WindowSnapshot.Item(Target.Handle);
+        var size=item.Size;
+        if (size.Width<=0 || size.Height<=0 || (long)size.Width*size.Height>36000000)
+            throw new InvalidOperationException("대상 창 크기를 확인하세요.");
+        // One spare buffer keeps a final change (such as 100% on entry) from being
+        // dropped while the previous frame is waiting for the next OCR sample.
+        using var pool=Direct3D11CaptureFramePool.CreateFreeThreaded(device,DirectXPixelFormat.B8G8R8A8UIntNormalized,2,size);
+        Direct3D11CaptureFrame? LatestFrame()
+        {
+            var frame=pool.TryGetNextFrame();
+            if(frame==null) return null;
+            var newer=pool.TryGetNextFrame();
+            if(newer==null) return frame;
+            frame.Dispose();
+            return newer;
+        }
+        using var session=pool.CreateCaptureSession(item);
+        session.IsCursorCaptureEnabled=false;
+        session.StartCapture();
+        var pixels=new byte[checked(size.Width*size.Height*4)];
+        var buffer=pixels.AsBuffer();
+        long since=Environment.TickCount64;
+        bool paused=false;
+        while (!token.IsCancellationRequested)
+        {
+            if (!WindowReady())
+            {
+                if (once) throw new InvalidOperationException("게임 창을 복원하세요.");
+                if (!paused) await report(new(null,"",null,"창 복원 대기",0));
+                paused=true;
+                await Task.Delay(300,token);
+                continue;
+            }
+            if (paused)
+            {
+                LatestFrame()?.Dispose();
+                paused=false;
+                since=Environment.TickCount64;
+            }
+            var timer=Stopwatch.StartNew();
+            Int32Rect client;
+            using (var frame=LatestFrame())
+            {
+                if (frame==null)
+                {
+                    if (Environment.TickCount64-since>3000)
+                    {
+                        if (once) throw new TimeoutException("화면 응답이 없습니다. 창 모드에서 다시 시도하세요.");
+                        return;
+                    }
+                    await Task.Delay(once ? 24 : 60,token);
+                    continue;
+                }
+                since=Environment.TickCount64;
+                if (frame.ContentSize.Width!=size.Width || frame.ContentSize.Height!=size.Height)
+                    throw new InvalidOperationException("캡처 크기가 바뀌었습니다. 자동으로 다시 연결합니다.");
+                client=WindowSnapshot.ClientArea(Target.Handle,size.Width,size.Height);
+                using var bitmap=await SoftwareBitmap.CreateCopyFromSurfaceAsync(frame.Surface);
+                token.ThrowIfCancellationRequested();
+                if (bitmap.PixelWidth!=size.Width || bitmap.PixelHeight!=size.Height || client.Width!=Width || client.Height!=Height)
+                    throw new InvalidOperationException("창 크기를 확인하세요.");
+                bitmap.CopyToBuffer(buffer);
+            }
+            var reading=await ReadFrameAsync(engine,pixels,size.Width,client,token);
+            token.ThrowIfCancellationRequested();
+            if (WindowReady()) await report(reading with {Elapsed=timer.ElapsedMilliseconds,SampledAt=since});
+            else if (once) throw new InvalidOperationException("게임 창을 복원하세요.");
+            if (once) return;
+            await Task.Delay(Math.Max(1,BossSampling.IntervalMs-(int)timer.ElapsedMilliseconds),token);
+        }
+    }
+
+    internal async Task<BossReading> ReadFrameAsync(OcrEngine engine,byte[] pixels,int width,Int32Rect client,CancellationToken token)
+    {
+        BitmapSource Crop(RectData rect)
+        {
+            int stride=rect.Width*4;
+            var region=new byte[stride*rect.Height];
+            for(int i=0;i<rect.Height;i++)
+                Buffer.BlockCopy(pixels,((client.Y+rect.Y+i)*width+client.X+rect.X)*4,region,i*stride,stride);
+            var image=BitmapSource.Create(rect.Width,rect.Height,96,96,PixelFormats.Bgr32,null,region,stride);
+            image.Freeze();
+            return image;
+        }
+        var hpImage=Crop(Hp);
+        var (raw,hp)=await BossOcr.ReadHpAsync(engine,hpImage,token);
+        if(hp==null) return new(hpImage,raw,null,"체력 영역 확인",0);
+
+        var label=NameArea!=null && Valid(NameArea) ? NameArea : null;
+        if(label==null)
+        {
+            // Older profiles saved only the digits. Require a matching bar on
+            // the same row before looking to the left of that crop.
+            int left=Math.Max(0,Hp.X-1800),top=Math.Max(0,Hp.Y-48);
+            int right=Math.Min(Width,Hp.X+Hp.Width+120),bottom=Math.Min(Height,Hp.Y+Hp.Height+48);
+            var strip=Crop(new(left,top,right-left,bottom-top));
+            foreach(var bar in BossBarDetector.Find(strip,new(0,0,strip.PixelWidth,strip.PixelHeight),token))
+            {
+                int x=Hp.X+Hp.Width/2-left-bar.Hp.X,y=Hp.Y+Hp.Height/2-top-bar.Hp.Y;
+                if(x<0 || x>=bar.Hp.Width || y<0 || y>=bar.Hp.Height) continue;
+                var r=bar.Label;
+                label=new(left+r.X,top+r.Y,r.Width,r.Height);
+                break;
+            }
+        }
+        var nameImage=label==null ? null : Crop(label);
+        var name=nameImage==null ? null : await BossOcr.ReadNameAsync(engine,nameImage,token);
+        return new(hpImage,raw,hp,"정상 판독",0,name,nameImage);
+    }
+}
+
+internal static class BossOcr
+{
+    public static OcrEngine CreateEngine() =>
+        OcrEngine.TryCreateFromLanguage(new Language("ko-KR")) ?? OcrEngine.TryCreateFromUserProfileLanguages()
+        ?? throw new InvalidOperationException("Windows 언어 설정에서 OCR을 설치하세요.");
+
+    public static async Task<string?> ReadNameAsync(OcrEngine engine,BitmapSource image,CancellationToken token)
+    {
+        // Keep the full label width. Trimming alters Korean word segmentation.
+        var mask=WhiteText(image);
+        if(mask!=null && BossPresets.Identify(await ReadAsync(engine,mask,token,4)) is string name)
+            return name;
+        foreach(double zoom in new[]{3.5,3.0})
+            if(BossPresets.Identify(await ReadAsync(engine,image,token,zoom)) is string known)
+                return known;
+        return null;
+    }
+
+    public static async Task<(string Raw,decimal? Hp)> ReadHpAsync(OcrEngine engine,BitmapSource image,CancellationToken token)
+    {
+        image=Trim(image, out bool shortText);
+        string raw="";
+        foreach(double zoom in shortText ? new[]{2.5,4,3.5} : new[]{3.5,3,4})
+        {
+            string result=await ReadAsync(engine,image,token,zoom);
+            if(result.Length>0) raw=result;
+            decimal? value=HpText.Parse(result);
+            // The top stroke of a leading 7 can disappear against the bar.
+            // Only replace a reading in the teens if two independent renderings
+            // agree on the higher value. Never manufacture digits by adding 60.
+            if(value is >=10 and <20 && WhiteText(image) is {} strokes)
+            {
+                string alternate=await ReadAsync(engine,strokes,token,4);
+                if(HpText.Parse(alternate) is decimal high && high is >=70 and <80)
+                {
+                    string check=await ReadAsync(engine,image,token,zoom==4 ? 3 : 4);
+                    if(HpText.Parse(check)==high) return (alternate,high);
+                }
+            }
+            if(value!=null) return (result,value);
+        }
+        // White HUD lettering has a black outline. Separate its bright strokes
+        // from the changing fill only if the regular grayscale passes failed.
+        var mask=WhiteText(image);
+        if(mask!=null)
+        {
+            string result=await ReadAsync(engine,mask,token,3.5);
+            if(HpText.Parse(result) is decimal hp) return (result,hp);
+        }
+        return (raw,null);
+    }
+
+    private static BitmapSource? WhiteText(BitmapSource image)
+    {
+        int w=image.PixelWidth,h=image.PixelHeight;
+        var pixels=new byte[w*h*4];
+        new FormatConvertedBitmap(image,PixelFormats.Bgr32,null,0).CopyPixels(pixels,w*4,0);
+        var mask=new byte[w*h];
+        int count=0;
+        for(int i=0;i<mask.Length;i++)
+        {
+            int j=i*4;
+            if(Math.Min(pixels[j],Math.Min(pixels[j+1],pixels[j+2]))<160) continue;
+            mask[i]=255;
+            count++;
+        }
+        if(count<8 || count>mask.Length/3) return null;
+        return BitmapSource.Create(w,h,96,96,PixelFormats.Gray8,null,mask,w);
+    }
+
+    // Large blank margins change Windows OCR's word segmentation. Keep a little space around the ink.
+    private static BitmapSource Trim(BitmapSource image,out bool shortText)
+    {
+        int w=image.PixelWidth, h=image.PixelHeight;
+        byte[] data=new byte[w*h];
+        new FormatConvertedBitmap(image,PixelFormats.Gray8,null,0).CopyPixels(data,w,0);
+        int background=(data[0]+data[w-1]+data[(h-1)*w]+data[^1])/4;
+        int left=w, right=-1, top=h, bottom=-1;
+        for(int y=0;y<h;y++) for(int x=0;x<w;x++)
+        {
+            if(Math.Abs(data[y*w+x]-background)<60) continue;
+            left=Math.Min(left,x);right=Math.Max(right,x);
+            top=Math.Min(top,y);bottom=Math.Max(bottom,y);
+        }
+        shortText=false;
+        if(right<=left || bottom<=top) return image;
+        shortText=(right-left+1)<2.25*(bottom-top+1);
+        int margin=Math.Max(4,bottom-top+1);
+        left=Math.Max(0,left-margin);top=Math.Max(0,top-margin);
+        right=Math.Min(w-1,right+margin*2);bottom=Math.Min(h-1,bottom+margin);
+        var crop=new CroppedBitmap(image,new Int32Rect(left,top,right-left+1,bottom-top+1));
+        crop.Freeze();
+        return crop;
+    }
+
+    private static async Task<string> ReadAsync(OcrEngine engine,BitmapSource image,CancellationToken token,double zoom)
+    {
+        token.ThrowIfCancellationRequested();
+        const int pad=12;
+        double scale=Math.Min(zoom,Math.Min(1800,OcrEngine.MaxImageDimension-2*pad)/(double)Math.Max(image.PixelWidth,image.PixelHeight));
+        var enlarged=new TransformedBitmap(image,new ScaleTransform(scale,scale));
+        var gray=new FormatConvertedBitmap(enlarged,PixelFormats.Gray8,null,0);
+        int w=gray.PixelWidth+pad*2, h=gray.PixelHeight+pad*2;
+        byte[] data=new byte[w*h];
+        gray.CopyPixels(data,w,pad*w+pad);
+        // Normalize bright backgrounds to light digits on dark, with a margin for tight selections.
+        long sum=0;
+        for(int i=pad;i<w-pad;i++) sum+=data[pad*w+i]+data[(h-pad-1)*w+i];
+        if (sum>(w-2*pad)*2*128L)
+            for(int y=pad;y<h-pad;y++) for(int x=pad;x<w-pad;x++) data[y*w+x]=(byte)(255-data[y*w+x]);
+        using var bitmap=SoftwareBitmap.CreateCopyFromBuffer(data.AsBuffer(),BitmapPixelFormat.Gray8,w,h);
+        var result=await engine.RecognizeAsync(bitmap);
+        token.ThrowIfCancellationRequested();
+        return string.Join(" ",result.Lines.Select(line=>line.Text)).Trim();
+    }
+}

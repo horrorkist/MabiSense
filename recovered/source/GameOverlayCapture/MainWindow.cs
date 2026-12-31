@@ -31,13 +31,22 @@ public partial class MainWindow : Window
     public MainWindow(string directory,bool useTray,Func<nint>? foregroundProvider=null)
     {
         InitializeComponent();
+        PreviewMouseDown += PointerScroll.KeepPosition;
         Width = Math.Min(Width,SystemParameters.WorkArea.Width);
         Height = Math.Min(Height,SystemParameters.WorkArea.Height);
         store = new(directory,System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX);
         library = store.Load();
-        Alerts.Initialize(Path.Combine(directory, "Sounds"), MarkDirty);
+        Alerts.Initialize(Path.Combine(directory, "Sounds"), MarkDirty, PickBossArea);
         Activated += (_,_) => { if (Alerts.IsVisible) Alerts.RefreshSounds(onlyIfChanged:true); };
         manager = new(library,foregroundProvider);
+        manager.Targets.Changed += RefreshCombatTarget;
+        Alerts.Boss.SelectWindow.Click += (_,_) =>
+        {
+            Navigate(OverlayTab,new());
+            RefreshTargets(this,new());
+            Targets.Focus();
+            Targets.IsDropDownOpen = true;
+        };
         manager.Changed += () => { UpdateRows(); MarkDirty(); };
         manager.StatusChanged += (item,status) =>
         {
@@ -78,6 +87,7 @@ public partial class MainWindow : Window
         void Open() { ShowInTaskbar=true; Show(); WindowState=WindowState.Normal; Activate(); }
         tray.DoubleClick += (_,_) => Open();
         tray.ContextMenuStrip.Items.Add("열기",null,(_,_) => Open());
+        tray.ContextMenuStrip.Items.Add("현재 던전 알람 끄기",null,(_,_) => Alerts.DisableCurrent());
         tray.ContextMenuStrip.Items.Add("완전히 종료",null,(_,_) =>
         {
             if (dirty)
@@ -99,6 +109,7 @@ public partial class MainWindow : Window
 
     private void Cleanup()
     {
+        Alerts.Boss.Stop();
         Alerts.Stop();
         saveTimer.Stop();
         manager.Dispose();
@@ -159,6 +170,12 @@ public partial class MainWindow : Window
         manager.Targets.Refresh();
     }
 
+    private void RefreshCombatTarget()
+    {
+        if (!exiting && !picking && (Alerts.IsVisible || Alerts.Boss.AutoEnabled))
+            Alerts.Boss.SetTarget(manager.Targets.GameTarget(Active,Targets.SelectedItem as Target));
+    }
+
     private void Navigate(object sender,RoutedEventArgs e)
     {
         bool settings = sender == Manage && Settings.Visibility != Visibility.Visible;
@@ -166,6 +183,7 @@ public partial class MainWindow : Window
         Workspace.Visibility = settings || alarms ? Visibility.Collapsed : Visibility.Visible;
         Settings.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
         Alerts.Visibility = alarms ? Visibility.Visible : Visibility.Collapsed;
+        if (alarms) RefreshCombatTarget();
         Manage.Content = settings ? "← 오버레이" : "프로필 및 설정";
         OverlayTab.Background = Workspace.Visibility == Visibility.Visible ? Manage.Background : System.Windows.Media.Brushes.Transparent;
         AlertTab.Background = alarms ? Manage.Background : System.Windows.Media.Brushes.Transparent;
@@ -180,6 +198,7 @@ public partial class MainWindow : Window
         Profiles.SelectedIndex = library.Selected;
         ProfileName.Text = Active.Name;
         Alerts.UseProfile(Active.Alerts);
+        RefreshCombatTarget();
         Linked.Text = Active.GamePath.Length == 0 ? "연결된 게임 없음" : Active.GamePath;
         loading = false;
     }
@@ -191,6 +210,7 @@ public partial class MainWindow : Window
 
     private void SwitchTo(int index)
     {
+        Targets.SelectedItem = null;
         library.Selected = index;
         UpdateProfiles();
         manager.Sync();
@@ -368,17 +388,23 @@ public partial class MainWindow : Window
         manager.Sync();
     }
 
-    private void SelectItem(Layer item)
+    private void SelectItem(Layer item,bool reveal=true)
     {
         Rows.UnselectAll();
         Rows.SelectedItem = rows.First(r => r.Item == item);
-        Rows.ScrollIntoView(Rows.SelectedItem);
+        if (reveal) Rows.ScrollIntoView(Rows.SelectedItem);
     }
 
-    private void Pick(object sender,RoutedEventArgs e)
+    private HealthRegion? PickBossArea(Target target,BossAreaFinder finder)
     {
-        if (picking || GetTarget() is not Target target) return;
-        var picker = new RegionPickerWindow(target,Square.IsChecked == true);
+        var picker = new RegionPickerWindow(target,finder);
+        ShowPicker(picker);
+        return exiting ? null : picker.BossResult;
+    }
+
+    private void ShowPicker(RegionPickerWindow picker)
+    {
+        Alerts.Boss.Stop();
         picking=true;
         manager.SetPicking(true);
         Hide();
@@ -389,6 +415,13 @@ public partial class MainWindow : Window
             if(!exiting) { Show(); Activate(); manager.SetPicking(false); }
             picking=false;
         }
+    }
+
+    private void Pick(object sender,RoutedEventArgs e)
+    {
+        if (picking || GetTarget() is not Target target) return;
+        var picker = new RegionPickerWindow(target,Square.IsChecked == true);
+        ShowPicker(picker);
         if (exiting || picker.Result is not RectData rect) return;
         POINT origin=new();
         if (NativeMethods.GetWindowThreadProcessId(target.Handle,out uint pid)==0 || pid!=target.Pid ||
