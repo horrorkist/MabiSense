@@ -39,7 +39,8 @@ public partial class EffectPanel
             BoostNumber.Text=settings.TuairimThreshold.ToString();
             var list=new List<AlertSound>{new(PatternAlert.Silent,"무음","")};
             list.AddRange(sounds);
-            var selected=list.FirstOrDefault(s=>s.Id.Equals(settings.TuairimSound,StringComparison.OrdinalIgnoreCase));
+            var id=SoundCatalog.ResolveTuairim(settings.TuairimSound,sounds);
+            var selected=list.FirstOrDefault(s=>s.Id.Equals(id,StringComparison.OrdinalIgnoreCase));
             if(selected==null) list.Add(selected=new(settings.TuairimSound,"파일 없음 · "+settings.TuairimSound,""));
             BoostSound.ItemsSource=list;
             BoostSound.SelectedItem=selected;
@@ -90,6 +91,7 @@ public partial class EffectPanel
     {
         if(loadingBoost || settings==null || BoostSound.SelectedItem is not AlertSound sound) return;
         settings.TuairimSound=sound.Id;
+        settings.TuairimSoundChosen=true;
         changed();
     }
 
@@ -159,7 +161,8 @@ public partial class EffectPanel
         if(settings.Volume==0 || settings.TuairimSound==PatternAlert.Silent) return;
         try
         {
-            var sound=sounds.Find(s=>s.Id.Equals(settings.TuairimSound,StringComparison.OrdinalIgnoreCase));
+            var id=SoundCatalog.ResolveTuairim(settings.TuairimSound,sounds);
+            var sound=sounds.Find(s=>s.Id.Equals(id,StringComparison.OrdinalIgnoreCase));
             if(sound==null) { BoostFeedback.Text+="  ·  알람음 파일 없음";return; }
             stopPreview();
             host.PlayBoost(sound);

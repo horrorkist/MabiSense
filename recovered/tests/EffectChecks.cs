@@ -190,6 +190,16 @@ internal static class EffectChecks
         custom.Normalize(true);
         Check(custom.Rules.Single()==personal,"preserve customized Dissonance");
         Check(SoundCatalog.EffectDefault(true,[])=="tone/3" && SoundCatalog.EffectDefault(false,[])=="tone/2","missing library uses built-in effect tones");
+        var oldBoost=new AlertSettings{TuairimSound="tone/1"};
+        oldBoost.Normalize();
+        Check(oldBoost.TuairimSound==SoundCatalog.TuairimId &&
+            SoundCatalog.ResolveTuairim(oldBoost.TuairimSound,[])=="tone/1","migrate former Tuairim default with built-in fallback");
+        foreach(string id in new[]{PatternAlert.Silent,"local/custom.wav","tone/2"})
+        {
+            var boostChoice=new AlertSettings{TuairimSound=id};
+            boostChoice.Normalize();
+            Check(boostChoice.TuairimSound==id && SoundCatalog.ResolveTuairim(id,[])==id,"preserve Tuairim choice "+id);
+        }
         var mine=Icon(192) with {Name="내 비바체",Alert=new(false,"tone/2","직접 지정"),Timing=EffectTiming.Gain};
         migrated.Buffs.Rules.Add(mine);
         migrated.Buffs.Enabled=true;
@@ -516,10 +526,22 @@ internal static class EffectChecks
             Check(panel.IsVisible && panel.Pick.IsEnabled,"buff page shares overlay target");
             Check(panel.Add.IsEnabled && !panel.CaptureIcon.IsEnabled,"catalog before region selection");
             Check(panel.Rows.Items.Count==14 && panel.ArcanaOptions.Children.Count==11,"common buffs and arcana choices before capture");
+            var sounds=new SoundCatalog(Path.Combine(work,"Sounds"),Path.GetFullPath("../../DBM_Alerts")).Scan();
+            panel.SetSounds(sounds);
+            pump();
+            Check(SoundCatalog.EffectDefault(false,sounds)==SoundCatalog.BuffId &&
+                panel.Rows.Items.Cast<object>().All(row=>row.GetType().GetProperty("Summary")?.GetValue(row)?.ToString()?.Contains("Info")==true),
+                "all default buffs resolve BigWigs Info");
             snapshot(main,"default-buffs");
             panel.BoostPage.IsSelected=true;pump();
             Check(panel.BoostPanel.IsVisible && !panel.EffectBody.IsVisible && !profile.TuairimEnabled &&
-                panel.BoostSound.SelectedValue as string=="tone/1","standalone Tuairim settings and sound");
+                panel.BoostSound.SelectedValue as string==SoundCatalog.TuairimId &&
+                panel.BoostSound.SelectedItem is AlertSound {Title:"Long"},"standalone Tuairim defaults to BigWigs Long");
+            panel.BoostSound.SelectedValue="tone/1";
+            var explicitTone=ProfileService.Copy(profile);
+            explicitTone.Normalize();
+            Check(explicitTone.TuairimSound=="tone/1","explicit former Tuairim tone survives profile reload");
+            panel.BoostSound.SelectedValue=SoundCatalog.TuairimId;
             void SetBoost(bool value)
             {
                 panel.BoostEnable.IsChecked=value;
@@ -566,7 +588,6 @@ internal static class EffectChecks
             SelectGroup("");
             Check(panel.Rows.Items.Count==14 && profile.Buffs.SelectedArcana=="","common buffs without an arcana");
             panel.DebuffPage.IsSelected=true; pump();
-            var sounds=new SoundCatalog(Path.Combine(work,"Sounds"),Path.GetFullPath("../../DBM_Alerts")).Scan();
             panel.SetSounds(sounds);
             pump();
             Check(panel.Rows.Items.Count==9 && SoundCatalog.EffectDefault(true,sounds)==SoundCatalog.DebuffId &&

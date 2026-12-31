@@ -19,12 +19,18 @@ internal sealed class SoundCatalog(string directory, string comparisonDirectory)
 {
     public string Folder { get; } = directory;
 
+    internal const string BuffId="library/AddOns/BigWigs/Info.ogg";
     internal const string DebuffId="library/AddOns/NSRT/Debuff.ogg";
-    internal static string EffectDefault(bool boss,List<AlertSound> sounds)
-    {
-        if(!boss) return "tone/2";
-        return sounds.Find(s=>s.Id.Equals(DebuffId,StringComparison.OrdinalIgnoreCase))?.Id??"tone/3";
-    }
+    internal const string TuairimId="library/AddOns/BigWigs/Long.ogg";
+
+    internal static string EffectDefault(bool boss,List<AlertSound> sounds) =>
+        sounds.Find(s=>s.Id.Equals(boss?DebuffId:BuffId,StringComparison.OrdinalIgnoreCase))?.Id
+        ?? (boss?"tone/3":"tone/2");
+
+    internal static string ResolveTuairim(string id,List<AlertSound> sounds) =>
+        id.Equals(TuairimId,StringComparison.OrdinalIgnoreCase) &&
+        !sounds.Exists(s=>s.Id.Equals(id,StringComparison.OrdinalIgnoreCase)) ? "tone/1" : id;
+
     private static bool Supported(string file) => Path.GetExtension(file).ToLowerInvariant() is ".ogg" or ".wav" or ".mp3";
 
     public List<AlertSound> Scan()

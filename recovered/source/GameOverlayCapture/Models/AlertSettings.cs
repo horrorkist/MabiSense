@@ -18,7 +18,8 @@ public sealed class AlertSettings
     public int TuairimThreshold {get;set;}=90;
     public bool TuairimEnabled {get;set;}
     public EffectArea? TuairimArea {get;set;}
-    public string TuairimSound {get;set;}="tone/1";
+    public string TuairimSound {get;set;}=SoundCatalog.TuairimId;
+    public bool TuairimSoundChosen {get;set;}
     public HealthRegion? Health { get; set; }
     public string SelectedDungeon { get; set; } = "글렌 베르나";
     public int Volume { get; set; } = 25;
@@ -49,7 +50,9 @@ public sealed class AlertSettings
         TuairimThreshold=Math.Clamp(TuairimThreshold,1,99);
         if(TuairimArea is {} gauge && !TuairimGauge.Valid(gauge))
             throw new System.IO.InvalidDataException("투아림 감지 영역을 확인하세요.");
-        if(string.IsNullOrWhiteSpace(TuairimSound)) TuairimSound="tone/1";
+        // Older profiles always persisted tone/1, even without a user selection.
+        if(string.IsNullOrWhiteSpace(TuairimSound) || (!TuairimSoundChosen && TuairimSound=="tone/1"))
+            TuairimSound=SoundCatalog.TuairimId;
         (Buffs??=new()).Normalize(false);
         (Debuffs??=new()).Normalize(true);
         var defaults = new AlertSettings();
