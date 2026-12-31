@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -10,9 +11,24 @@ namespace GameOverlayCapture;
 
 public partial class PatternAlertWindow : Window
 {
-    private sealed record Choice(string? Id,string Title,string Source,AlertSound? Sound)
+    private sealed class Choice(string? id,string title,string source,AlertSound? sound,int? rowVolume=null) : INotifyPropertyChanged
     {
+        public string? Id=>id;
+        public string Title=>title;
+        public string Source=>source;
+        public AlertSound? Sound=>sound;
         public string Detail=>Sound?.Detail??Title;
+        public Visibility PreviewVisibility=>rowVolume!=null && Sound!=null ? Visibility.Visible : Visibility.Collapsed;
+        public bool CanPreview=>rowVolume>0 && Sound!=null;
+        private bool playing;
+        public string Icon=>playing?"■":"▶";
+        public string PreviewLabel=>Title+(playing?" 재생 정지":" 재생");
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public void SetPlaying(bool value)
+        {
+            playing=value;
+            PropertyChanged?.Invoke(this,new(null));
+        }
     }
 
     private readonly List<Choice> choices=[];
@@ -23,6 +39,7 @@ public partial class PatternAlertWindow : Window
     private readonly AlertPreview player=new();
     private readonly int volume;
     private Choice selected=null!;
+    private Choice? previewing;
     internal PatternAlert? Result {get;private set;}
 
     internal PatternAlertWindow(BossStage stage,BossPattern pattern,AlertSettings settings,List<AlertSound> sounds)
@@ -41,6 +58,7 @@ public partial class PatternAlertWindow : Window
         Location.Text=Title+"  ·  이름과 알림 조건";
         EffectIcon.Source=rule.Icon;
         EffectName.Text=rule.Name;
+        Play.Visibility=Visibility.Collapsed;
         Pattern.Visibility=Threshold.Visibility=Visibility.Collapsed;
         EffectFields.Visibility=Visibility.Visible;
         if(!boss)
@@ -65,9 +83,10 @@ public partial class PatternAlertWindow : Window
         this.effect=effect;
         Condition.ItemsSource=new[]{"해제 시","적용 시","적용·해제 시","만료 30초 전"};
         var fallback=sounds.Find(s=>s.Id.Equals(sound,StringComparison.OrdinalIgnoreCase));
-        choices.Add(new(null,label,fallback?.Title??"파일 없음",fallback));
+        int? rowVolume=effect==null ? null : volume;
+        choices.Add(new(null,label,fallback?.Title??"파일 없음",fallback,rowVolume));
         choices.Add(new(PatternAlert.Silent,"소리 없음","화면만 표시",null));
-        choices.AddRange(sounds.Select(s=>new Choice(s.Id,s.Title,s.Source,s)));
+        choices.AddRange(sounds.Select(s=>new Choice(s.Id,s.Title,s.Source,s,rowVolume)));
         if(options.Sound is string id && !choices.Any(c=>string.Equals(c.Id,id,StringComparison.OrdinalIgnoreCase)))
             choices.Add(new(id,"파일 없음",id,null));
         player.Finished+=error=>Update(error?.Message);
@@ -93,6 +112,7 @@ public partial class PatternAlertWindow : Window
         var query=Search.Text.Trim();
         Choices.ItemsSource=choices.Where(c=>c.Title.Contains(query,StringComparison.OrdinalIgnoreCase) ||
             c.Source.Contains(query,StringComparison.OrdinalIgnoreCase)).ToArray();
+        if(effect!=null && previewing!=null && !Choices.Items.Contains(previewing)) player.Stop();
         Choices.SelectedItem=selected;
         if(Choices.SelectedItem!=null) Choices.ScrollIntoView(selected);
         Update();
@@ -108,10 +128,16 @@ public partial class PatternAlertWindow : Window
 
     private void Update(string? error=null)
     {
+        if(player.Playing==null && previewing!=null)
+        {
+            previewing.SetPlaying(false);
+            previewing=null;
+        }
         Selected.Text=selected.Title;
         Play.IsEnabled=selected.Sound!=null && volume>0;
         Play.Content=player.Playing!=null ? "■ 정지" : "▶ 미리듣기";
-        Status.Text=error??(Choices.Items.Count==0 ? "검색 결과가 없습니다." :
+        Status.Text=error??(effect!=null && previewing!=null ? "재생 중  ·  "+previewing.Sound!.Title :
+            Choices.Items.Count==0 ? "검색 결과가 없습니다." :
             selected.Id==PatternAlert.Silent ? "화면 알림만 표시합니다." :
             selected.Sound==null ? "파일을 찾지 못했습니다. 다른 알람음을 선택하세요." :
             volume==0 ? "전체 음량이 0%입니다." : "알람음 설정에서 로컬 파일을 추가할 수 있습니다.");
@@ -125,10 +151,18 @@ public partial class PatternAlertWindow : Window
 
     private void Preview(object sender,RoutedEventArgs e)
     {
+        // Audition a row without selecting it. The default row can point at the
+        // same sound as a library row, so track the actual row that started it.
+        var row=sender is Button { DataContext: Choice choice } ? choice : selected;
+        if(row.Sound==null || volume==0) return;
+        bool stop=previewing==row;
+        StopPreview();
+        if(stop) return;
         try
         {
-            if(player.Playing!=null) player.Stop();
-            else if(selected.Sound!=null) player.Play(selected.Sound,volume);
+            player.Play(row.Sound,volume);
+            previewing=row;
+            row.SetPlaying(true);
             Update();
         }
         catch(Exception ex) { Update(ex.Message); }

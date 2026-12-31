@@ -47,6 +47,52 @@ static class AlertChecks
         finally {channels.Combat.Stop();channels.StopEffects();}
     }
 
+    private static void EffectRowAudio(MainWindow main,string work,Action pump)
+    {
+        var path=Path.Combine(work,"row-preview.wav");
+        using(var writer=new WaveFileWriter(path,new WaveFormat(44100,16,1)))
+            writer.Write(new byte[176400],0,176400);
+        foreach(bool boss in new[]{false,true})
+        {
+            var rule=EffectCatalog.All.First(r=>r.Boss==boss).Rule with {Alert=new()};
+            string defaultId=boss?"tone/3":"tone/2";
+            var editor=new PatternAlertWindow(rule,boss,boss?0:20,
+                [new(defaultId,"첫 음원","테스트",path),new("test/2","둘째 음원","테스트",path)])
+            {
+                Owner=main,ShowActivated=false,ShowInTaskbar=false,Left=-4000,Top=0,
+                WindowStartupLocation=WindowStartupLocation.Manual
+            };
+            try
+            {
+                editor.Show();
+                pump();
+                Button Row(int i)=>Child<Button>(editor.Choices.ItemContainerGenerator.ContainerFromIndex(i));
+                Require(!editor.Play.IsVisible && Row(0).IsVisible && !Row(1).IsVisible &&
+                    Row(0).IsEnabled==!boss,"effect row preview honors silent choices and zero volume");
+                editor.Search.Text="테스트";
+                pump();
+                var first=Row(0);
+                var second=Row(1);
+                Require(Equals(first.Content,"▶") && Equals(second.Content,"▶"),"filtered effect sound rows have play controls");
+                if(!boss && waveOutGetNumDevs()>0)
+                {
+                    void Play(Button b){ b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));pump(); }
+                    Play(first);
+                    Require(Equals(first.Content,"■"),"inline effect preview starts");
+                    Play(second);
+                    Require(Equals(first.Content,"▶") && Equals(second.Content,"■"),"inline effect preview switches rows");
+                    Play(second);
+                    Require(Equals(second.Content,"▶"),"inline effect preview stops on second click");
+                }
+                editor.Search.Clear();
+                pump();
+                Require(editor.Choices.SelectedIndex==0,"preview preserves the assigned effect sound through filtering");
+            }
+            finally { editor.Close(); }
+        }
+        Console.WriteLine("PASS buff and debuff row previews, mute, filtering and selection");
+    }
+
     private static T Child<T>(DependencyObject parent) where T:DependencyObject
     {
         for (int i=0; i<VisualTreeHelper.GetChildrenCount(parent); i++)
@@ -171,6 +217,7 @@ static class AlertChecks
         try
         {
             Click(main.AlertTab);
+            EffectRowAudio(main,work,pump);
             var panel = main.Alerts;
             var rules = ((GameProfile)main.Profiles.SelectedItem).Alerts;
             Require(panel.IsVisible && panel.Dungeons.Items.Count==3 && panel.Sounds.Items.Count>=5,"alert tab");
@@ -182,7 +229,12 @@ static class AlertChecks
             var boss=panel.Boss;
             Require(boss.IsVisible && boss.FindName("Run")==null && boss.AutoEnabled && !boss.Running && boss.Stages.Items.Count==2 &&
                 !boss.SingleBoss.IsVisible && boss.Stages.IsVisible && boss.Stages.SelectedIndex==0,"Glenn phases");
-            Require(boss.SelectWindow.IsVisible && boss.FindName("Targets")==null,"no duplicate game picker");
+            var games=main.Targets.Items.OfType<Target>().Where(TargetWindowService.IsMabinogi).ToArray();
+            Require(games.Length==1 ? Equals(main.Targets.SelectedItem,games[0]) && boss.GameTarget==games[0] :
+                main.Targets.SelectedItem==null && boss.GameTarget==null,"startup chooses only an unambiguous Mabinogi client");
+            Require(boss.SelectWindow.IsVisible==(boss.GameTarget==null) && boss.FindName("Targets")==null,
+                "show target shortcut only when disconnected");
+            Console.WriteLine("PASS startup Mabinogi client selection · matches "+games.Length);
             boss.Stages.SelectedIndex=1;
             Require(boss.Rules.Items.Count==5,"Glenn main fight rules");
             snapshot(main,"glenn");

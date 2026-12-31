@@ -12,7 +12,7 @@
     <DockPanel Margin="0,0,0,12">
      <Button DockPanel.Dock="Right" Name="ReadOnce" Content="판독 테스트" Click="ReadClick"/>
      <Button DockPanel.Dock="Right" Name="PickHp" Margin="0,0,8,0" Background="{DynamicResource Selection}" Foreground="{DynamicResource AccentText}" Click="PickArea"/>
-     <TextBlock DockPanel.Dock="Left" Text="공통 체력 감지" Style="{StaticResource Title}" Margin="0,0,12,0"/>
+     <TextBlock DockPanel.Dock="Left" Text="보스 체력 감지" Style="{StaticResource Title}" Margin="0,0,12,0"/>
      <Grid Margin="0,0,8,0">
       <Button Name="SelectWindow" Content="오버레이에서 창 선택 ↗" HorizontalAlignment="Left" Padding="7,5" FontSize="12" Foreground="{DynamicResource Accent}" Background="Transparent"/>
       <TextBlock Name="WindowTitle" Visibility="Collapsed" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -74,7 +74,7 @@
        <ItemsControl.ItemTemplate><DataTemplate>
         <Border x:Name="Box" CornerRadius="7" Margin="0,1" Padding="9,2">
          <DockPanel>
-          <Button DockPanel.Dock="Right" Content="시험" Padding="10,5" VerticalAlignment="Center" Margin="6,0,0,0" Click="TestPattern" ToolTip="통과 기록을 바꾸지 않고 시험합니다."/>
+          <Button DockPanel.Dock="Right" Content="▶" AutomationProperties.Name="패턴 알림 재생" Width="34" Padding="8,5" VerticalAlignment="Center" Margin="6,0,0,0" Click="TestPattern" ToolTip="통과 기록을 바꾸지 않고 알림을 재생합니다."/>
           <Button DockPanel.Dock="Right" Name="Edit" Width="140" Height="30" Padding="8,4" Click="EditPattern" ToolTip="패턴별 알람음과 안내 문구 변경" Background="{DynamicResource Selection}" Foreground="{DynamicResource AccentText}">
            <StackPanel Orientation="Horizontal">
             <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,6,0"/>

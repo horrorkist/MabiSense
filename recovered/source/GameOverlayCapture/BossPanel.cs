@@ -190,7 +190,7 @@ public partial class BossPanel : UserControl
     {
         static string Describe(RectData area) => $"{area.X}, {area.Y}  ·  {area.Width} × {area.Height}";
         PickHp.Content=settings.Health==null ? "체력 영역 지정" : "✓  체력 영역 변경";
-        PickHp.ToolTip=settings.Health is {} hp ? "공통 체력  ·  "+Describe(hp.Area)+
+        PickHp.ToolTip=settings.Health is {} hp ? "보스 체력  ·  "+Describe(hp.Area)+
             (hp.NameArea is {} name ? "\n보스 이름  ·  "+Describe(name) : "") :
             "보스 체력바 전체를 드래그하면 이름과 체력을 함께 찾습니다.";
     }
@@ -317,7 +317,7 @@ public partial class BossPanel : UserControl
         if(current!=null) return;
         if(GameTarget is not Target target) { ClearReadout("오버레이에서 대상 창을 선택하세요."); return; }
         var hp=settings.Health;
-        if(once && hp==null) { ClearReadout("공통 체력 영역을 먼저 지정하세요.");return; }
+        if(once && hp==null) { ClearReadout("보스 체력 영역을 먼저 지정하세요.");return; }
         if(!NativeMethods.GetClientRect(target.Handle,out var size)) return;
         var scan=once?null:new EffectScan(settings,size.Width,size.Height);
         bool fits=hp!=null && hp.ClientWidth==size.Width && hp.ClientHeight==size.Height;

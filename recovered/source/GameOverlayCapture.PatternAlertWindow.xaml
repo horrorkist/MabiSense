@@ -54,8 +54,12 @@
     <ListBox Name="Choices" SelectedValuePath="Id" SelectionChanged="SelectSound" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
      <ListBox.ItemTemplate><DataTemplate>
       <DockPanel ToolTip="{Binding Detail}">
-       <TextBlock Text="{Binding Source}" DockPanel.Dock="Right" MaxWidth="155" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{DynamicResource Muted}" Margin="10,0,0,0"/>
-       <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+       <Button DockPanel.Dock="Right" Content="{Binding Icon}" Visibility="{Binding PreviewVisibility}" IsEnabled="{Binding CanPreview}"
+               Click="Preview" ToolTip="{Binding PreviewLabel}" AutomationProperties.Name="{Binding PreviewLabel}"
+               Width="32" Height="28" Padding="0" Margin="8,0,0,0" VerticalAlignment="Center"
+               Background="{DynamicResource Control}" Foreground="{DynamicResource AccentText}"/>
+       <TextBlock Text="{Binding Source}" DockPanel.Dock="Right" MaxWidth="155" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{DynamicResource Muted}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+       <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" VerticalAlignment="Center"/>
       </DockPanel>
      </DataTemplate></ListBox.ItemTemplate>
     </ListBox>
