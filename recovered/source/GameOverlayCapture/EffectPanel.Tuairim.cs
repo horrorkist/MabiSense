@@ -58,7 +58,7 @@ public partial class EffectPanel
             TuairimGauge.Region(area,bounds.Width,bounds.Height)==null;
         BoostClear.Visibility=area==null?Visibility.Collapsed:Visibility.Visible;
         BoostPick.Content=area==null?"영역 지정":"영역 변경";
-        BoostCoach.Update(settings,area==null ? "투아림 게이지의 숫자 세 자리와 %가 들어가도록 지정하세요." :
+        BoostCoach.Update(settings,5,area==null ? "투아림 게이지의 숫자 세 자리와 %가 들어가도록 지정하세요." :
             outside ? "투아림 게이지가 창 밖에 있습니다. 영역을 다시 지정하세요." : null);
         BoostRegion.Text=area==null ? "투아림 영역 미지정" : outside ? "투아림 영역 재지정 필요" :
             $"직접 지정  ·  {area.Box.Width} × {area.Box.Height} px";

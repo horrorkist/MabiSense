@@ -13,7 +13,9 @@ internal partial class AreaCoach : UserControl
     private readonly ConditionalWeakTable<object,object> dismissed=new();
     private object? current;
     private string? automatic;
-    private Action? advance;
+    private int step;
+    private bool replay;
+    internal event Action<int>? Advance;
     private bool reduceMotion;
 
     public AreaCoach()
@@ -40,12 +42,14 @@ internal partial class AreaCoach : UserControl
         } : null);
     }
 
-    internal void Update(object context,string? instruction)
+    internal void Update(object context,int number,string? instruction)
     {
         if(current!=context) EndTour();
         current=context;
         automatic=instruction;
-        if(advance==null) Refresh();
+        if(replay) return;
+        if(instruction!=null) SetStep(number);
+        Refresh();
     }
 
     private void Refresh()
@@ -60,39 +64,46 @@ internal partial class AreaCoach : UserControl
     }
 
     // Manual replay also works on an already configured profile, without clearing regions.
-    internal void Replay(int step,string message,Action next)
+    internal void Replay(int number,string message)
     {
-        advance=next;
+        replay=true;
         Message.Text=message;
-        DockPanel.SetDock(Next,step==1?Dock.Bottom:Dock.Right);
+        SetStep(number);
+        Visibility=Visibility.Visible;
+        Dispatcher.InvokeAsync(()=> { if(IsVisible && replay) BringIntoView(); },
+            System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void SetStep(int number)
+    {
+        if(step==number) return;
+        step=number;
+        bool narrow=step==1 && HorizontalAlignment==HorizontalAlignment.Stretch;
+        DockPanel.SetDock(Next,narrow?Dock.Bottom:Dock.Right);
         Next.HorizontalAlignment=HorizontalAlignment.Right;
-        Next.Margin=step==1?new Thickness(0,5,0,0):new Thickness(8,0,0,0);
+        Next.Margin=narrow?new Thickness(0,5,0,0):new Thickness(8,0,0,0);
         Next.Content=step==5?"완료":$"다음  {step}/5";
         Next.Visibility=Visibility.Visible;
-        Visibility=Visibility.Visible;
-        Dispatcher.InvokeAsync(()=> { if(IsVisible && advance!=null) BringIntoView(); },
-            System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private void EndTour()
     {
-        if(advance==null) return;
-        advance=null;
-        Next.Visibility=Visibility.Collapsed;
+        if(!replay) return;
+        replay=false;
         Refresh();
     }
 
     private void NextHint(object sender,RoutedEventArgs e)
     {
-        var next=advance;
+        int next=step+1;
         CloseHint(sender,e);
-        next?.Invoke();
+        Advance?.Invoke(next);
     }
 
     internal void HideFor(object context)
     {
         if(!dismissed.TryGetValue(context,out _)) dismissed.Add(context,new object());
-        if(current==context && advance==null) Visibility=Visibility.Collapsed;
+        if(current==context && !replay) Visibility=Visibility.Collapsed;
     }
 
     private void CloseHint(object sender,RoutedEventArgs e)

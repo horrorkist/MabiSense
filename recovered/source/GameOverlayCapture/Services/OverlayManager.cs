@@ -17,6 +17,7 @@ public sealed class OverlayManager : IDisposable
     public event Action<Layer,string>? StatusChanged;
     public event Action<Layer>? Removal;
     public int WindowCount => windows.Count;
+    internal IEnumerable<RectData> VisibleBounds => windows.Values.Where(w=>w.IsVisible).Select(w=>w.DisplayBounds);
 
     public OverlayManager(Library library, Func<nint>? foregroundProvider=null)
     {

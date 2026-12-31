@@ -198,14 +198,17 @@ public partial class BossPanel : UserControl
             "보스 체력바 전체를 드래그하면 이름과 체력을 함께 찾습니다.";
     }
 
+    private const string PracticeHint="브리레흐 연습 모드에서 설정하는 걸 추천합니다.";
+    internal const string HealthHint="보스 이름과 체력이 보이게 체력바를 드래그하세요.\n"+PracticeHint;
+
     private void UpdateHealthCoach()
     {
         if(settings==null) return;
         bool resized=settings.Health is {} hp && GameTarget is {} target &&
             !NativeMethods.IsIconic(target.Handle) && NativeMethods.GetClientRect(target.Handle,out var size) &&
             (hp.ClientWidth!=size.Width || hp.ClientHeight!=size.Height);
-        HealthCoach.Update(settings,settings.Health==null ? "보스 이름부터 체력 수치까지 체력바 전체를 드래그하세요." :
-            resized ? "창 크기가 바뀌었어요. 보스 체력바 전체를 다시 지정하세요." : null);
+        HealthCoach.Update(settings,2,settings.Health==null ? HealthHint :
+            resized ? "창 크기가 바뀌었어요. 체력바를 다시 지정하세요.\n"+PracticeHint : null);
     }
 
     private void PickArea(object sender,RoutedEventArgs e)

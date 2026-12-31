@@ -213,8 +213,8 @@ public partial class EffectPanel : UserControl
             area!=null && area.Width==client.Width && area.Height==client.Height;
         Add.IsEnabled=Group.Rules.Count<EffectGroup.MaxRules;
         CaptureIcon.IsEnabled=ready && !needHealth && Group.Rules.Count<EffectGroup.MaxRules;
-        EffectCoach.Update(Group,needHealth ?
-            automatic ? "보스 체력바 전체를 지정하면 바로 위 디버프도 자동으로 찾습니다." :
+        EffectCoach.Update(Group,boss?4:3,needHealth ?
+            automatic ? "보스 체력바를 지정하면 디버프도 자동으로 찾습니다." :
                 "디버프 감지를 위해 보스 체력바 전체를 지정하세요." :
             area==null ? boss ? "체력바 위 디버프 아이콘과 남은 시간을 함께 지정하세요." :
                 "남은 시간이 보이도록 버프 목록 전체를 드래그하세요." :

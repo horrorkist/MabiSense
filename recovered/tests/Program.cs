@@ -96,7 +96,8 @@ static class Program
                     {
                         bool tile=x>=128 && x<200 && y>=96 && y<168;
                         bool inner=x>=130 && x<198 && y>=98 && y<166;
-                        pixels[y*bounds.Width+x]=inner ? 0x174255 : tile ? 0xF0FFFF : 0x223248;
+                        pixels[y*bounds.Width+x]=x>=32 && x<68 && y>=32 && y<68 ? 0x5F9EA0 :
+                            inner ? 0x174255 : tile ? 0xF0FFFF : 0x223248;
                     }
                     w.Content=new Image { Source=BitmapSource.Create(bounds.Width,bounds.Height,96,96,PixelFormats.Bgr32,null,pixels,bounds.Width*4),Stretch=Stretch.Fill };
                     w.UpdateLayout();
@@ -328,16 +329,21 @@ static class Program
             fresh.Alerts.TuairimEnabled,"new profile button enables all alert categories");
         Click("AlertTab");
         Snapshot(main,"fresh-combat");
+        Check(main.Alerts.Boss.HealthCoach.Next.IsVisible && main.Alerts.Boss.HealthCoach.Message.Text.Contains("브리레흐 연습 모드"),
+            "new combat guide recommends practice and offers next");
         Click("EffectTab");
         main.Effects.BuffPage.IsSelected=true;
         Snapshot(main,"fresh-buffs");
+        Check(main.Effects.EffectCoach.Next is { IsVisible:true, Content:"다음  3/5" },"buffs automatic navigation");
         Check(main.Effects.AreaText.Text=="버프 영역 미지정","buff area missing label");
         main.Effects.DebuffPage.IsSelected=true;
         Snapshot(main,"fresh-debuffs");
+        Check(main.Effects.EffectCoach.Next is { IsVisible:true, Content:"다음  4/5" },"debuffs automatic navigation");
         Check(main.Effects.AreaText.Text=="디버프 영역 미지정" && fresh.Alerts.Debuffs.Rules.Count(r=>r.Alert.Enabled)==7,
             "debuff area missing label and optional rules off");
         main.Effects.BoostPage.IsSelected=true;
         Snapshot(main,"fresh-tuairim");
+        Check(main.Effects.BoostCoach.Next is { IsVisible:true, Content:"완료" },"tuairim automatic navigation");
         Check(!main.Alerts.Boss.Running && main.Effects.BoostRegion.Text=="투아림 영역 미지정","no scan when all regions are unset");
         Click("OverlayTab");
         Snapshot(main,"empty");
@@ -359,9 +365,18 @@ static class Program
         overlayHint.ReduceMotion=true;
         Check(!overlayHint.Pulse.HasAnimatedProperties && overlayHint.IsVisible,"reduced motion keeps coach readable and still");
         overlayHint.ReduceMotion=false;
-        main.OverlayCoach.Dismiss.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(!overlayHint.Pulse.HasAnimatedProperties,"dismissed coach releases animation clock");
         main.Width=940; main.Height=610;
+        Snapshot(main,"compact-onboarding");
+        Check(overlayHint.Next.TranslatePoint(new Point(0,overlayHint.Next.ActualHeight),main).Y<main.ActualHeight-38,
+            "next stays inside compact window without scrolling");
+        Next(main.OverlayCoach,"스킬 아이콘");
+        Next(main.Alerts.Boss.HealthCoach,"브리레흐 연습 모드");
+        Next(main.Effects.EffectCoach,"버프 목록");
+        Next(main.Effects.EffectCoach,"디버프");
+        Next(main.Effects.BoostCoach,"투아림");
+        Check(main.Settings.IsVisible && fresh.Alerts.Health==null,"new profile tutorial completes without requiring replay");
+        Click("OverlayTab");
+        Check(!overlayHint.Pulse.HasAnimatedProperties,"dismissed coach releases animation clock");
         profiles.SelectedIndex=0;
         Check(!main.OverlayCoach.IsVisible,"configured profile hides overlay coach");
         rows.SelectedIndex=0;
@@ -373,7 +388,7 @@ static class Program
         Click("ReplayTutorial");
         void Next(AreaCoach coach,string step)
         {
-            Check(coach.Next.IsVisible && coach.Message.Text.Contains(step),"tutorial replay "+step);
+            Check(coach.Next.IsVisible && coach.Message.Text.Contains(step),"tutorial navigation "+step);
             Check(coach.Pulse.HasAnimatedProperties,"active tutorial pulses for "+step);
             if(coach!=overlayHint)
                 Check(coach.Bubble.Background is SolidColorBrush {Color:{R:197,G:34,B:53}} &&
@@ -417,6 +432,9 @@ static class Program
             Click("AlertTab");
             Check(main.Alerts.Boss.GameTarget?.Handle==target.Handle,"reuse selected overlay window");
             Click("OverlayTab");
+            foreground=target.Handle;
+            main.HideInactive.IsChecked=true;
+            main.HideInactive.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(Field<CheckBox>("Square").IsChecked==true,"square capture is enabled by default");
             void WithPicker(Action<RegionPickerWindow> action)
             {
@@ -452,6 +470,27 @@ static class Program
                 if (picker.IsVisible) picker.Close();
             });
             Check(rows.Items.Count==2 && ((LayerRow)rows.Items[1]).Item.SourceRect==new RectData(20,20,64,64),"capture picker manual input and confirm");
+            var first=((LayerRow)rows.Items[1]).Item;
+            var window=Application.Current.Windows.OfType<OverlayWindow>().Single(w=>w.Layer==first);
+            var position=first.WindowRect;
+            Check(DisplayGeometry.TryClient(target.Handle,out var client) && window.IsVisible &&
+                NativeMethods.GetWindowRect(new WindowInteropHelper(window).Handle,out var frame) &&
+                frame.Left==position.X && frame.Top==position.Y &&
+                (Math.Abs(position.X-client.X-20)>=64 || Math.Abs(position.Y-client.Y-20)>=64) && IsFixtureColor(first),
+                "first thumbnail visible away from source before any grouping");
+            Check(CoordinateService.NewOverlay(first.SourceRect,client,[position])!=position,"avoid stacking repeated captures");
+            var full=CoordinateService.NewOverlay(new(0,0,client.Width,client.Height),client,[]);
+            Check(full.Width<client.Width && full.Height<client.Height,"full-window preview remains distinguishable");
+            var edge=CoordinateService.NewOverlay(new(client.Width-64,client.Height-64,64,64),client,[]);
+            Check(edge.X>=client.X && edge.Y>=client.Y && edge.X+64<=client.X+client.Width && edge.Y+64<=client.Y+client.Height &&
+                (edge.X+128<=client.X+client.Width || edge.Y+128<=client.Y+client.Height),"edge preview inside client and away from crop");
+            Check(main.GroupCoach.Next.IsVisible && main.GroupCoach.Message.Text.Contains("드래그") &&
+                !main.OverlayCoach.IsVisible,"first capture explains drag and drop");
+            Snapshot(main,"first-group");
+            main.GroupCoach.Next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Pump();
+            Check(main.Alerts.Boss.HealthCoach.Next.IsVisible,"group tip continues to combat");
+            Click("OverlayTab");
             var end=DateTime.UtcNow.AddMilliseconds(950);
             while (DateTime.UtcNow<end) { Pump(); System.Threading.Thread.Sleep(30); }
             var saved=new ProfileService(dir,1).Load();
@@ -480,6 +519,7 @@ static class Program
                 Keypress(Key.Enter);
             });
             Check(rows.Items.Count==3 && ((LayerRow)rows.Items[2]).Item.SourceRect==new RectData(128,96,72,72),"suggestion creates real overlay");
+            Check(!main.GroupCoach.IsVisible,"later captures do not repeat group tip");
             Check(((LayerRow)rows.Items[2]).Name=="오버레이 2","capture with repeated name is numbered");
             WithPicker(picker=>picker.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(picker),0,Key.Escape)
                 {RoutedEvent=Keyboard.PreviewKeyDownEvent}));

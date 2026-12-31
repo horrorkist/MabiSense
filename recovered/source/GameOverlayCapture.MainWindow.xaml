@@ -20,7 +20,7 @@
    </DockPanel>
   </Border>
   <DockPanel DockPanel.Dock="Bottom" Margin="24,0,24,14">
-   <TextBlock Text="v0.14.10" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
+   <TextBlock Text="v0.14.11" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
    <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="0,0,8,0"/>
    <TextBlock Name="Feedback" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
   </DockPanel>
@@ -28,7 +28,9 @@
    <Grid Name="Workspace">
     <Grid.ColumnDefinitions><ColumnDefinition Width="306"/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
     <Border Style="{StaticResource Card}">
-     <ScrollViewer VerticalScrollBarVisibility="Auto">
+     <Grid VerticalAlignment="Top">
+      <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel>
        <StackPanel Orientation="Horizontal">
         <TextBlock Text="새 오버레이" Style="{StaticResource Title}"/>
@@ -48,12 +50,15 @@
        <Slider Name="Alpha" Minimum="5" Maximum="100" Value="100" IsSnapToTickEnabled="True" TickFrequency="5"/>
        <CheckBox Name="Square" Content="정방형으로 캡처 (1:1)" IsChecked="True" Margin="0,16,0,6"/>
        <CheckBox Name="Pass" Content="잠그면 게임으로 클릭 전달" IsChecked="True"/>
+      </StackPanel>
+      </ScrollViewer>
+      <StackPanel Grid.Row="1">
        <Button Style="{StaticResource Primary}" Height="44" Margin="0,15,0,0" Name="PickButton" Click="Pick">
         <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE722;" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="영역 지정" FontSize="15"/></StackPanel>
        </Button>
        <local:AreaCoach x:Name="OverlayCoach" HorizontalAlignment="Stretch" Foreground="{DynamicResource Accent}"/>
       </StackPanel>
-     </ScrollViewer>
+     </Grid>
     </Border>
     <Border Grid.Column="2" Style="{StaticResource Card}">
      <DockPanel>
@@ -94,6 +99,7 @@
         </StackPanel>
        </Border>
       </StackPanel>
+      <local:AreaCoach x:Name="GroupCoach" DockPanel.Dock="Bottom" HorizontalAlignment="Left" Foreground="{DynamicResource Accent}"/>
       <Grid>
        <ListBox Name="Rows" SelectionMode="Extended" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
         SelectionChanged="Selection" PreviewMouseLeftButtonDown="DragStart" PreviewMouseLeftButtonUp="DragEnd" PreviewMouseMove="Drag"
