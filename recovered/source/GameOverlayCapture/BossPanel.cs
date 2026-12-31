@@ -47,9 +47,10 @@ public partial class BossPanel : UserControl
     private bool PatternsEnabled=>settings!=null && settings.Dungeons.Any(d=>d.Enabled);
     private bool WantHealth=>settings?.Health!=null && (PatternsEnabled || settings.Debuffs.Active && settings.DebuffArea!=null);
     internal bool AutoEnabled=>PatternsEnabled || settings!=null &&
-        (settings.ScanTuairim || (settings.Buffs.Active && settings.Buffs.Area!=null) || (settings.Debuffs.Active && settings.DebuffArea!=null && settings.Health!=null));
+        (settings.Party.Enabled || settings.ScanTuairim || (settings.Buffs.Active && settings.Buffs.Area!=null) || (settings.Debuffs.Active && settings.DebuffArea!=null && settings.Health!=null));
     private bool captureHealth;
     internal void PlayBoost(AlertSound sound)=>audio.Boost.Play(sound,settings.Volume);
+    internal void PlayParty(AlertSound sound)=>audio.Party.Play(sound,settings.Volume);
     internal bool PlayEffect(AlertSound sound,bool debuff,bool demo)
     {
         if(!audio.PlayEffect(sound,settings.Volume,debuff,demo)) return false;
@@ -121,7 +122,7 @@ public partial class BossPanel : UserControl
     private void TryMonitor()
     {
         if(loading || !AutoEnabled || current!=null || GameTarget==null ||
-           (!WantHealth && !(settings.Buffs.Active && settings.Buffs.Area!=null) && !settings.ScanTuairim) || Environment.TickCount64<retryAfter) return;
+           (!WantHealth && !(settings.Buffs.Active && settings.Buffs.Area!=null) && !settings.ScanTuairim && !settings.Party.Enabled) || Environment.TickCount64<retryAfter) return;
         Start(false);
     }
 
@@ -277,6 +278,34 @@ public partial class BossPanel : UserControl
         changed();
     }
 
+    private void EditSounds(object sender,RoutedEventArgs e)
+    {
+        var stage=Stage;
+        var profile=settings;
+        stopPreview();
+        try
+        {
+            sounds=catalog.Scan();
+            var targets=PatternAlertWindow.SoundTarget.ForDungeon(profile,stage,SoundTitle);
+            if(targets.Length==0) return;
+            string scope=stage.Dungeon switch { "탈라 가흐"=>stage.Stage, "글렌 베르나"=>"전체 단계", _=>"전체 관문" };
+            var dialog=new PatternAlertWindow($"{stage.Dungeon}  ·  {scope}",targets,
+                profile.Volume,sounds,stage.Alert(profile).Sound,"던전 기본음"){Owner=Window.GetWindow(this)};
+            if(dialog.Owner is MainWindow main) main.ConfigureScrolling(dialog);
+            editor=dialog;
+            if(dialog.ShowDialog()!=true || profile!=settings) return;
+            int count=dialog.CommitSounds();
+            if(Stage.Dungeon==stage.Dungeon)
+            {
+                UpdateRows(latestPattern,false);
+                Last.Text=$"패턴 {count}개의 알람음을 변경했습니다.";
+            }
+            changed();
+        }
+        catch(Exception ex) { Last.Text="알람음 변경 실패 · "+ex.Message; }
+        finally { editor=null; }
+    }
+
     private void UpdateRows(BossPattern? latest=null,bool scroll=true)
     {
         latestPattern=latest;
@@ -285,6 +314,7 @@ public partial class BossPanel : UserControl
             return new PatternRow(p,Fight.Passed(Stage,p),latest==p,options,SoundTitle(options));
         }).ToArray();
         Rules.ItemsSource=rows;
+        BatchSound.IsEnabled=rows.Length>0;
         Count.Text=$"통과 {rows.Count(r=>r.Passed)} / {rows.Length}";
         if(latest!=null && scroll)
         {

@@ -57,9 +57,11 @@ public partial class RegionPickerWindow : Window
         new CroppedBitmap(source,new RectI(box.X,box.Y,box.Width,box.Height)) : null;
 
     private bool gaugeArea;
-    internal void ConfigureEffect(string title,EffectArea? area,bool gauge=false)
+    private bool partyArea;
+    internal void ConfigureEffect(string title,EffectArea? area,bool gauge=false,bool party=false)
     {
         gaugeArea=gauge;
+        partyArea=party;
         iconBand=area;
         effectArea=area==null;
         if(area!=null) RenderOptions.SetBitmapScalingMode(Scene,BitmapScalingMode.NearestNeighbor);
@@ -68,7 +70,7 @@ public partial class RegionPickerWindow : Window
         Suggest.IsChecked=effectArea;
         Square.Visibility=Visibility.Collapsed;
         if(effectArea) Suggest.Content="목록 테두리 자동 맞춤";
-        if(gauge)
+        if(gauge || party)
         {
             Suggest.IsChecked=false;
             Suggest.Visibility=Visibility.Collapsed;
@@ -404,6 +406,12 @@ public partial class RegionPickerWindow : Window
         Compare.IsEnabled=suggestion!=null&&!invalid;
         Compare.Content=applied?"직접 선택으로 복귀   Tab":"추천 적용   Tab";
         if(finder!=null) { PaintBoss(); return; }
+        if(partyArea)
+        {
+            Status.Text="파티 제목부터 마지막 파티원의 이름과 오른쪽 버프 아이콘까지 선택하세요.";
+            Hint.Text="파티원이 늘어날 공간을 포함해 가로 280px 이상으로 지정하세요.";
+            return;
+        }
         if(gaugeArea)
         {
             Status.Text="투아림 게이지의 숫자 세 자리와 %가 들어가도록 선택하세요.";

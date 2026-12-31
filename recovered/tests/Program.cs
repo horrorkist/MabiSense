@@ -88,12 +88,15 @@ static class Program
             {
                 EffectChecks.Logic();
                 EffectChecks.Reference(path);
+                PartyChecks.Reference(path);
                 return 0;
             }
             if(args is ["--effects"])
             {
                 Directory.CreateDirectory(dir);
                 Console.WriteLine(dir);
+                BulkSoundChecks.Run();
+                PartyChecks.Run();
                 EffectChecks.Logic();
                 EffectChecks.Live(dir,StartTarget,Snapshot,Pump);
                 return 0;
@@ -179,6 +182,8 @@ static class Program
             DisplayChecks.Run(dir,Snapshot,Pump);
             ReorderChecks.Run();
             AlertChecks.Run(dir, Snapshot, Pump);
+            BulkSoundChecks.Run();
+            PartyChecks.Run();
             EffectChecks.Logic();
             EffectChecks.Live(dir,StartTarget,Snapshot,Pump);
             BossChecks.Run();

@@ -379,6 +379,58 @@ internal static class EffectChecks
         Array.Clear(pixels);
         for(int x=30;x<210;x++) Red(x,42);
         Check(Read().All(s=>s.Present==null),"unrelated bright detail on dark screen is not a panel");
+
+        // Keep other native rows visible so that a panel-wide visibility test
+        // alone cannot distinguish an inventory window from an actual toggle.
+        var shield=Icon(59) with {Timing=EffectTiming.Both};
+        settings.Buffs.Rules=[shield,buff];
+        settings.Debuffs.Rules=[debuff];
+        scan=new(settings,w,h);
+        var shieldTracker=new EffectTracker();
+        long tick=0;
+        bool Shield(bool? expected)
+        {
+            var samples=Read();
+            if(samples[0].Present!=expected || samples[1].Present!=true || samples[2].Present!=true)
+                throw new Exception($"Unexpected shield state {samples[0].State}, visible={samples[0].Present}, expected {expected}");
+            return shieldTracker.Observe(samples[0],tick+=200);
+        }
+        Array.Fill(pixels,(byte)170);
+        Fill(panel,65);
+        Fill(strip,65);
+        Stamp(debuff,strip.X+8,strip.Y+4);
+        Stamp(buff,33,33);
+        Stamp(shield,33,57);
+        Stamp(Icon(192),33,81);
+        var uncovered=(byte[])pixels.Clone();
+        Check(!Shield(true)&&!Shield(true),"shield visible before inventory");
+        foreach(byte theme in new byte[]{220,18})
+        {
+            Fill(new(10,51,160,27),theme);
+            Check(!Shield(null)&&!Shield(null)&&!Shield(null)&&!Shield(null),"partial inventory suppresses shield loss "+theme);
+            Array.Copy(uncovered,pixels,pixels.Length);
+            Check(!Shield(true)&&!Shield(true),"revealing the same shield is silent "+theme);
+        }
+        Fill(new(33,51,215,27),65);
+        Check(!Shield(null)&&!Shield(null)&&!Shield(null),"missing row inside an otherwise visible list is unknown");
+        Array.Copy(uncovered,pixels,pixels.Length);
+        Check(!Shield(true)&&!Shield(true),"no gain on clearing an internal obstruction");
+        Stamp(Icon(192),33,57);
+        Fill(new(33,81,16,16),65);
+        Check(!Shield(false)&&!Shield(false)&&Shield(false)&&!Shield(false),"genuine removal compacts the list and fires once");
+        Stamp(shield,33,57);
+        Check(!Shield(true)&&Shield(true)&&!Shield(true),"genuine shield reapplication still fires once");
+        for(int y=57;y<73;y++) for(int x=33;x<49;x++)
+            for(int c=0;c<3;c++) pixels[At(x,y)+c]/=2;
+        Check(!Shield(false)&&!Shield(false)&&Shield(false),"dimmed native frame is a visible disabled buff");
+        Array.Clear(pixels);
+        Stamp(debuff,strip.X+8,strip.Y+4);
+        Stamp(buff,33,33);
+        Stamp(shield,33,57);
+        Stamp(Icon(192),33,81);
+        Check(!Shield(true)&&Shield(true),"dark panel remains readable");
+        Fill(new(25,51,150,27),0);
+        Check(!Shield(null)&&!Shield(null)&&!Shield(null),"dark inventory over the middle row is not a toggle");
     }
 
     private static void RedTime(Action<int,int> put,bool boss)
@@ -520,6 +572,15 @@ internal static class EffectChecks
         Check(durations[2].Seconds==1204 && durations[3].Seconds==252 && durations[4].Seconds==32 && durations[5].Seconds==32,
             "reference: minutes and two adjacent red 32s buff labels");
         var clean=(byte[])pixels.Clone();
+        var occlusion=new EffectTracker();
+        bool ObserveShield(int time)=>occlusion.Observe(Read().Single(s=>s.Rule.CatalogId==59),time);
+        Check(!ObserveShield(0)&&!ObserveShield(200)&&occlusion.Present==true,"reference: mana shield initially visible");
+        for(int y=883;y<1008;y++) Array.Fill(pixels,(byte)215,(y*width+330)*4,275*4);
+        Check(!ObserveShield(400)&&!ObserveShield(600)&&!ObserveShield(800)&&occlusion.Present==null &&
+            Read().Single(s=>s.Rule.CatalogId==938).Present==true,
+            "reference: inventory covering mana shield leaves another row readable without firing loss");
+        Array.Copy(clean,pixels,pixels.Length);
+        Check(!ObserveShield(1000)&&!ObserveShield(1200)&&occlusion.Present==true,"reference: closing inventory is silent");
         for(int y=959;y<975;y++) for(int x=704;x<734;x++) Array.Fill(pixels,(byte)70,(y*width+x)*4,3);
         RedTime((x,y)=>{int i=((962+y)*width+709+x)*4;pixels[i]=pixels[i+1]=0;pixels[i+2]=255;},false);
         var timed=Read();
@@ -913,6 +974,28 @@ internal static class EffectChecks
             Wait(()=>Status("27초") && Application.Current.Windows.OfType<BossNotice>().Any(n=>
                 n.IsVisible && n.Pattern.Text==clover.Name && n.Caption.Text.Contains("만료 27초 전")),
                 "same boss returns at 27s and shows the actual remaining time");
+
+            tabs.Boss.Stop();
+            profile.Party.Enabled=true;
+            profile.Party.Sound=PatternAlert.Silent;
+            panel.PartyPage.IsSelected=true;
+            pump();
+            long partyStart=Environment.TickCount64;
+            for(int tick=0;tick<=10;tick++)
+            {
+                PartySample[] members=[new(1,192,true,[511,513],true),new(2,680,tick%4!=1,[512]),
+                    new(3,null,true,[511,515]),new(4,192,false,[])];
+                panel.Receive(new(null,"",null,"",0,SampledAt:partyStart+tick*200,Effects:[],Party:members),target);
+            }
+            panel.UpdateTarget();
+            Check(panel.PartyRows.Children.Count==4 && panel.PartyCount.Text=="4명" &&
+                panel.PartyFeedback.Text.Contains("미적용"),"party list shows members and missing music alerts");
+            snapshot(main,"party-buffs");
+            ProfileService.Export((GameProfile)main.Profiles.SelectedItem,exported);
+            var party=store.ReadProfile(exported).Alerts.Party;
+            Check(party.Enabled && party.Sound==PatternAlert.Silent && !party.IncludeSelf,"portable party preferences");
+            profile.Party.Enabled=false;
+            panel.Pause();
         }
         finally {main.Close();process.StandardInput.Close();process.WaitForExit(5000);}
     }

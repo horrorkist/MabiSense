@@ -13,6 +13,7 @@ public sealed class AlertSettings
     public BossSettings? LegacyBoss { get; set; }
     public EffectGroup Buffs {get;set;}=new();
     public EffectGroup Debuffs {get;set;}=new();
+    public PartyBuffSettings Party {get;set;}=new();
     internal EffectArea? DebuffArea=>Debuffs.Area??EffectArea.Above(Health);
     public bool ShowMissingDebuffs {get;set;}=true;
     public int TuairimThreshold {get;set;}=90;
@@ -56,6 +57,7 @@ public sealed class AlertSettings
             TuairimSound=SoundCatalog.TuairimId;
         (Buffs??=new()).Normalize(false);
         (Debuffs??=new()).Normalize(true);
+        (Party??=new()).Normalize();
         (Glenn??=new()).Normalize("tone/1");
         (Bri??=new()).Normalize("tone/2");
         (Tala??=new()).Normalize("tone/3");
@@ -88,6 +90,27 @@ public sealed class AlertSettings
         "g-e2" or "g-n2" => "g-w2",
         _ => stage
     };
+}
+
+public sealed class PartyBuffSettings
+{
+    public bool Enabled {get;set;}
+    public bool IncludeSelf {get;set;}
+    public bool Music {get;set;}=true;
+    public bool March {get;set;}=true;
+    public bool Support {get;set;}=true;
+    public EffectArea? Area {get;set;}
+    public string Sound {get;set;}=SoundCatalog.BuffId;
+
+    internal bool Watches(int id)=>id switch {192 or 680=>Music,193=>March,_=>Support};
+    internal bool Fits(int width,int height)=>Area==null ||
+        (Area.Box.X+Area.Box.Width<=width && Area.Box.Y+Area.Box.Height<=height);
+
+    internal void Normalize()
+    {
+        if(string.IsNullOrWhiteSpace(Sound)) Sound=SoundCatalog.BuffId;
+        if(Area!=null && !Area.Valid) throw new System.IO.InvalidDataException("파티원 목록 영역을 확인하세요.");
+    }
 }
 
 public sealed record PatternAlert(bool Enabled=true,string? Sound=null,string? Message=null)

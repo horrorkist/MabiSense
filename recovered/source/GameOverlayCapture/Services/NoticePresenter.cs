@@ -34,6 +34,10 @@ internal sealed partial class NoticePresenter
         Show(game,hwnd,debuff?"debuff":"buff",rule.Id,demo,sampledAt,
             style=>NoticeVisual.ForEffect(style,rule,debuff,demo,remaining));
 
+    internal void PresentParty(GameProfile game,nint hwnd,int id,string members,string effect,bool missing,bool demo,long? sampledAt) =>
+        Show(game,hwnd,"buff",$"party-{id}-{missing}",demo,sampledAt,
+            style=>NoticeVisual.ForParty(style,id,members,effect,missing,demo));
+
     private void Show(GameProfile game,nint hwnd,string lane,string key,bool demo,long? sampledAt,
         Func<NoticeStyle?,NoticeVisual> build)
     {
@@ -93,6 +97,8 @@ internal sealed partial class NoticePresenter
             if(boss!=null) occupied.Add(boss);
             Reserve(profile.Alerts.DebuffArea);
             Reserve(profile.Alerts.Buffs.Area);
+            if(profile.Alerts.Party is {Enabled:true,Area:{} party} options && options.Fits(client.Width,client.Height))
+                occupied.Add(party.Box with {X=client.X+party.Box.X,Y=client.Y+party.Box.Y});
         }
         if(active.Count==0) return;
         Entry.Arrange(active,display,client,dpi,boss,occupied,

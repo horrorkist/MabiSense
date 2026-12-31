@@ -157,6 +157,7 @@ internal sealed class AlertChannels
 {
     internal AlertPreview Combat { get; } = new();
     internal AlertPreview Boost { get; } = new();
+    internal AlertPreview Party { get; } = new();
     internal AlertPreview Buff { get; } = new();
     internal AlertPreview Debuff { get; } = new();
     private long buffReady, debuffReady;
@@ -165,6 +166,7 @@ internal sealed class AlertChannels
     {
         Combat.Finished+=finished;
         Boost.Finished+=finished;
+        Party.Finished+=finished;
         Buff.Finished+=finished;
         Debuff.Finished+=finished;
     }
@@ -183,6 +185,7 @@ internal sealed class AlertChannels
     {
         Combat.SetVolume(volume);
         Boost.SetVolume(volume);
+        Party.SetVolume(volume);
         Buff.SetVolume(volume);
         Debuff.SetVolume(volume);
     }
@@ -190,6 +193,7 @@ internal sealed class AlertChannels
     internal void StopEffects()
     {
         Boost.Stop();
+        Party.Stop();
         Buff.Stop();
         Debuff.Stop();
         buffReady=debuffReady=0;

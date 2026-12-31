@@ -33,6 +33,12 @@
        <TextBlock Text="투아림 부스트" FontSize="15" FontWeight="Bold"/>
       </DockPanel>
      </ListBoxItem>
+     <ListBoxItem Name="PartyPage" Cursor="Hand" AutomationProperties.Name="파티원 버프">
+      <DockPanel Margin="0,4">
+       <TextBlock Name="PartyStatus" DockPanel.Dock="Right" FontSize="12" VerticalAlignment="Center"/>
+       <TextBlock Text="파티원 버프" FontSize="15" FontWeight="Bold"/>
+      </DockPanel>
+     </ListBoxItem>
     </ListBox>
     <DockPanel Name="ArcanaPanel" Margin="3,12,0,6">
      <Separator DockPanel.Dock="Top" Margin="0,0,3,10"/>
@@ -68,6 +74,59 @@
     </DockPanel>
    </DockPanel>
   </Border>
+  <Grid Grid.Column="2" Name="PartyPanel" Visibility="Collapsed">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+   <Border Style="{StaticResource Card}" Padding="18,16">
+    <StackPanel>
+     <DockPanel>
+      <CheckBox Name="PartyEnable" DockPanel.Dock="Right" Style="{StaticResource Toggle}" Click="PartyOptionsChanged" AutomationProperties.Name="파티원 버프 알람"/>
+      <TextBlock DockPanel.Dock="Left" Text="파티원 버프" Style="{StaticResource Title}"/>
+      <TextBlock Style="{StaticResource HelpIcon}" ToolTip="세인트 바드용 알림입니다. 아르카나와 관계없이 켤 수 있습니다.&#10;깜빡이는 아이콘은 만료 임박으로 표시합니다.&#10;전장의 서곡과 비바체는 둘 중 하나만 있으면 됩니다."/>
+     </DockPanel>
+     <Border CornerRadius="9" Background="{DynamicResource PanelDark}" Margin="0,12,0,0" Padding="14">
+      <DockPanel>
+       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Name="PartyAuto" Click="UseAutomaticPartyArea" Content="자동 복원" Margin="0,0,6,0"/>
+        <Button Name="PartyPick" Click="PickPartyArea" Content="영역 지정" Background="{DynamicResource Glow}"/>
+       </StackPanel>
+       <StackPanel VerticalAlignment="Center">
+        <TextBlock Name="PartyAreaLabel" Foreground="White" FontWeight="SemiBold"/>
+        <TextBlock Name="PartyReading" Margin="0,5,5,0" FontSize="12" Foreground="{DynamicResource Glow}" TextWrapping="Wrap"/>
+       </StackPanel>
+      </DockPanel>
+     </Border>
+     <WrapPanel Margin="0,12,0,4">
+      <CheckBox Name="PartyMusic" Content="전장의 서곡 / 비바체" Margin="0,3,18,4" Click="PartyOptionsChanged"/>
+      <CheckBox Name="PartyMarch" Content="행진곡" Margin="0,3,18,4" Click="PartyOptionsChanged"/>
+      <CheckBox Name="PartySupport" Content="상태 지원" Margin="0,3,18,4" Click="PartyOptionsChanged" ToolTip="아이콘의 깜빡임을 확인하면 알립니다."/>
+      <CheckBox Name="PartySelf" Content="본인 포함" Margin="0,3,0,4" Click="PartyOptionsChanged" ToolTip="노란색 이름도 알림에 포함합니다."/>
+     </WrapPanel>
+     <DockPanel Margin="0,8,0,0">
+      <Button Name="PartyPreview" DockPanel.Dock="Right" Style="{StaticResource Primary}" Width="40" Content="▶" ToolTip="파티원 알림 미리보기" AutomationProperties.Name="파티원 알림 미리보기" Click="TestParty" Margin="8,0,0,0"/>
+      <TextBlock Text="알람음" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,20,0"/>
+      <ComboBox Name="PartySound" DisplayMemberPath="Title" SelectionChanged="ChoosePartySound" AutomationProperties.Name="파티원 알람음"/>
+     </DockPanel>
+     <TextBlock Name="PartyFeedback" Style="{StaticResource OptionalHint}" Foreground="{DynamicResource AccentText}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+    </StackPanel>
+   </Border>
+   <Border Grid.Row="1" Style="{StaticResource Card}" Padding="18,14" Margin="0,12,0,0">
+    <DockPanel>
+     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+      <TextBlock Text="파티 현황" DockPanel.Dock="Left" Style="{StaticResource Title}"/>
+      <TextBlock Name="PartyCount" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+     </DockPanel>
+     <Grid DockPanel.Dock="Top" Margin="0,0,14,8" TextElement.FontWeight="SemiBold">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="68"/><ColumnDefinition Width="1.35*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1.5*"/></Grid.ColumnDefinitions>
+      <TextBlock Text="순서"/><TextBlock Grid.Column="1" Text="서곡 / 비바체"/><TextBlock Grid.Column="2" Text="행진곡"/><TextBlock Grid.Column="3" Text="상태 지원"/>
+     </Grid>
+     <Separator DockPanel.Dock="Top"/>
+     <Grid>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="PartyRows"/></ScrollViewer>
+      <TextBlock Name="PartyEmpty" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" TextAlignment="Center" Margin="8" VerticalAlignment="Center"/>
+     </Grid>
+    </DockPanel>
+   </Border>
+  </Grid>
   <ScrollViewer Grid.Column="2" Name="BoostPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
    <StackPanel>
     <Border Style="{StaticResource Card}" Padding="18,16">
@@ -149,12 +208,15 @@
     <DockPanel DockPanel.Dock="Top">
      <Button Name="Add" Content="＋ 버프 추가" Click="Register" Style="{StaticResource Primary}" DockPanel.Dock="Right" ToolTip="이름 또는 상태 번호로 검색"/>
      <Button Name="CaptureIcon" Content="직접 캡처" Click="CaptureEffect" DockPanel.Dock="Right" Margin="0,0,6,0" ToolTip="지정한 게임 영역에서 아이콘 한 개를 선택합니다."/>
+     <Button Name="BatchSound" Content="알람음 일괄 변경" DockPanel.Dock="Right" Click="EditSounds" Margin="0,0,6,0"
+             Padding="9,8" Background="{DynamicResource Selection}" Foreground="{DynamicResource AccentText}"
+             ToolTip="현재 목록에서 여러 항목을 선택해 알람음을 한 번에 변경합니다."/>
      <TextBlock Text="효과 목록" Style="{StaticResource Title}" DockPanel.Dock="Left"/>
      <TextBlock DockPanel.Dock="Left" Style="{StaticResource HelpIcon}" ToolTip="만료 알람은 게임 화면에 남은 시간이 표시될 때 동작합니다."/>
      <TextBlock Name="Count" Foreground="{DynamicResource Muted}" Margin="10,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Left"/>
-     <Grid Margin="16,0,14,0">
+     <Grid Margin="10,0,8,0">
       <TextBox Name="FilterBox" TextChanged="FilterChanged" AutomationProperties.Name="등록된 효과 검색"/>
-      <TextBlock Name="FilterPrompt" Text="이름, 줄임말 또는 분류 검색" Margin="10,0" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"/>
+      <TextBlock Name="FilterPrompt" Text="이름·분류 검색" TextTrimming="CharacterEllipsis" Margin="10,0" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"/>
      </Grid>
     </DockPanel>
     <TextBlock Name="Feedback" DockPanel.Dock="Bottom" Margin="0,9,0,0" Style="{StaticResource OptionalHint}" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" TextTrimming="CharacterEllipsis"/>

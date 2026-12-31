@@ -44,6 +44,20 @@ internal sealed class NoticeVisual : Border
         }),gauge,null,state);
     }
 
+    internal static NoticeVisual ForParty(NoticeStyle? style,int id,string members,string effect,bool missing,bool demo)
+    {
+        string state=missing?"미적용":"만료 임박";
+        string title=$"{members} · {effect}";
+        string prompt=missing?"음악 버프를 적용하세요":"30초 미만 · 버프를 갱신하세요";
+        string action=Format(style?.Template,prompt,key=>key switch
+        {
+            "이름"=>effect,"상태"=>state,"남은시간"=>missing?"":"30초 미만","행동"=>prompt,_=>null
+        });
+        if(!string.IsNullOrWhiteSpace(style?.Template)) action=$"{members} · {action}";
+        var icon=PartyScan.Icon(id);
+        return new(style,demo,"파티원 버프  /  "+state,title,action,"",icon,$"{members} {state}",true);
+    }
+
     internal static NoticeVisual ForEffect(NoticeStyle? style,EffectRule rule,bool debuff,bool demo=true,string? remaining=null)
     {
         string state=rule.When switch

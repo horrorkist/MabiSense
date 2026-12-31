@@ -55,6 +55,12 @@ internal partial class LayoutEditorWindow
         if(settings.Buffs.Area is {Valid:true} buffs)
             Guide("내 버프",Project(buffs.Box,buffs.Width,buffs.Height,false),Brushes.Aquamarine,Changed(buffs.Width,buffs.Height));
         else hints.Add("내 버프 미지정");
+        if(settings.Party.Enabled && settings.Party.Area is {Valid:true} party)
+        {
+            if(settings.Party.Fits(client.Width,client.Height))
+                Guide("파티원 버프",party.Box with {X=client.X+party.Box.X,Y=client.Y+party.Box.Y},Brushes.PeachPuff,false);
+            else hints.Add("파티원 목록 영역 재지정 필요");
+        }
         if(settings.DebuffArea is {Valid:true} debuffs)
             Guide("보스 디버프",Project(debuffs.Box,debuffs.Width,debuffs.Height,settings.Debuffs.Area==null),
                 Brushes.Plum,Changed(debuffs.Width,debuffs.Height));

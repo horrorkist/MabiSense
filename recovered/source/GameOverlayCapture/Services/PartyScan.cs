@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using GameOverlayCapture.Models;
+
+namespace GameOverlayCapture.Services;
+
+internal sealed record PartySample(int Row,int? MusicId,bool March,int[] SupportIds,bool IsSelf=false)
+{
+    internal int[] ExpiringIds {get;init;}=[];
+    internal int[] MissingIds {get;init;}=[];
+    internal int[] MusicIds {get;init;}=[];
+    internal int[] DimIds {get;init;}=[];
+    // Only a coarse row fingerprint is needed to prevent two players' frames
+    // from forming a blink when party order changes.
+    internal ulong NameBits {get;init;}
+}
+
+internal readonly record struct PartyAlert(int Row,int CatalogId,bool IsSelf,bool Missing=false)
+{
+    public string Name=>Missing && CatalogId==680 ? "전장의 서곡 / 비바체" : PartyScan.Name(CatalogId);
+    public string Message=>$"{Row}번 · {Name} {(Missing?"미적용":"만료 임박")}";
+}
+
+internal static class PartyScan
+{
+    internal static IReadOnlyList<int> SupportIds {get;}=Array.AsReadOnly(new[]{511,512,513,514,515,516});
+    private static readonly Lazy<Dictionary<int,CatalogEffect>> effects=new(()=>EffectCatalog.All
+        .Where(e=>e.Id is 192 or 193 or 680 || SupportIds.Contains(e.Id)).ToDictionary(e=>e.Id));
+    internal static string Name(int id)=>effects.Value.TryGetValue(id,out var entry) ? entry.Name : "";
+    internal static System.Windows.Media.Imaging.BitmapSource Icon(int id)=>effects.Value[id].Icon;
+
+    // The title "파티" is fixed. The next line is the party name, then a
+    // numbered list with 100px health strips and 16px icons at an 18px pitch.
+    private static readonly int[] Title=[129,255,129,255,129,128,2047,16,16,0,255,137,137,137,137,128,0,2047];
+
+    internal static PartySample[] Read(byte[] pixels,int stride,Int32Rect client,RectData? area=null)
+    {
+        if(client.X<0 || client.Y<0 || client.Width<160 || client.Height<16 ||
+            stride<client.X+client.Width || (long)(client.Y+client.Height)*stride*4>pixels.Length) return [];
+        int left=area?.X??0,top=area?.Y??0;
+        if(left<0 || top<0 || left>=client.Width || top>=client.Height) return [];
+        int width=Math.Min(client.Width-left,Math.Min(area?.Width??460,640));
+        int height=Math.Min(client.Height-top,Math.Min(area?.Height??720,960));
+        if(width<240 || height<16) return [];
+        int right=left+width,bottom=top+height,pitch=stride*4;
+        int At(int x,int y)=>((y+client.Y)*stride+x+client.X)*4;
+        bool White(int i)=>pixels[i]>=165 && pixels[i+1]>=165 && pixels[i+2]>=165;
+        bool Dark(int i)=>pixels[i]<62 && pixels[i+1]<62 && pixels[i+2]<62;
+        bool Header(int x,int y)
+        {
+            int i=At(x,y);
+            if(!White(i) || !White(i+4) || White(i+20) || !White(i+24) ||
+                !White(i+68) || !White(i+68+10*pitch) || !White(i+4+7*pitch)) return false;
+            int missed=0;
+            for(int col=0;col<Title.Length;col++)
+                for(int row=0;row<11;row++)
+                    if((row<8 || (Title[col]&(1<<row))!=0) &&
+                        White(i+col*4+row*pitch)!=((Title[col]&(1<<row))!=0) && ++missed>5) return false;
+            return true;
+        }
+        bool Health(int x,int y)
+        {
+            int i=At(x,y+13);
+            return pixels[i+2]>150 && pixels[i+1]<100 && pixels[i]>95 &&
+                pixels[i+2]-pixels[i+2+pitch]>=15 && pixels[i+2+pitch]-pixels[i+2+2*pitch]>=20;
+        }
+        bool Label(int x,int y,out bool self,out ulong bits)
+        {
+            int yellow=0,white=0,number=0;
+            bits=0;
+            for(int dy=1;dy<=11;dy++)
+            {
+                int i=At(x-10,y+dy);
+                for(int dx=-10;dx<96;dx++,i+=4)
+                {
+                    if(pixels[i+1]<175 || pixels[i+2]<175 ||
+                        !(Dark(i-4)||Dark(i+4)||Dark(i-pitch)||Dark(i+pitch))) continue;
+                    if(dx<0) {number++;continue;}
+                    if(pixels[i]<90) yellow++; else white++;
+                    bits|=1UL<<((dy-1)/3*16+dx/6);
+                }
+            }
+            self=yellow>=12 && yellow>white;
+            return number>=3 && yellow+white>=12;
+        }
+
+        int origin=-1,start=-1;
+        for(int y=top;y<=bottom-45 && origin<0;y++)
+            for(int x=left+1;x<=right-239;x++)
+                if(Header(x,y))
+                {
+                    origin=x+9;
+                    start=y+29;
+                    break;
+                }
+        // A manually selected rectangle may omit the header. In that case
+        // locate the first numbered row using the left edge of its HP strip.
+        if(origin<0 && area!=null)
+            for(int y=top;y<=bottom-16 && origin<0;y++)
+                for(int x=left+10;x<=right-230;x++)
+                    if(Health(x,y) && !Health(x-1,y) && Health(x+3,y) && Label(x,y,out _,out _))
+                    {
+                        // The native HP strip starts with one shaded cap.
+                        int cap=At(x-1,y+15);
+                        origin=x>left+10 && pixels[cap+2] is >100 and <160 &&
+                            pixels[cap+1]<65 && pixels[cap]>65 ? x-1 : x;
+                        start=y;
+                        break;
+                    }
+        if(origin<0) return [];
+        var rows=new List<PartySample>();
+        int step=0;
+        for(int y=start;y<=bottom-16 && rows.Count<16;)
+        {
+            if(!Label(origin,y,out bool self,out ulong bits)) break;
+            var active=new List<int>();
+            var dim=new List<int>();
+            for(int x=origin+105,slot=0;slot<9 && x+16<=right;x+=18,slot++)
+            {
+                int id=Match(pixels,pitch,At(x,y),out bool faint);
+                if(id==0) continue;
+                active.Add(id);
+                if(faint) dim.Add(id);
+            }
+            if(active.Count==0 && !Health(origin+1,y)) break;
+            int[] music=active.Where(id=>id is 192 or 680).Distinct().ToArray();
+            rows.Add(new(rows.Count+1,music.Length>0 ? music[0] : null,active.Contains(193),
+                active.Where(SupportIds.Contains).Distinct().ToArray(),self){NameBits=bits,MusicIds=music,DimIds=dim.ToArray()});
+            if(step==0)
+            {
+                for(int dy=16;dy<=34 && y+dy<=bottom-16;dy++)
+                    if(Health(origin+1,y+dy) && Label(origin,y+dy,out _,out _)) {step=dy;break;}
+                if(step==0) break;
+            }
+            y+=step;
+            if(y<=bottom-16 && !Health(origin+1,y)) break;
+        }
+        return rows.ToArray();
+    }
+
+    private static int Match(byte[] pixels,int pitch,int index,out bool dim)
+    {
+        dim=false;
+        // The frame stays bright even when the interior is drawn at half intensity.
+        var frame=effects.Value[192].Rule.Pixels;
+        for(int y=0;y<16;y+=5)
+            for(int c=0;c<3;c++)
+                if(Math.Abs(pixels[index+y*pitch+c]-frame[y*64+c])>42) return 0;
+        foreach(var (id,entry) in effects.Value)
+        {
+            var icon=entry.Rule.Pixels;
+            int dot=0,source=0,reference=0;
+            for(int y=1;y<=14;y++)
+            {
+                int i=index+y*pitch+4,j=y*64+4;
+                for(int x=1;x<=14;x++,i+=4,j+=4)
+                    for(int c=0;c<3;c++)
+                    {
+                        int a=pixels[i+c],b=icon[j+c];
+                        dot+=a*b;
+                        source+=a*a;
+                        reference+=b*b;
+                    }
+            }
+            if(dot<reference*.34 || dot>reference*1.16 || (double)dot*dot<.95*source*reference) continue;
+            dim=dot<reference*.78;
+            return id;
+        }
+        return 0;
+    }
+}

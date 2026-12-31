@@ -84,7 +84,7 @@ public partial class PatternAlertWindow : Window
         Condition.ItemsSource=new[]{"해제 시","적용 시","적용·해제 시","만료 30초 전"};
         var fallback=effect==null ? SoundCatalog.FindCombat(sound,sounds) :
             sounds.Find(s=>s.Id.Equals(sound,StringComparison.OrdinalIgnoreCase));
-        int? rowVolume=effect==null ? null : volume;
+        int? rowVolume=pattern!=null ? null : volume;
         choices.Add(new(null,label,fallback?.Title??"파일 없음",fallback,rowVolume));
         choices.Add(new(PatternAlert.Silent,"소리 없음","화면만 표시",null));
         choices.AddRange(sounds.Select(s=>new Choice(s.Id,s.Title,s.Source,s,rowVolume)));
@@ -113,15 +113,16 @@ public partial class PatternAlertWindow : Window
         var query=Search.Text.Trim();
         Choices.ItemsSource=choices.Where(c=>c.Title.Contains(query,StringComparison.OrdinalIgnoreCase) ||
             c.Source.Contains(query,StringComparison.OrdinalIgnoreCase)).ToArray();
-        if(effect!=null && previewing!=null && !Choices.Items.Contains(previewing)) player.Stop();
-        Choices.SelectedItem=selected;
+        if(pattern==null && previewing!=null && !Choices.Items.Contains(previewing)) player.Stop();
+        Choices.SelectedItem=awaitingChoice ? null : selected;
         if(Choices.SelectedItem!=null) Choices.ScrollIntoView(selected);
         Update();
     }
 
     private void SelectSound(object sender,SelectionChangedEventArgs e)
     {
-        if(Choices.SelectedItem is not Choice next || next==selected) return;
+        if(Choices.SelectedItem is not Choice next || (!awaitingChoice && next==selected)) return;
+        awaitingChoice=false;
         player.Stop();
         selected=next;
         Update();
@@ -134,11 +135,13 @@ public partial class PatternAlertWindow : Window
             previewing.SetPlaying(false);
             previewing=null;
         }
-        Selected.Text=selected.Title;
+        Selected.Text=awaitingChoice ? "변경할 소리를 선택하세요" : selected.Title;
+        if(batch.Length>0) UpdateBatch();
         Play.IsEnabled=selected.Sound!=null && volume>0;
         Play.Content=player.Playing!=null ? "■ 정지" : "▶ 미리듣기";
-        Status.Text=error??(effect!=null && previewing!=null ? "재생 중  ·  "+previewing.Sound!.Title :
+        Status.Text=error??(pattern==null && previewing!=null ? "재생 중  ·  "+previewing.Sound!.Title :
             Choices.Items.Count==0 ? "검색 결과가 없습니다." :
+            awaitingChoice ? "" :
             selected.Id==PatternAlert.Silent ? "화면 알림만 표시합니다." :
             selected.Sound==null ? "파일을 찾지 못했습니다. 다른 알람음을 선택하세요." :
             volume==0 ? "전체 음량이 0%입니다." : "");
@@ -182,6 +185,11 @@ public partial class PatternAlertWindow : Window
 
     private void Save(object sender,RoutedEventArgs e)
     {
+        if(batch.Length>0)
+        {
+            if(!awaitingChoice && selection.Count>0) DialogResult=true;
+            return;
+        }
         string message=Message.Text.Trim();
         Result=new(EnabledBox.IsChecked==true,selected.Id,
             message.Length==0 || message==pattern?.Action ? null : message);

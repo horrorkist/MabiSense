@@ -32,6 +32,7 @@ public partial class EffectPanel : UserControl
     private readonly Dictionary<EffectRule,EffectTracker> trackers=new();
     internal bool Editing {get;set;}
     private bool boost=>Groups.SelectedItem==BoostPage;
+    private bool party=>Groups.SelectedItem==PartyPage;
     internal string DisplayKey=>boost?"boost":boss?"debuff":"buff";
     private Row[] rows=[];
     private AlertSettings settings=null!;
@@ -83,7 +84,8 @@ public partial class EffectPanel : UserControl
     private void OpenGroup()
     {
         BoostPanel.Visibility=boost?Visibility.Visible:Visibility.Collapsed;
-        EffectBody.Visibility=boost?Visibility.Collapsed:Visibility.Visible;
+        PartyPanel.Visibility=party?Visibility.Visible:Visibility.Collapsed;
+        EffectBody.Visibility=boost || party?Visibility.Collapsed:Visibility.Visible;
         MissingOptions.Visibility=boss?Visibility.Visible:Visibility.Collapsed;
         BoostFeedback.Text="";
         FilterBox.Clear();
@@ -134,7 +136,8 @@ public partial class EffectPanel : UserControl
         Enable.IsChecked=Group.Enabled;
         ShowMissing.IsChecked=settings.ShowMissingDebuffs;
         RefreshBoost();
-        ArcanaPanel.Visibility=boss || boost?Visibility.Collapsed:Visibility.Visible;
+        RefreshParty();
+        ArcanaPanel.Visibility=boss || boost || party?Visibility.Collapsed:Visibility.Visible;
         if(!boss)
         {
             var buffs=settings.Buffs;
@@ -174,6 +177,7 @@ public partial class EffectPanel : UserControl
                 matches.Any(e=>EffectScan.SameIcon(r.Rule,e.Rule))).ToArray();
         }
         Rows.ItemsSource=visible;
+        BatchSound.IsEnabled=visible.Length>0;
         Count.Text=key.Length>0 ? $"{visible.Length}/{rows.Length}개" :
             Group.Rules.Count==EffectGroup.MaxRules ? $"{rows.Length}개 (등록 한도)" : $"{rows.Length}개";
         Empty.Visibility=visible.Length==0 ? Visibility.Visible:Visibility.Collapsed;
@@ -197,6 +201,7 @@ public partial class EffectPanel : UserControl
         if(settings==null || Visibility!=Visibility.Visible) return;
         var target=host.GameTarget;
         if(boost) { UpdateBoostTarget(target);return; }
+        if(party) { UpdatePartyTarget(target);return; }
         var area=Area;
         bool automatic=boss && Group.Area==null;
         bool needHealth=NeedsHealth(target);
@@ -313,6 +318,30 @@ public partial class EffectPanel : UserControl
 
     private void Edit(object sender,RoutedEventArgs e)=>Configure(((Row)((Button)sender).DataContext).Rule,false);
 
+    private void EditSounds(object sender,RoutedEventArgs e)
+    {
+        var profile=settings;
+        var group=Group;
+        stopPreview();
+        try
+        {
+            sounds=catalog.Scan();
+            var targets=Rows.Items.Cast<Row>().Select(r=>
+                PatternAlertWindow.SoundTarget.ForEffect(group,r.Rule,SoundName(r.Rule))).ToArray();
+            if(targets.Length==0) return;
+            var dialog=new PatternAlertWindow(Heading.Text,targets,settings.Volume,sounds,
+                SoundCatalog.EffectDefault(boss,sounds),"기본 알람음"){Owner=Main};
+            Main.ConfigureScrolling(dialog);
+            editor=dialog;
+            if(dialog.ShowDialog()!=true || settings!=profile || group!=Group) return;
+            int count=dialog.CommitSounds();
+            SaveChanges();
+            Feedback.Text=$"{count}개 항목의 알람음을 변경했습니다.";
+        }
+        catch(Exception ex) { Feedback.Text="알람음 변경 실패 · "+ex.Message; }
+        finally { editor=null; }
+    }
+
     private void Configure(EffectRule rule,bool adding)
     {
         var profile=settings;
@@ -365,6 +394,7 @@ public partial class EffectPanel : UserControl
     {
         if(reading.Effects==null) { Pause();return; }
         if(settings.ScanTuairim) ReadBoost(reading,target);
+        if(settings.Party.Enabled) ReadParty(reading,target);
         var missing=new List<EffectRule>();
         foreach(var sample in reading.Effects.OrderByDescending(s=>s.Boss))
         {
@@ -372,7 +402,7 @@ public partial class EffectPanel : UserControl
             bool fire=tracker.Observe(sample,reading.SampledAt??Environment.TickCount64);
             if(sample.Boss && sample.Rule.Alert.Enabled && tracker.Present==false && sample.Present!=null &&
                 reading.BossName!=null && reading.Percent>0) missing.Add(sample.Rule);
-            if(!boost && sample.Boss==boss && Visibility==Visibility.Visible)
+            if(!boost && !party && sample.Boss==boss && Visibility==Visibility.Visible)
             {
                 var row=rows.FirstOrDefault(r=>r.Rule==sample.Rule);
                 row?.Show(sample.Present==null ? sample.State : tracker.Present==sample.Present ?
@@ -406,6 +436,7 @@ public partial class EffectPanel : UserControl
     internal void Pause()
     {
         trackers.Clear();
+        ResetParty();
         host?.Notices.ClearMissing();
         boostState="게이지 확인 대기";
         boostTracker.Interrupt();

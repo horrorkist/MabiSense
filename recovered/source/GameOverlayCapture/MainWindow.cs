@@ -589,10 +589,10 @@ public partial class MainWindow : Window
         if (reveal) Rows.ScrollIntoView(Rows.SelectedItem);
     }
 
-    internal RegionPickerWindow PickEffect(Target target,string title,EffectArea? area,bool gauge=false)
+    internal RegionPickerWindow PickEffect(Target target,string title,EffectArea? area,bool gauge=false,bool party=false)
     {
         var picker=new RegionPickerWindow(target,area!=null);
-        picker.ConfigureEffect(title,area,gauge);
+        picker.ConfigureEffect(title,area,gauge,party);
         ShowPicker(picker);
         if(!exiting && picker.Result!=null && area==null) Active.GamePath=target.Path;
         return picker;

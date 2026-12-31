@@ -84,9 +84,14 @@ internal sealed class EffectScan
     private readonly List<Band> bands=[];
     private readonly HashSet<EffectRule> framedBuffs=[];
     private readonly Dictionary<EffectRule,EffectRule[]> enlarged=[];
+    private readonly Dictionary<EffectRule,(Int32Rect Icon,bool LeftEdge)> buffRows=[];
     private readonly RectData? gauge;
     private readonly bool automaticStrip;
-    internal bool HasWork=>bands.Count>0 || gauge!=null;
+    private readonly bool scanParty;
+    private readonly RectData? partyArea;
+    internal bool HasWork=>bands.Count>0 || gauge!=null || scanParty;
+    internal PartySample[]? ReadParty(byte[] pixels,int stride,Int32Rect client)=>
+        scanParty ? PartyScan.Read(pixels,stride,client,partyArea) : null;
     internal int? ReadTuairim(byte[] pixels,int stride,Int32Rect client)=>
         gauge==null ? null : TuairimGauge.Read(pixels,stride,client,gauge);
     internal bool NeedsBoss=>bands.Any(b=>b.Boss);
@@ -111,6 +116,8 @@ internal sealed class EffectScan
         }
         automaticStrip=settings.Debuffs.Area==null;
         if(settings.ScanTuairim) gauge=TuairimGauge.Region(settings.TuairimArea,width,height);
+        scanParty=settings.Party.Enabled && settings.Party.Fits(width,height);
+        partyArea=settings.Party.Area?.Box;
         Add(settings.Buffs,settings.Buffs.Area,false);
         if(settings.Health is {} hp && hp.ClientWidth==width && hp.ClientHeight==height)
             Add(settings.Debuffs,settings.DebuffArea,true);
@@ -176,6 +183,22 @@ internal sealed class EffectScan
                     }
                 }
                 bool? found=score>=PresentScore ? true : score<=74 ? false : null;
+                // A different part of the panel can still be visible under an
+                // inventory window. Verify the row before inferring a transition.
+                if(!band.Boss && rule.When!=EffectTiming.Expiry && rule.Width==16 && rule.Height==16)
+                {
+                    if(found==true && HasFrame(pixels,((position.Y+client.Y)*stride+position.X+client.X)*4))
+                        buffRows[rule]=(position,RowEdge(position,pixels,stride,client));
+                    else if(found==false && buffRows.TryGetValue(rule,out var row))
+                    {
+                        if(CoveredRow(row.Icon,row.LeftEdge,area,pixels,stride,client))
+                        {
+                            results.Add(new(rule,false,identity,null,score,"목록 가림"));
+                            continue;
+                        }
+                        buffRows.Remove(rule);
+                    }
+                }
                 if(checkMatch && score>=92 && Inspect(new(position.X,position.Y,position.Width,position.Height),
                     pixels,stride,client).Detail) visible=true;
                 var time=found==true && rule.When==EffectTiming.Expiry
@@ -207,6 +230,60 @@ internal sealed class EffectScan
         int bottom=at+15*stride*4;
         return p[at+4]<36 && Math.Abs(p[at+5]-82)<32 && Math.Abs(p[at+17]-115)<32 &&
             Math.Abs(p[bottom+10]-148)<42 && Math.Abs(p[bottom+14]-49)<32 && Math.Abs(p[bottom+22]-148)<42;
+    }
+
+    // The list darkens the scene starting 13px before each native icon.
+    // Compare adjacent pixels so a window covering just this row also
+    // removes this edge, regardless of the selected inventory theme.
+    private static bool RowEdge(Int32Rect icon,byte[] p,int stride,Int32Rect client)
+    {
+        if(icon.X<14) return false;
+        int count=0;
+        for(int y=0;y<16;y++)
+        {
+            int i=((icon.Y+client.Y+y)*stride+icon.X+client.X-13)*4;
+            int outside=(p[i-4]+2*p[i-3]+p[i-2])/4;
+            int delta=outside-(p[i]+2*p[i+1]+p[i+2])/4;
+            if(delta>=9 || EffectRegion.DimEdge(outside,delta)) count++;
+        }
+        return count>=10;
+    }
+
+    private static bool CoveredRow(Int32Rect icon,bool hadEdge,RectData area,byte[] p,int stride,Int32Rect client)
+    {
+        int at=((icon.Y+client.Y)*stride+icon.X+client.X)*4;
+        // A replacement icon or a greyed-out native frame means this
+        // slot is unobstructed. Disabled icons use half brightness.
+        if(HasFrame(p,at) && NativeFrame(p,at,stride)) return false;
+        bool Dim(int x,int red)=>Math.Abs(p[at+x*4+2]*2-red)<24;
+        if(Dim(1,173) && Dim(2,82) && Dim(4,181) && Dim(10,181) && Dim(13,74) && Dim(14,173)) return false;
+
+        bool edge=RowEdge(icon,p,stride,client);
+        if(hadEdge && !edge) return true;
+        // A large light patch is inconsistent with a shaded empty slot.
+        // Also inspect the first 36px of the label next to the icon.
+        int bright=0,letters=0,width=Math.Min(54,area.X+area.Width-icon.X);
+        for(int y=0;y<16;y++)
+        {
+            int offset=at+y*stride*4;
+            for(int x=0;x<width;x++)
+            {
+                int i=offset+x*4;
+                if(Math.Min(p[i],Math.Min(p[i+1],p[i+2]))<175) continue;
+                if(x<16) bright++;
+                else if(x>=18) letters++;
+            }
+        }
+        if(bright>=128) return true;
+        // In a compact list a later row cannot remain below an empty
+        // hole. This also works on black backgrounds without visible edges.
+        if(!edge || letters<12)
+            for(int y=icon.Y+16;y<=area.Y+area.Height-16;y++)
+            {
+                int i=at+(y-icon.Y)*stride*4;
+                if(HasFrame(p,i) && NativeFrame(p,i,stride)) return true;
+            }
+        return false;
     }
 
     private static (bool Dark,bool Detail) Inspect(RectData box,byte[] p,int stride,Int32Rect client)

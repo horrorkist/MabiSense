@@ -58,6 +58,9 @@
     <Separator DockPanel.Dock="Top" Margin="0,0,0,8"/>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
      <Button Name="Reset" DockPanel.Dock="Right" Content="기록 초기화" Click="ResetClick" ToolTip="재입장을 놓쳤을 때 현재 단계의 통과 기록을 직접 초기화합니다."/>
+     <Button Name="BatchSound" DockPanel.Dock="Right" Content="알람음 일괄 변경" Click="EditSounds" Margin="0,0,6,0"
+             Padding="9,8" Background="{DynamicResource Selection}" Foreground="{DynamicResource AccentText}"
+              ToolTip="현재 던전에서 여러 패턴을 선택해 알람음을 한 번에 변경합니다. 탈라 가흐는 선택한 난이도만 표시합니다."/>
      <TextBlock Style="{StaticResource Title}" Text="패턴 알람" DockPanel.Dock="Left"/>
      <TextBlock Name="Count" DockPanel.Dock="Left" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
      <TextBlock Style="{StaticResource HelpIcon}" ToolTip="기준 체력에 0.1%p를 더해 연속 두 번 확인합니다.&#10;70% 패턴은 70.10% 이하에서 알립니다.&#10;체력이 40%p 이상 급감하면 한 번 더 확인합니다."/>
