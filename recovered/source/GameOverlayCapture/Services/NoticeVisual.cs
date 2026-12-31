@@ -33,6 +33,12 @@ internal sealed class NoticeVisual : Border
         return new(style,demo,$"{stage.Dungeon}  /  {stage.Stage}",pattern.Pattern,action,hp,null,"");
     }
 
+    internal static NoticeVisual ForBoost(NoticeStyle style,bool demo=true) =>
+        new(style,demo,"투아림  /  100%","투아림 부스트",Format(style.Template,"게이지가 가득 찼습니다",key=>key switch
+        {
+            "이름"=>"투아림 부스트","상태"=>"충전 완료","게이지"=>"100%",_=>null
+        }),"100%",null,"");
+
     internal static NoticeVisual ForEffect(NoticeStyle? style,EffectRule rule,bool debuff,bool demo=true,string? remaining=null)
     {
         string state=rule.When switch

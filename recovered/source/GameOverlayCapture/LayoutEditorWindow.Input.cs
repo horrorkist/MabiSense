@@ -108,7 +108,7 @@ internal partial class LayoutEditorWindow
             item=item with {Place=NoticeLayout.Fallback};
         var position=DisplayGeometry.Clamp(origin with {X=x,Y=y},client);
         Result.Items[Key]=At(item,origin,position.X,position.Y);
-        if(current.Layer==null)UseLegacy=false;
+        if(current.Layer==null && !DisplaySettings.Hud(Key)) UseLegacy=false;
         ShowValues();
         Render();
     }

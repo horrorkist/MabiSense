@@ -56,8 +56,10 @@ public partial class RegionPickerWindow : Window
     internal BitmapSource? SelectedIcon=>source!=null && Result is {} box ?
         new CroppedBitmap(source,new RectI(box.X,box.Y,box.Width,box.Height)) : null;
 
-    internal void ConfigureEffect(string title,EffectArea? area)
+    private bool gaugeArea;
+    internal void ConfigureEffect(string title,EffectArea? area,bool gauge=false)
     {
+        gaugeArea=gauge;
         iconBand=area;
         effectArea=area==null;
         if(area!=null) RenderOptions.SetBitmapScalingMode(Scene,BitmapScalingMode.NearestNeighbor);
@@ -67,6 +69,12 @@ public partial class RegionPickerWindow : Window
         Suggest.IsChecked=effectArea;
         Square.Visibility=Visibility.Collapsed;
         if(effectArea) Suggest.Content="목록 테두리 자동 맞춤";
+        if(gauge)
+        {
+            Purpose.Text="도르카 아래의 숫자와 %를 함께 선택";
+            Suggest.IsChecked=false;
+            Suggest.Visibility=Visibility.Collapsed;
+        }
         Confirm.Content=area==null?"영역 사용":"아이콘 사용";
     }
 
@@ -398,6 +406,12 @@ public partial class RegionPickerWindow : Window
         Compare.IsEnabled=suggestion!=null&&!invalid;
         Compare.Content=applied?"직접 선택으로 복귀   Tab":"추천 적용   Tab";
         if(finder!=null) { PaintBoss(); return; }
+        if(gaugeArea)
+        {
+            Status.Text="투아림 수치를 100%까지 담도록 양옆에 여백을 두고 선택하세요.";
+            Hint.Text="권장 크기 80 × 32 px  ·  최소 40 × 13 px";
+            return;
+        }
         if(effectArea)
         {
             Status.Text="반투명 목록의 모서리를 따라 전체 영역을 드래그하세요.";

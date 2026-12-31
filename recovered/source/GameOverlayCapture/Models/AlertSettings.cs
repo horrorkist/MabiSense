@@ -14,6 +14,10 @@ public sealed class AlertSettings
     public EffectGroup Buffs {get;set;}=new();
     public EffectGroup Debuffs {get;set;}=new();
     internal EffectArea? DebuffArea=>Debuffs.Area??EffectArea.Above(Health);
+    public bool ShowMissingDebuffs {get;set;}=true;
+    public bool TuairimEnabled {get;set;}
+    public EffectArea? TuairimArea {get;set;}
+    public string TuairimSound {get;set;}="tone/1";
     public HealthRegion? Health { get; set; }
     public string SelectedDungeon { get; set; } = "글렌 베르나";
     public int Volume { get; set; } = 25;
@@ -41,6 +45,9 @@ public sealed class AlertSettings
     {
         Volume = Math.Clamp(Volume, 0, 100);
         Patterns ??= new();
+        if(TuairimArea is {} gauge && !TuairimGauge.Valid(gauge))
+            throw new System.IO.InvalidDataException("투아림 감지 영역을 확인하세요.");
+        if(string.IsNullOrWhiteSpace(TuairimSound)) TuairimSound="tone/1";
         (Buffs??=new()).Normalize(false);
         (Debuffs??=new()).Normalize(true);
         var defaults = new AlertSettings();

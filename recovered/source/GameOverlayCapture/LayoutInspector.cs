@@ -31,10 +31,17 @@ internal sealed class LayoutInspector : StackPanel
         this.changed=changed;
         var layer=profile.Layers.FirstOrDefault(l=>l.Id==key);
         if(!ruleOnly) Toggle("위치 잠금",()=>value.Locked,b=>Set(value with {Locked=b}));
-        if(layer==null) Appearance(key,ruleOnly);
+        if(key=="missing")
+        {
+            Hint("보스에게 적용되지 않은 디버프만 표시합니다. 적용된 아이콘은 빠지고 남은 아이콘이 가운데로 모입니다.");
+            Range("아이콘 크기",20,96,2,()=>value.CellSize,i=>Set(value with {CellSize=i}));
+            Range("한 줄 개수",1,24,1,()=>value.Columns,i=>Set(value with {Columns=i}),"개");
+            Range("간격",0,32,1,()=>value.Gap,i=>Set(value with {Gap=i}));
+        }
+        else if(layer==null) Appearance(key,ruleOnly);
         if(!ruleOnly)
         {
-            if(key!="combat" && (layer==null || layer.IsGroup)) Group(layer);
+            if(key!="combat" && !DisplaySettings.Hud(key) && (layer==null || layer.IsGroup)) Group(layer);
             Connection(profile,layer);
         }
         Update(item);
@@ -184,7 +191,7 @@ internal sealed class LayoutInspector : StackPanel
         Hint("화면 문구 서식 · 비우면 기본 안내를 사용합니다.");
         parent.Children.Add(message);
         var tokens=new WrapPanel();
-        foreach(string token in key=="combat"?new[]{"던전","보스","체력","패턴","행동"}:new[]{"이름","상태","남은시간"})
+        foreach(string token in key=="combat"?new[]{"던전","보스","체력","패턴","행동"}:key=="boost"?new[]{"이름","상태","게이지"}:new[]{"이름","상태","남은시간"})
         {
             var button=new Button{Content="{"+token+"}",FontSize=12,Margin=new(0,4,4,0),Padding=new(6,4,6,4)};
             button.Click+=(_,_)=>

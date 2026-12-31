@@ -69,7 +69,10 @@ internal sealed class EffectScan
     private readonly List<Band> bands=[];
     private readonly HashSet<EffectRule> framedBuffs=[];
     private readonly Dictionary<EffectRule,EffectRule[]> enlarged=[];
-    internal bool HasWork=>bands.Count>0;
+    private readonly RectData? gauge;
+    internal bool HasWork=>bands.Count>0 || gauge!=null;
+    internal bool? ReadTuairim(byte[] pixels,int stride,Int32Rect client)=>
+        gauge==null ? null : TuairimGauge.Read(pixels,stride,client,gauge);
     internal bool NeedsBoss=>bands.Any(b=>b.Boss);
     internal EffectScan(AlertSettings settings,int width,int height)
     {
@@ -90,6 +93,7 @@ internal sealed class EffectScan
                             .SelectMany(n=>new[]{Scale(rule,n,false),Scale(rule,n,true)}).ToArray();
             }
         }
+        if(settings.TuairimEnabled) gauge=TuairimGauge.Region(settings.TuairimArea,width,height);
         Add(settings.Buffs,settings.Buffs.Area,false);
         if(settings.Health is {} hp && hp.ClientWidth==width && hp.ClientHeight==height)
             Add(settings.Debuffs,settings.DebuffArea,true);

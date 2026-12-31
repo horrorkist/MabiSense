@@ -52,7 +52,7 @@ public partial class PatternAlertWindow
         if(pending==basis)
         {
             displayProfile.Display?.Overrides.Remove(ruleId);
-            if(displayProfile.Display is {Items.Count:0,Overrides.Count:0})displayProfile.Display=null;
+            if(displayProfile.Display is {Items.Count:0,Overrides.Count:0,Missing:null,Boost:null})displayProfile.Display=null;
             return;
         }
         (displayProfile.Display??=new()).Overrides[ruleId]=StylePatch.Between(basis,pending);

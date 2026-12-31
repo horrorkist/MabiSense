@@ -128,6 +128,16 @@ internal static class DisplayChecks
             Click(editor.LiveButton);
             pump();
             Check(editor.LiveGuides.IsVisible && editor.PlayAll.IsVisible,"can re-enter game editing");
+            editor.Targets.SelectedIndex=3;
+            pump();
+            Check(Has("missing") && !editor.PlayOne.IsEnabled,"editable persistent missing-icon strip");
+            snapshot(Window.GetWindow(editor.Stage),"missing-placement");
+            editor.Targets.SelectedIndex=4;
+            pump();
+            Check(Has("투아림") && editor.PlayOne.IsEnabled,"gauge guide follows boost selection");
+            Click(editor.PlayOne);
+            Check(Cards().Length==1 && ((NoticeVisual)Cards()[0].Child).Pattern.Text=="투아림 부스트",
+                "selectable boost playback");
         }
         finally {editor.Close();}
     }
@@ -135,6 +145,15 @@ internal static class DisplayChecks
     internal static void Run(string folder,Action<Window,string> snapshot,Action pump)
     {
         InterfacePalette.Find(InterfacePalette.DefaultHex).Apply(Application.Current.Resources);
+        var eight=new Layer{IsGroup=true,Columns=5,CellSize=48,Gap=4,
+            Members=[new(),new(),new(),new(),new(),new(),new(),new()]};
+        var cells=CaptureLayout.Tiles(eight);
+        Check(cells.Select(r=>r.X).SequenceEqual(new[]{0,52,104,156,208,52,104,156}) &&
+            cells.Skip(5).All(r=>r.Y==52) && CoordinateService.Tile(eight,5)==cells[5],"5 + 3 grid centers the second row");
+        eight.Members[0].Hidden=true;
+        var reverse=DisplaySettings.Capture(eight) with {Flow=Flow.Up,Compact=true};
+        Check(CaptureLayout.Tiles(eight,reverse).Skip(6).Select(r=>r.Y).SequenceEqual(new[]{130,78}),
+            "compact and reverse grids center partial columns");
         var a=new Layer{Label="A"};
         var b=new Layer{Label="B",Hidden=true};
         var c=new Layer{Label="C"};
@@ -268,6 +287,19 @@ internal static class DisplayChecks
         }
         finally { presenter.Stop();preview.Close(); }
 
+        var hudProfile=new GameProfile();
+        var hud=DisplaySettings.Draft(hudProfile);
+        hud.Items["missing"]=hud.Get("missing") with {Columns=5,CellSize=44};
+        hud.Items["boost"]=hud.Get("boost") with {Place=new(Y:105)};
+        hud.ApplyTo(hudProfile,true);
+        hudProfile.Alerts.TuairimEnabled=true;
+        hudProfile.Alerts.TuairimArea=new(new(450,240,100,32),960,540);
+        var hudFile=Path.Combine(folder,"hud.json");
+        ProfileService.Export(hudProfile,hudFile);
+        var savedHud=new ProfileService(folder,1).ReadProfile(hudFile);
+        Check(savedHud.Display is {Items.Count:0,Missing.Columns:5,Missing.CellSize:44,Boost.Place.Y:105} &&
+            savedHud.Alerts.TuairimEnabled && savedHud.Alerts.TuairimArea==hudProfile.Alerts.TuairimArea,
+            "HUD placements and gauge crop round trip without changing classic alerts");
         var folder2=Path.Combine(folder,"draft-profile");
         var main=new MainWindow(folder2,false);
         Open(main,pump);
@@ -318,7 +350,10 @@ internal static class DisplayChecks
         profile.Layers.Add(follower);
         layout.Items["buff"]=layout.Get("buff") with {Place=new(group.Id)};
         using var manager=new OverlayManager(new Library{Profiles=[profile]},()=>0);
+        layout.Boost=layout.Get("boost") with {Place=new(group.Id)};
+        layout.Missing=layout.Get("missing") with {Place=new(group.Id)};
         manager.Remove([group]);
+        Check(layout.Boost.Place.Target=="client" && layout.Missing.Place.Target=="client","deleted group releases HUD links");
         Check(follower.Layout?.Place.Target=="absolute" && layout.Get("buff").Place.Target=="client","deleted group releases capture and alert links");
     }
 }

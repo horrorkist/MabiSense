@@ -21,7 +21,8 @@ internal partial class LayoutEditorWindow : Window
 
     private readonly nint clientHandle;
     private readonly GameProfile profile;
-    private readonly List<Choice> choices = [new("combat","전투 알림"),new("buff","내 버프"),new("debuff","보스 디버프")];
+    private readonly List<Choice> choices = [new("combat","전투 알림"),new("buff","내 버프"),new("debuff","보스 디버프"),
+        new("missing","미적용 디버프"),new("boost","투아림")];
     private readonly List<Snapshot> history=[];
     private readonly DispatcherTimer replay = new();
     private LayoutInspector inspector=null!;
@@ -54,10 +55,10 @@ internal partial class LayoutEditorWindow : Window
         SearchBox.Visibility=choices.Count>6?Visibility.Visible:Visibility.Collapsed;
         Search.TextChanged+=(_,_)=>Filter();
         Targets.SelectionChanged+=(_,_)=>{ if(!choosing && Targets.SelectedItem is Choice c) Select(c); };
-        for(int i=0;i<4;i++)
+        for(int i=0;i<6;i++)
         {
-            var tab=new Button {Content=i==3?"캡처":choices[i].Label,Margin=new Thickness(0,0,4,0),
-                Padding=new Thickness(10,7,10,7),Tag=i,IsEnabled=i<3 || profile.Layers.Count>0};
+            var tab=new Button {Content=i==5?"캡처":choices[i].Label,Margin=new Thickness(0,0,4,0),
+                Padding=new Thickness(10,7,10,7),Tag=i,IsEnabled=i<5 || profile.Layers.Count>0};
             tab.Click+=(_,_)=>Select(choices[(int)tab.Tag]);
             if(!tab.IsEnabled) tab.ToolTip="오버레이를 만든 후 편집할 수 있습니다.";
             Tabs.Children.Add(tab);
@@ -142,12 +143,12 @@ internal partial class LayoutEditorWindow : Window
         Filter();
         foreach(Button tab in Tabs.Children)
         {
-            bool selected=(int)tab.Tag==(current.Layer!=null ? 3 : Array.IndexOf(DisplaySettings.Kinds,Result.Kind(Key)));
+            bool selected=(int)tab.Tag==(current.Layer!=null ? 5 : choices.FindIndex(c=>c.Key==Result.Kind(Key)));
             tab.SetResourceReference(BackgroundProperty,selected?"Selection":"Control");
             tab.SetResourceReference(ForegroundProperty,selected?"AccentText":"Ink");
         }
         HideMiddle.IsEnabled=selection.Layer is { IsGroup:true,Members.Count:>1 };
-        Inspect.IsEnabled=selection.Layer==null;
+        Inspect.IsEnabled=selection.Layer==null && Key!="missing";
         if(!Inspect.IsEnabled) Inspect.IsChecked=false;
         PlayOne.IsEnabled=selection.Layer==null;
         SimulateHide();
@@ -159,7 +160,7 @@ internal partial class LayoutEditorWindow : Window
             {
                 if(current==selection) UpdateItem(item);
             });
-            if(selection.Layer==null) GroupActions();
+            if(selection.Layer==null && !DisplaySettings.Hud(Key)) GroupActions();
             InspectorView.Content=inspector;
             InspectorView.ScrollToTop();
         }
@@ -209,7 +210,7 @@ internal partial class LayoutEditorWindow : Window
             next=At(next,rect,rect.X,rect.Y);
         Remember(rebase ? null : Keyboard.FocusedElement is TextBox or Slider ? Keyboard.FocusedElement : Mouse.Captured);
         Result.Items[Key]=next;
-        if(current.Layer==null) UseLegacy=false;
+        if(current.Layer==null && !DisplaySettings.Hud(Key)) UseLegacy=false;
         if(rebase) ShowValues();
         Render();
     }

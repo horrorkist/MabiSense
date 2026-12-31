@@ -10,7 +10,7 @@ namespace GameOverlayCapture.Services;
 
 // One presenter per game. Audio and detection history stay in the panels even if
 // this layer hides a notice, replaces a low priority event or the game is minimized.
-internal sealed class NoticePresenter
+internal sealed partial class NoticePresenter
 {
     private readonly List<Entry> active=[];
     private readonly Stack<BossNotice> free=[];
@@ -25,6 +25,9 @@ internal sealed class NoticePresenter
         long? sampledAt=null,string? bossName=null) =>
         Show(game,hwnd,"combat",DisplaySettings.RuleKey(stage,pattern),demo,sampledAt,
             style=>NoticeVisual.ForBoss(style,stage,pattern,demo,bossName));
+
+    internal void PresentBoost(GameProfile game,nint hwnd,bool demo) =>
+        Show(game,hwnd,"boost","boost",demo,null,style=>NoticeVisual.ForBoost(style!,demo));
 
     internal void PresentEffect(GameProfile game,nint hwnd,EffectRule rule,bool debuff,bool demo,
         string? remaining=null,long? sampledAt=null) =>
@@ -51,7 +54,7 @@ internal sealed class NoticePresenter
         var display=game.Display;
         bool legacy=display is not {Items.Count:>0};
         string group=display?.GroupKey(lane,key)??lane;
-        var style=legacy && display?.Overrides.ContainsKey(key)!=true ? null : display?.Resolve(lane,key);
+        var style=lane=="boost" ? (display??new()).Get("boost").Style : legacy && display?.Overrides.ContainsKey(key)!=true ? null : display?.Resolve(lane,key);
         if(style is {Visible:false}) return;
         Expire();
         int priority=style?.Priority??1;
@@ -69,7 +72,7 @@ internal sealed class NoticePresenter
     private void Refresh()
     {
         Expire();
-        if(active.Count==0 || profile==null) return;
+        if((active.Count==0 && missingRules.Length==0) || profile==null) return;
         if(!NativeMethods.IsWindowVisible(anchor) || !DisplayGeometry.TryClient(anchor,out var client))
         {
             Stop();
@@ -83,14 +86,15 @@ internal sealed class NoticePresenter
             if(area==null || area.Width!=client.Width || area.Height!=client.Height) return;
             occupied.Add(area.Box with {X=client.X+area.Box.X,Y=client.Y+area.Box.Y});
         }
-        RectData? boss=null;
+        RectData? boss=DisplayGeometry.Boss(profile,client);
+        if(missingRules.Length>0) occupied.Add(PlaceMissing(profile,client,dpi));
         if(display is {Items.Count:>0})
         {
-            boss=DisplayGeometry.Boss(profile,client);
             if(boss!=null) occupied.Add(boss);
             Reserve(profile.Alerts.DebuffArea);
             Reserve(profile.Alerts.Buffs.Area);
         }
+        if(active.Count==0) return;
         Entry.Arrange(active,display,client,dpi,boss,occupied,
             target=>DisplayGeometry.Target(target,profile,client,dpi),
             (window,bounds)=>window.Place(bounds,display?.ReduceMotion==true));
@@ -107,11 +111,15 @@ internal sealed class NoticePresenter
         active.Remove(e);
         e.Window.Dismiss();
         free.Push(e.Window);
-        if(active.Count==0) timer.Stop();
+        if(active.Count==0 && missingRules.Length==0) timer.Stop();
     }
 
     internal void DismissBoss()=>Dismiss(true);
-    internal void DismissEffects()=>Dismiss(false);
+    internal void DismissEffects()
+    {
+        ClearMissing();
+        Dismiss(false);
+    }
     private void Dismiss(bool boss)
     {
         foreach(var e in active.Where(e=>(e.Lane=="combat")==boss).ToArray()) Release(e);
@@ -121,6 +129,9 @@ internal sealed class NoticePresenter
     internal void Stop()
     {
         timer.Stop();
+        ClearMissing();
+        missingWindow?.Close();
+        missingWindow=null;
         foreach(var e in active.ToArray()) Release(e);
         while(free.TryPop(out var window)) window.Close();
         lastSample.Clear();

@@ -43,6 +43,16 @@ internal static class EffectChecks
 
     internal static void Logic()
     {
+        var charge=new TuairimTracker();
+        Check(!charge.Observe(true,0) && charge.Observe(true,200) && !charge.Observe(true,400) &&
+            !charge.Observe(null,600) && !charge.Observe(true,800) && !charge.Observe(true,1000),
+            "two full frames trigger once, no duplicate after occlusion");
+        Check(!charge.Observe(false,1200) && !charge.Observe(false,1400) && !charge.Observe(false,1600) &&
+            !charge.Observe(true,1800) && charge.Observe(true,2000),"rearm after confirmed charge drop");
+        var chargeOnly=new EffectScan(new(){TuairimEnabled=true},960,540);
+        Check(chargeOnly.HasWork && !chargeOnly.NeedsBoss && chargeOnly.ReadTuairim(new byte[960*540*4],960,new(0,0,960,540))==null &&
+            TuairimGauge.Region(new(new(450,240,100,32),960,540),1160,640)==new RectData(550,290,100,32),
+            "standalone gauge ignores blank frames and follows the client center");
         var catalog=EffectCatalog.All;
         Check(catalog.Count(e=>!e.Boss)==134 && catalog.Count(e=>e.Boss)==52 &&
             catalog.Select(e=>e.Id).Distinct().Count()==catalog.Count && catalog.All(e=>e.Rule.Valid && e.Icon.IsFrozen),
@@ -199,6 +209,9 @@ internal static class EffectChecks
         var pixels=new byte[width*height*4];
         image.CopyPixels(pixels,width*4,0);
         var settings=new AlertSettings();
+        var gauge=new EffectScan(new(){TuairimEnabled=true},width,height);
+        var full=gauge.ReadTuairim(pixels,width,new(0,0,width,height));
+        Check(full==(width==3840),"Tuairim reference "+width+" result="+full);
         var bar=BossBarDetector.Find(image,new(1500,height-265,840,200),default).First();
         RectData Box(Int32Rect r)=>new(r.X,r.Y,r.Width,r.Height);
         settings.Health=new(Box(bar.Hp),width,height,Box(bar.Label));
@@ -352,7 +365,8 @@ internal static class EffectChecks
         }
         void Click(Button b){ b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); pump(); }
         Scene("on");
-        var main=new MainWindow(Path.Combine(work,"effects"),false)
+        nint foreground=target.Handle;
+        var main=new MainWindow(Path.Combine(work,"effects"),false,()=>foreground)
         {ShowInTaskbar=false,ShowActivated=false,Left=-3000,Top=0,WindowStartupLocation=WindowStartupLocation.Manual};
         var tabs=main.Alerts;
         var panel=main.Effects;
@@ -456,6 +470,22 @@ internal static class EffectChecks
             Check(panel.Add.IsEnabled && !panel.CaptureIcon.IsEnabled,"catalog before region selection");
             Check(panel.Rows.Items.Count==14 && panel.ArcanaOptions.Children.Count==11,"common buffs and arcana choices before capture");
             snapshot(main,"default-buffs");
+            panel.BoostPage.IsSelected=true;pump();
+            Check(panel.BoostPanel.IsVisible && !panel.EffectBody.IsVisible && !profile.TuairimEnabled &&
+                panel.BoostSound.SelectedValue as string=="tone/1","standalone Tuairim settings and sound");
+            void SetBoost(bool value)
+            {
+                panel.BoostEnable.IsChecked=value;
+                panel.BoostEnable.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            }
+            SetBoost(true);
+            Wait(()=>tabs.Boss.Running && panel.BoostReading.Text.Contains("수치 확인"),"gauge-only window capture");
+            snapshot(main,"tuairim");
+            panel.Receive(new(null,"",null,"",0,SampledAt:Environment.TickCount64+1000,Effects:[],TuairimFull:true),target);
+            panel.Receive(new(null,"",null,"",0,SampledAt:Environment.TickCount64+1200,Effects:[],TuairimFull:true),target);
+            Check(ActiveNotice("투아림 부스트"),"gauge event reaches its own notice");
+            SetBoost(false);
+            panel.BuffPage.IsSelected=true;pump();
             panel.FilterBox.Text="라데카";pump();
             Check(panel.Rows.Items.Count==1,"shared Ladeca buff rule");
             void SelectGroup(string name)
@@ -555,12 +585,20 @@ internal static class EffectChecks
             panel.DebuffPage.IsSelected=true; pump();
             tabs.Boss.RefreshRule();
             Wait(()=>Status("적용 중"),"debuff confirmed without enabled HP patterns");
+            bool Missing()=>Application.Current.Windows.OfType<MissingWindow>().Any(w=>w.IsVisible);
+            Check(!Missing(),"applied debuff excluded from strip");
             snapshot(main,"debuffs");
             Scene("off","브론타나스");
             Wait(()=>Status("없음"),"new boss re-baseline");
             Check(!ActiveNotice("방어 약화"),"no false debuff removal on target change");
+            Check(Missing(),"new boss baseline displays missing debuffs without firing loss");
+            foreground=0;
+            Wait(()=>!Missing(),"respect hide-inactive for persistent debuffs");
+            foreground=target.Handle;
+            Wait(Missing,"restore missing strip on return to game");
             Scene("move","브론타나스");
             Wait(()=>Status("적용 중"),"reapplied debuff confirmed");
+            Check(!Missing(),"reapplication removes the icon and hides the empty strip");
             Click(main.OverlayTab);
             Scene("off","브론타나스");
             Wait(()=>ActiveNotice("방어 약화"),"same-boss debuff removal while viewing overlay tab");

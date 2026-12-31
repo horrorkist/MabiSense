@@ -145,10 +145,13 @@ internal partial class LayoutEditorWindow
             DrawCapture(choice,DisplayGeometry.Clamp(bounds,client));
         }
 
+        if(Key=="missing" || !isolate && profile.Alerts.ShowMissingDebuffs && profile.Alerts.Debuffs.Active)
+            DrawMissing();
+
         // Match the runtime collision priority, so the most urgent lane keeps its place.
         if(play==null)
         {
-            foreach(string lane in Result.Lanes())
+            foreach(string lane in PreviewLanes())
             {
                 var choice=choices.First(c=>c.Key==lane);
                 if(!isolate || current==choice) DrawNotices(choice);
@@ -161,7 +164,7 @@ internal partial class LayoutEditorWindow
         if(live==null && Inspect.IsChecked==true && current.Layer==null && (play==null || play==Key && Mode==PreviewMode.One) &&
             Mode!=PreviewMode.Empty && Item.Style.Visible)
         {
-            var sample=Example(Result.Kind(Key),0,UseLegacy?null:Item.Style);
+            var sample=Example(Result.Kind(Key),0,UseLegacy && Key!="boost"?null:Item.Style);
             samples.Add(sample);
             Detail.Visibility=Visibility.Visible;
             DetailSample.Child=sample;
@@ -170,9 +173,9 @@ internal partial class LayoutEditorWindow
         UpdateStatus();
         PlayOne.Content=play==Key ? "■ 중지" : "▷ 선택 재생";
         PlayAll.Content=play=="*" ? "■ 중지" : "▷ 전체 재생";
-        PlayOne.IsEnabled=current.Layer==null && play!="*" && Mode!=PreviewMode.Empty && Item.Style.Visible;
+        PlayOne.IsEnabled=current.Layer==null && Key!="missing" && play!="*" && Mode!=PreviewMode.Empty && Item.Style.Visible;
         PlayAll.IsEnabled=(play==null || play=="*") && Mode!=PreviewMode.Empty &&
-            Result.Lanes().Any(group=>Result.Get(group).Style.Visible);
+            PreviewLanes().Any(group=>Result.Get(group).Style.Visible);
         if(play!=null) StartPlayback(play);
     }
 
@@ -232,8 +235,27 @@ internal partial class LayoutEditorWindow
         Put(panel,r,choice);
     }
 
+    private IEnumerable<string> PreviewLanes()
+    {
+        foreach(var group in Result.Lanes()) yield return group;
+        if(Key=="boost" || profile.Alerts.TuairimEnabled) yield return "boost";
+    }
+
+    private void DrawMissing()
+    {
+        var rules=profile.Alerts.Debuffs.SelectedRules.Where(r=>r.Alert.Enabled).ToArray();
+        if(rules.Length==0) rules=EffectCatalog.All.Where(e=>e.Boss).Take(3).Select(e=>e.Rule).ToArray();
+        var item=Result.Get("missing");
+        if(item.Place.Target=="boss" && bar==null) item=item with {Place=NoticeLayout.Fallback};
+        var r=MissingWindow.Bounds(item,rules.Length,client,TargetBox(item.Place.Target),dpi);
+        occupied.Add(r);
+        Put(new Viewbox{Child=MissingWindow.Icons(rules,item),Stretch=Stretch.Fill,Tag="missing"},r,
+            choices.First(c=>c.Key=="missing"));
+    }
+
     private static NoticeVisual Example(string key,int i,NoticeStyle? style)
     {
+        if(key=="boost") return NoticeVisual.ForBoost(style!);
         if(key=="combat")
         {
             var stage=BossPresets.Stages.First(s=>s.Id=="g-w2");
@@ -251,7 +273,7 @@ internal partial class LayoutEditorWindow
         var item=Result.Get(key);
         bool ghost=Mode==PreviewMode.Empty || !item.Style.Visible;
         // Editing shows one drag handle per group. Only playback creates a stack.
-        var sample=Example(Result.Kind(key),0,UseLegacy ? null : item.Style);
+        var sample=Example(Result.Kind(key),0,UseLegacy && key!="boost" ? null : item.Style);
         sample.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
         if(item.Place.Target=="boss" && bar==null) item=item with {Place=NoticeLayout.Fallback};
         var r=NoticeLayout.Stack(item,client,TargetBox(item.Place.Target),
@@ -272,7 +294,7 @@ internal partial class LayoutEditorWindow
         bool cap=current.Layer!=null;
         string reason=Item.Place.Target=="boss" && bar==null ? "체력바를 지정하면 연결됩니다." :
             Item.Locked ? "위치 잠금 중" : cap && current.Layer!.Hidden ? "숨긴 항목" :
-            !cap && !Item.Style.Visible ? "화면 표시 꺼짐" : UseLegacy && !cap ? "기존 카드" : "드래그로 이동";
+            !cap && !Item.Style.Visible ? "화면 표시 꺼짐" : UseLegacy && !cap && !DisplaySettings.Hud(Key) ? "기존 카드" : "드래그로 이동";
         if(cap && captures.TryGetValue(Key,out var c) && DisplayGeometry.Clamp(c,client)!=c)
             reason="화면 밖 항목을 임시 표시 중";
         var p=Item.Place;

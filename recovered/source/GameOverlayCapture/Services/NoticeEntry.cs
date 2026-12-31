@@ -18,9 +18,9 @@ internal sealed record NoticeEntry<T>(string Lane,string Group,string Key,int Sl
         int? slot=previous?.Slot;
         if(previous!=null) release(previous);
 
-        int limit=lane=="combat" ? 1 : legacy ? 3 : display!.Get(group).Limit;
+        int limit=lane is "combat" or "boost" ? 1 : legacy ? 3 : display!.Get(group).Limit;
         var peers=active.Where(e=>e.Group==group || (lane=="combat" && e.Lane=="combat") ||
-            (legacy && lane!="combat" && e.Lane!="combat")).ToList();
+            (legacy && lane is ("buff" or "debuff") && e.Lane is ("buff" or "debuff"))).ToList();
         while(peers.Count>=limit)
         {
             // Stable order makes the oldest member of the lowest priority the victim.
@@ -36,11 +36,21 @@ internal sealed record NoticeEntry<T>(string Lane,string Group,string Key,int Sl
     internal static void Arrange(List<NoticeEntry<T>> active,DisplaySettings? display,RectData client,double dpi,
         RectData? boss,List<RectData> occupied,Func<string,RectData> target,Action<T,RectData> place)
     {
+        void ArrangeBoost()
+        {
+            var entry=active.FirstOrDefault(e=>e.Lane=="boost");
+            if(entry==null) return;
+            var item=(display??new()).Get("boost");
+            if(item.Place.Target=="boss" && boss==null) item=item with {Place=NoticeLayout.Fallback};
+            var r=NoticeLayout.Stack(item,client,target(item.Place.Target),[entry.Size],dpi,occupied)[0];
+            place(entry.Window,r);
+            occupied.Add(r);
+        }
         if(display is not {Items.Count:>0})
         {
             int w=CoordinateService.Pixels(460,dpi),h=CoordinateService.Pixels(122,dpi);
             // Preserve the original shared slots even when a single rule has a custom style.
-            foreach(var e in active.OrderByDescending(e=>e.LegacyCard))
+            foreach(var e in active.Where(e=>e.Lane!="boost").OrderByDescending(e=>e.LegacyCard))
             {
                 int y=client.Height/7;
                 if(e.Lane!="combat") y=Math.Min(Math.Max(0,client.Height-h),y+(e.Slot+1)*(h+8));
@@ -50,6 +60,7 @@ internal sealed record NoticeEntry<T>(string Lane,string Group,string Key,int Sl
                 occupied.Add(bounds);
                 place(e.Window,bounds);
             }
+            ArrangeBoost();
             return;
         }
         foreach(string lane in display.Lanes())
@@ -65,5 +76,6 @@ internal sealed record NoticeEntry<T>(string Lane,string Group,string Key,int Sl
                 occupied.Add(bounds[i]);
             }
         }
+        ArrangeBoost();
     }
 }

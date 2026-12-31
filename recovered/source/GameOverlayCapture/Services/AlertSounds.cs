@@ -10,6 +10,7 @@ namespace GameOverlayCapture.Services;
 
 internal sealed record AlertSound(string Id, string Title, string Source, string? FilePath = null)
 {
+    public override string ToString()=>Title;
     public string Format => FilePath == null ? "기본" : Path.GetExtension(FilePath)[1..].ToUpperInvariant();
     public string Detail => FilePath ?? Title;
 }
@@ -144,6 +145,7 @@ internal sealed class AlertPreview : IDisposable
 internal sealed class AlertChannels
 {
     internal AlertPreview Combat { get; } = new();
+    internal AlertPreview Boost { get; } = new();
     internal AlertPreview Buff { get; } = new();
     internal AlertPreview Debuff { get; } = new();
     private long buffReady, debuffReady;
@@ -151,6 +153,7 @@ internal sealed class AlertChannels
     internal AlertChannels(Action<Exception?> finished)
     {
         Combat.Finished+=finished;
+        Boost.Finished+=finished;
         Buff.Finished+=finished;
         Debuff.Finished+=finished;
     }
@@ -168,12 +171,14 @@ internal sealed class AlertChannels
     internal void SetVolume(int volume)
     {
         Combat.SetVolume(volume);
+        Boost.SetVolume(volume);
         Buff.SetVolume(volume);
         Debuff.SetVolume(volume);
     }
 
     internal void StopEffects()
     {
+        Boost.Stop();
         Buff.Stop();
         Debuff.Stop();
         buffReady=debuffReady=0;

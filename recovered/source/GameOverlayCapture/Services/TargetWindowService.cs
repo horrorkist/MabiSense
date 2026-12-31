@@ -31,6 +31,7 @@ public sealed class TargetWindowService : IDisposable
     private List<Target>? candidates;
     private nint foreground;
     private uint foregroundPid;
+    internal bool IsActive(nint hwnd)=>foreground==hwnd || foregroundPid==Environment.ProcessId;
     public event Action? Changed;
 
     private readonly Func<nint> readForeground;
@@ -140,7 +141,7 @@ public sealed class TargetWindowService : IDisposable
                 foreach (var item in layer.Tiles) found.Assign(item);
             }
             bool minimized = NativeMethods.IsIconic(source.Handle) || !NativeMethods.IsWindowVisible(source.Handle);
-            bool inactive = hideInactive && foreground != source.Handle && foregroundPid != Environment.ProcessId;
+            bool inactive = hideInactive && !IsActive(source.Handle);
             connection = new(source.Handle, minimized ? "최소화" : inactive ? "대기 중" : "연결됨", !minimized && !inactive);
             states[source.Handle] = connection;
         }

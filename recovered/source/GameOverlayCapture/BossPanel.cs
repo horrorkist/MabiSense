@@ -47,8 +47,9 @@ public partial class BossPanel : UserControl
     private bool PatternsEnabled=>settings!=null && settings.Dungeons.Any(d=>d.Enabled);
     private bool WantHealth=>settings?.Health!=null && (PatternsEnabled || settings.Debuffs.Active && settings.DebuffArea!=null);
     internal bool AutoEnabled=>PatternsEnabled || settings!=null &&
-        ((settings.Buffs.Active && settings.Buffs.Area!=null) || (settings.Debuffs.Active && settings.DebuffArea!=null && settings.Health!=null));
+        (settings.TuairimEnabled || (settings.Buffs.Active && settings.Buffs.Area!=null) || (settings.Debuffs.Active && settings.DebuffArea!=null && settings.Health!=null));
     private bool captureHealth;
+    internal void PlayBoost(AlertSound sound)=>audio.Boost.Play(sound,settings.Volume);
     internal bool PlayEffect(AlertSound sound,bool debuff,bool demo)
     {
         if(!audio.PlayEffect(sound,settings.Volume,debuff,demo)) return false;
@@ -119,7 +120,7 @@ public partial class BossPanel : UserControl
     private void TryMonitor()
     {
         if(loading || !AutoEnabled || current!=null || GameTarget==null ||
-           (!WantHealth && !settings.Buffs.Active) || Environment.TickCount64<retryAfter) return;
+           (!WantHealth && !settings.Buffs.Active && !settings.TuairimEnabled) || Environment.TickCount64<retryAfter) return;
         Start(false);
     }
 
@@ -340,7 +341,7 @@ public partial class BossPanel : UserControl
         route=new();
         ClearReadout("게임 창에서 숫자를 읽고 있습니다.");
         State.Text=once ? "테스트 중" : captureHealth?"체력 대기":"버프 감지";
-        if(!captureHealth) Readout.Text=hp!=null && !fits?"체력 영역과 창 크기를 확인하세요.":"내 버프만 감지 중";
+        if(!captureHealth) Readout.Text=hp!=null && !fits?"체력 영역과 창 크기를 확인하세요.":"버프·디버프 감지 중";
         Effects?.UpdateTarget();
         try
         {

@@ -14,7 +14,7 @@ internal partial class LayoutEditorWindow
 
     private void RefreshGroups()
     {
-        choices.RemoveAll(c=>c.Layer==null && !DisplaySettings.Kinds.Contains(c.Key));
+        choices.RemoveAll(c=>c.Layer==null && !DisplaySettings.Hud(c.Key) && !DisplaySettings.Kinds.Contains(c.Key));
         choices.AddRange(CustomChoices());
         SearchBox.Visibility=choices.Count>6?Visibility.Visible:Visibility.Collapsed;
     }

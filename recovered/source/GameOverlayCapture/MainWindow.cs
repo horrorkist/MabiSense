@@ -67,6 +67,7 @@ public partial class MainWindow : Window
         Alerts.SoundsChanged += Effects.SetSounds;
         Activated += (_,_) => { if (Alerts.IsVisible || Effects.IsVisible) Alerts.RefreshSounds(onlyIfChanged:true); };
         manager = new(library,foregroundProvider);
+        Alerts.Boss.Notices.MissingVisible=hwnd=>!library.HideInactive || manager.Targets.IsActive(hwnd);
         manager.Targets.Changed += RefreshCombatTarget;
         Alerts.Boss.SelectWindow.Click += ChooseGame;
         Effects.SelectWindow.Click += ChooseGame;
@@ -217,14 +218,18 @@ public partial class MainWindow : Window
         SelectTab(EffectTab,effects);
     }
 
-    private void EditDisplayClick(object sender,RoutedEventArgs e)
+    private void EditDisplayClick(object sender,RoutedEventArgs e)=>OpenLayout();
+
+    internal void OpenLayout(string? selected=null)
     {
         if(picking || exiting) return;
         var profile=Active;
-        string key=Effects.IsVisible ? Effects.DisplayKey :
-            Workspace.IsVisible && Selected.FirstOrDefault() is {} layer ? manager.Root(layer).Id : "combat";
+        string key=selected??(Effects.IsVisible ? Effects.DisplayKey :
+            Workspace.IsVisible && Selected.FirstOrDefault() is {} layer ? manager.Root(layer).Id : "combat");
         var game=manager.Targets.GameTarget(profile,Targets.SelectedItem as Target);
         manager.SetPicking(true);
+        Effects.Editing=true;
+        Alerts.Boss.Notices.ClearMissing();
         try
         {
             var editor=new LayoutEditorWindow(profile,game?.Handle??0,key){Owner=this};
@@ -249,7 +254,7 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(this,ex.Message,"화면 배치 편집",MessageBoxButton.OK,MessageBoxImage.Warning);
         }
-        finally { if(!exiting) manager.SetPicking(false); }
+        finally { Effects.Editing=false; if(!exiting) manager.SetPicking(false); }
     }
 
     private void UpdateProfiles()
@@ -449,10 +454,10 @@ public partial class MainWindow : Window
         if (reveal) Rows.ScrollIntoView(Rows.SelectedItem);
     }
 
-    internal RegionPickerWindow PickEffect(Target target,string title,EffectArea? area)
+    internal RegionPickerWindow PickEffect(Target target,string title,EffectArea? area,bool gauge=false)
     {
         var picker=new RegionPickerWindow(target,area!=null);
-        picker.ConfigureEffect(title,area);
+        picker.ConfigureEffect(title,area,gauge);
         ShowPicker(picker);
         if(!exiting && picker.Result!=null && area==null) Active.GamePath=target.Path;
         return picker;

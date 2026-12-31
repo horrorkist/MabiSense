@@ -21,10 +21,10 @@ internal partial class LayoutEditorWindow
 
     private void StartPlayback(string key)
     {
-        var groups=Result.Lanes().Where(g=>(key=="*" || key==g) && Result.Get(g).Style.Visible).ToArray();
+        var groups=PreviewLanes().Where(g=>(key=="*" || key==g) && Result.Get(g).Style.Visible).ToArray();
         int Count(string group)
         {
-            if(Result.Kind(group)=="combat") return 1;
+            if(Result.Kind(group) is "combat" or "boost") return 1;
             return Mode switch
             {
                 PreviewMode.One=>1,
@@ -43,7 +43,7 @@ internal partial class LayoutEditorWindow
             foreach(string group in groups)
             {
                 if(i>=Count(group)) continue;
-                if(UseLegacy && group!="combat" && Mode is PreviewMode.Maximum or PreviewMode.Overflow &&
+                if(UseLegacy && group is ("buff" or "debuff") && Mode is (PreviewMode.Maximum or PreviewMode.Overflow) &&
                    effects++>=rounds) continue;
                 sequence.Add((group,i));
             }
@@ -73,7 +73,8 @@ internal partial class LayoutEditorWindow
             AddSample(cue.Group,cue.Index,now);
             nextArrival=now+spacing;
         }
-        Sample.Arrange(playing,UseLegacy?null:Result,client,dpi,bar,UseLegacy ? [] : new(occupied),TargetBox,SetBounds);
+        Sample.Arrange(playing,UseLegacy ? new(){Boost=Result.Get("boost")} : Result,
+            client,dpi,bar,new(occupied),TargetBox,SetBounds);
         PlaybackHint.Text=$"무음  ·  {cursor}/{sequence.Count} 발생  ·  {playing.Count}개 표시";
         long next=cursor<sequence.Count ? nextArrival : long.MaxValue;
         foreach(var sample in playing) next=Math.Min(next,sample.Until);
@@ -86,7 +87,7 @@ internal partial class LayoutEditorWindow
     {
         string lane=Result.Kind(group);
         string id=$"{group}/{index}";
-        var style=UseLegacy ? null : Result.Get(group).Style;
+        var style=UseLegacy && lane!="boost" ? null : Result.Get(group).Style;
         int priority=style?.Priority??1;
         var slot=Sample.Reserve(playing,UseLegacy?null:Result,lane,group,id,priority,RemoveSample);
         if(slot==null) return;

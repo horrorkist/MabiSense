@@ -199,10 +199,10 @@ public sealed class OverlayManager : IDisposable
             layer.WindowRect = current;
         }
         if (Profile.Display is not {} display) return;
-        foreach (var (key,item) in display.Items.ToArray())
+        LayoutItem Rebase(LayoutItem item)
         {
             var place = item.Place;
-            if (place.Target != removed.Id) continue;
+            if (place.Target != removed.Id) return item;
             var next = new Placement("client",Pin.Center,place.Self,0,0);
             if (lastClient.TryGetValue(removed,out var frame))
             {
@@ -210,8 +210,11 @@ public sealed class OverlayManager : IDisposable
                 next = new Placement("client",Pin.TopLeft,place.Self,
                     (pivot.X-frame.Client.X)/frame.Scale,(pivot.Y-frame.Client.Y)/frame.Scale);
             }
-            display.Items[key] = item with { Place=next };
+            return item with { Place=next };
         }
+        foreach (var (key,item) in display.Items.ToArray()) display.Items[key]=Rebase(item);
+        if(display.Missing!=null) display.Missing=Rebase(display.Missing);
+        if(display.Boost!=null) display.Boost=Rebase(display.Boost);
     }
 
     public void Remove(Layer[] items)

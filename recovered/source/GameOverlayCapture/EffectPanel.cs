@@ -30,7 +30,9 @@ public partial class EffectPanel : UserControl
     }
 
     private readonly Dictionary<EffectRule,EffectTracker> trackers=new();
-    internal string DisplayKey=>boss?"debuff":"buff";
+    internal bool Editing {get;set;}
+    private bool boost=>Groups.SelectedItem==BoostPage;
+    internal string DisplayKey=>boost?"boost":boss?"debuff":"buff";
     private Row[] rows=[];
     private AlertSettings settings=null!;
     private BossPanel host=null!;
@@ -47,6 +49,7 @@ public partial class EffectPanel : UserControl
     public EffectPanel()
     {
         InitializeComponent();
+        BoostWindow.Click+=(_,_)=>SelectWindow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         foreach(string label in EffectCatalog.Arcanas.Prepend(""))
         {
             var option=new RadioButton {Tag=label,Content=label};
@@ -68,6 +71,7 @@ public partial class EffectPanel : UserControl
     {
         if(settings==profile) return;
         settings=profile;
+        boostTracker=new();
         Stop();
         if(IsVisible) OpenGroup();
     }
@@ -79,6 +83,10 @@ public partial class EffectPanel : UserControl
 
     private void OpenGroup()
     {
+        BoostPanel.Visibility=boost?Visibility.Visible:Visibility.Collapsed;
+        EffectBody.Visibility=boost?Visibility.Collapsed:Visibility.Visible;
+        MissingOptions.Visibility=boss?Visibility.Visible:Visibility.Collapsed;
+        BoostFeedback.Text="";
         FilterBox.Clear();
         RuleScroll.ScrollToTop();
         Add.Content=boss?"＋ 디버프 추가":"＋ 버프 추가";
@@ -125,7 +133,9 @@ public partial class EffectPanel : UserControl
         ShowGroup(BuffStatus,settings.Buffs);
         ShowGroup(DebuffStatus,settings.Debuffs);
         Enable.IsChecked=Group.Enabled;
-        ArcanaPanel.Visibility=boss?Visibility.Collapsed:Visibility.Visible;
+        ShowMissing.IsChecked=settings.ShowMissingDebuffs;
+        RefreshBoost();
+        ArcanaPanel.Visibility=boss || boost?Visibility.Collapsed:Visibility.Visible;
         if(!boss)
         {
             var buffs=settings.Buffs;
@@ -187,6 +197,7 @@ public partial class EffectPanel : UserControl
     {
         if(settings==null || Visibility!=Visibility.Visible) return;
         var target=host.GameTarget;
+        if(boost) { UpdateBoostTarget(target);return; }
         var area=Area;
         bool automatic=boss && Group.Area==null;
         bool needHealth=NeedsHealth(target);
@@ -346,11 +357,15 @@ public partial class EffectPanel : UserControl
     internal void Receive(BossReading reading,Target target)
     {
         if(reading.Effects==null) { Pause();return; }
+        if(settings.TuairimEnabled) ReadBoost(reading,target);
+        var missing=new List<EffectRule>();
         foreach(var sample in reading.Effects.OrderByDescending(s=>s.Boss))
         {
             if(!trackers.TryGetValue(sample.Rule,out var tracker)) trackers[sample.Rule]=tracker=new();
             bool fire=tracker.Observe(sample,reading.SampledAt??Environment.TickCount64);
-            if(sample.Boss==boss && Visibility==Visibility.Visible)
+            if(sample.Boss && sample.Rule.Alert.Enabled && tracker.Present==false && sample.Present!=null &&
+                reading.BossName!=null && reading.Percent>0) missing.Add(sample.Rule);
+            if(!boost && sample.Boss==boss && Visibility==Visibility.Visible)
             {
                 var row=rows.FirstOrDefault(r=>r.Rule==sample.Rule);
                 row?.Show(sample.Present==null ? sample.State : tracker.Present==sample.Present ?
@@ -364,6 +379,7 @@ public partial class EffectPanel : UserControl
                 Notify(target.Handle,rule,sample.Boss,false,sample.Seconds!=null?sample.TimeLabel:null,reading.SampledAt);
             }
         }
+        host.Notices.UpdateMissing(host.DisplayProfile,target.Handle,Editing ? [] : missing.ToArray());
     }
 
     private void Notify(nint handle,EffectRule rule,bool debuff,bool demo,string? remaining=null,long? sampledAt=null)
@@ -383,6 +399,9 @@ public partial class EffectPanel : UserControl
     internal void Pause()
     {
         trackers.Clear();
+        host?.Notices.ClearMissing();
+        boostState="게이지 확인 대기";
+        boostTracker.Interrupt();
         foreach(var row in rows) if(row.Rule.Alert.Enabled) row.Show("대기");
     }
 

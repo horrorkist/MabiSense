@@ -63,7 +63,7 @@ public partial class AlertPanel : UserControl
         Dungeons.SelectedItem = selected;
         Boss.UseDungeon(value,selected.Stages);
         loading = false;
-        if (IsVisible || value.Buffs.Active || value.Debuffs.Active) RefreshSounds();
+        if (IsVisible || value.Buffs.Active || value.Debuffs.Active || value.TuairimEnabled) RefreshSounds();
     }
 
     private AlertSound? Find(string id) => sounds.Find(s => string.Equals(s.Id,id,StringComparison.OrdinalIgnoreCase));
