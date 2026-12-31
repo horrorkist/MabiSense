@@ -116,6 +116,13 @@ internal partial class LayoutEditorWindow
         }
         var hp=bar??SampleBar();
         if(live==null) Put(HealthBar(),hp);
+        else if(ShowNameplate.IsChecked==true)
+        {
+            var plate=HealthBar();
+            plate.Opacity=.72;
+            plate.Tag="nameplate";
+            Put(plate,hp);
+        }
         if(bar!=null) occupied.Add(bar);
         void Reserve(EffectArea? area)
         {
@@ -140,6 +147,7 @@ internal partial class LayoutEditorWindow
             if(isolate && current!=choice || play!=null && play!="*" && play!=choice.Key) continue;
             DrawNotices(choice);
         }
+        if(live!=null) DrawRegions();
         if(play==null && rects.TryGetValue(Key,out var selected)) Decorate(selected);
         DetailSample.Child=null;
         Detail.Visibility=Visibility.Collapsed;
@@ -170,7 +178,7 @@ internal partial class LayoutEditorWindow
     private RectData SampleBar()=>new(client.X+client.Width/3,client.Y+client.Height*9/10,
         Math.Max(1,client.Width/3),Math.Max(1,client.Height/22));
 
-    private static Viewbox HealthBar()=>new()
+    private Viewbox HealthBar()=>new()
     {
         Stretch=Stretch.Fill,Child=new Border
         {
@@ -182,7 +190,7 @@ internal partial class LayoutEditorWindow
             },
             BorderThickness=new(1),BorderBrush=Brushes.Thistle,CornerRadius=new(3),Padding=new(11,0,11,0),
             Child=new DockPanel { Children={
-                new TextBlock { Text="불완전한 공상",Foreground=Brushes.White,FontWeight=FontWeights.Bold,FontSize=18,VerticalAlignment=VerticalAlignment.Center },
+                new TextBlock { Text=live==null?"불완전한 공상":"예시  ·  불완전한 공상",Foreground=Brushes.White,FontWeight=FontWeights.Bold,FontSize=18,VerticalAlignment=VerticalAlignment.Center },
                 new TextBlock { Text="70.00 %",Foreground=Brushes.White,FontWeight=FontWeights.Bold,FontSize=18,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right }
             }}
         }

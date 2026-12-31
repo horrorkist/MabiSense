@@ -93,6 +93,8 @@ internal partial class LayoutEditorWindow : Window
             DialogResult=true;
         };
         CancelButton.Click+=(_,_)=>Close();
+        ShowRegions.Click+=(_,_)=>Render();
+        ShowNameplate.Click+=(_,_)=>Render();
         LiveButton.Click+=(_,_)=>SetLive(live==null);
         PlayAll.Click+=(_,_)=>Play("*");
         PlayOne.Click+=(_,_)=>Play(Key);

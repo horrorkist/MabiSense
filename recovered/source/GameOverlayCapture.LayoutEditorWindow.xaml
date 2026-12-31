@@ -85,6 +85,13 @@
        <TextBox Name="Search" AutomationProperties.Name="이름 검색" MaxLength="80"/>
        <TextBlock Text="이름 검색" Name="SearchLabel" IsHitTestVisible="False" Margin="9,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
       </Grid>
+      <StackPanel Name="LiveGuides" Visibility="Collapsed" Margin="0,0,0,7">
+       <WrapPanel>
+        <CheckBox Name="ShowRegions" Content="감지 영역" IsChecked="True" Margin="0,3,16,3" ToolTip="보스 이름·체력, 내 버프, 보스 디버프 영역을 표시합니다."/>
+        <CheckBox Name="ShowNameplate" Content="보스바 예시" IsChecked="True" Margin="0,3,0,3" ToolTip="실제 게임의 보스바를 확인하려면 예시를 끄세요."/>
+       </WrapPanel>
+       <TextBlock Name="RegionHint" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+      </StackPanel>
       <TextBlock Name="Status" Style="{StaticResource Hint}" Margin="0,0,0,6"/>
       <Separator/>
      </StackPanel>

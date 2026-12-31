@@ -41,6 +41,49 @@ internal static class DisplayChecks
         pump();
     }
 
+    private static void LiveRegions(nint hwnd,Action<Window,string> snapshot,Action pump)
+    {
+        Check(DisplayGeometry.TryClient(hwnd,out var client),"live guide test client");
+        var profile=new GameProfile{Display=DisplaySettings.Recommended()};
+        var hp=new RectData(650,500,102,31);
+        var name=new RectData(235,500,260,31);
+        var buffs=new RectData(33,130,200,170);
+        profile.Alerts.Health=new(hp,client.Width,client.Height,name);
+        profile.Alerts.Buffs.Area=new(buffs,client.Width,client.Height);
+        var editor=new LayoutEditorWindow(profile,hwnd,"debuff");
+        Open(editor,pump);
+        try
+        {
+            Click(editor.LiveButton);
+            pump();
+            var surface=Window.GetWindow(editor.Stage);
+            bool Has(string tag)=>editor.Stage.Children.OfType<FrameworkElement>().Any(x=>Equals(x.Tag,tag));
+            bool Matches(string tag,RectData r)=>editor.Stage.Children.OfType<FrameworkElement>().Any(x=>
+                Equals(x.Tag,tag) && !x.IsHitTestVisible && Canvas.GetLeft(x)==r.X && Canvas.GetTop(x)==r.Y &&
+                x.Width==r.Width && x.Height==r.Height);
+            Check(surface!=editor && editor.LiveGuides.IsVisible && Has("nameplate"),"boss nameplate visible on game editing surface");
+            Check(Matches("보스 이름",name) && Matches("보스 체력",hp) && Matches("내 버프",buffs) &&
+                Matches("보스 디버프",profile.Alerts.DebuffArea!.Box),"all four guides use saved client pixels without hit testing");
+            snapshot(surface,"live-regions");
+            editor.ShowNameplate.IsChecked=false;
+            editor.ShowNameplate.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Check(!Has("nameplate") && Has("보스 체력"),"hide example without hiding guides");
+            editor.ShowRegions.IsChecked=false;
+            editor.ShowRegions.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Check(!Has("보스 체력") && !Has("내 버프"),"region guides can be hidden");
+            var resized=new EffectArea(buffs,client.Width+100,client.Height+60);
+            profile.Alerts.Buffs.Area=resized;
+            editor.ShowRegions.IsChecked=true;
+            editor.ShowRegions.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Check(editor.Stage.Children.OfType<System.Windows.Shapes.Rectangle>().Any(s=>Equals(s.Tag,"내 버프") &&
+                s.StrokeDashArray.Count>0) && profile.Alerts.Buffs.Area==resized,"resized buff estimation preserves source");
+            Click(editor.LiveButton);
+            pump();
+            Check(!surface.IsVisible && !Has("내 버프") && !editor.LiveGuides.IsVisible,"leaving live edit clears region outlines");
+        }
+        finally {editor.Close();}
+    }
+
     internal static void Run(string folder,Action<Window,string> snapshot,Action pump)
     {
         InterfacePalette.Find(InterfacePalette.DefaultHex).Apply(Application.Current.Resources);
@@ -155,6 +198,7 @@ internal static class DisplayChecks
         try
         {
             var hwnd=new System.Windows.Interop.WindowInteropHelper(preview).Handle;
+            LiveRegions(hwnd,snapshot,pump);
             BossNotice[] Visible()=>Application.Current.Windows.OfType<BossNotice>().Where(w=>w.IsVisible).ToArray();
             presenter.PresentEffect(profile,hwnd,effect,false,false,sampledAt:1);
             Check(Visible().Length==0,"silent visual layer suppresses only opted-out rule");

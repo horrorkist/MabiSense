@@ -42,7 +42,7 @@ internal partial class LayoutEditorWindow
             PreviewWidth.Width=new GridLength(0);
             PanelWidth.Width=new GridLength(1,GridUnitType.Star);
             PreviewPane.Visibility=PresetBar.Visibility=Tip.Visibility=Visibility.Collapsed;
-            LivePlay.Visibility=Visibility.Visible;
+            LiveGuides.Visibility=LivePlay.Visibility=Visibility.Visible;
             LiveButton.Content="편집 창으로";
             previousHide=HideMiddle.IsChecked==true;
             previousRaise=RaiseBar.IsChecked==true;
@@ -74,7 +74,7 @@ internal partial class LayoutEditorWindow
             PreviewWidth.Width=new GridLength(1,GridUnitType.Star);
             PanelWidth.Width=new GridLength(354);
             PreviewPane.Visibility=PresetBar.Visibility=Tip.Visibility=Visibility.Visible;
-            LivePlay.Visibility=Visibility.Collapsed;
+            LiveGuides.Visibility=LivePlay.Visibility=Visibility.Collapsed;
             LiveButton.Content="게임 위에서 편집";
             HideMiddle.IsChecked=previousHide;
             RaiseBar.IsChecked=previousRaise;
