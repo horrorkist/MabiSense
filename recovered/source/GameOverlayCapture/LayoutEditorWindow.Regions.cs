@@ -62,7 +62,7 @@ internal partial class LayoutEditorWindow
         if((settings.TuairimEnabled || Key=="boost") &&
             Services.TuairimGauge.Region(settings.TuairimArea,client.Width,client.Height) is {} gauge)
             Guide("투아림",gauge,Brushes.Orchid,false);
-        if(estimated) hints.Add("점선은 창 크기가 달라진 영역의 예상 위치입니다. 감지하려면 영역을 다시 지정하세요.");
+        if(estimated) hints.Add("점선 영역은 창 크기에 맞춰 다시 지정하세요.");
         RegionHint.Text=string.Join("  ·  ",hints);
         if(hints.Count>0)RegionHint.Visibility=Visibility.Visible;
     }

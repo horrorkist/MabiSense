@@ -137,7 +137,7 @@ public partial class EffectPanel
         {
             100=>"100%  ·  충전 완료",
             int n=>$"{n}%  ·  충전 중",
-            _=>"수치 확인 대기  ·  숫자와 %가 보이는지 확인하세요."
+            _=>"수치 확인 대기"
         };
         if(boost && IsVisible) BoostReading.Text=boostState;
         if(boostTracker.Observe(value,settings.TuairimThreshold,reading.SampledAt??Environment.TickCount64)

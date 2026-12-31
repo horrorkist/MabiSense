@@ -121,8 +121,8 @@ public partial class PatternAlertWindow
             play.IsEnabled=draft.Visible;
             frame.Opacity=draft.Visible?1:.55;
             reset.IsEnabled=draft!=currentBasis;
-            hint.Text=!draft.Visible?"화면 알림이 꺼져 있습니다. 소리는 알람음 설정을 따릅니다.":
-                draft==currentBasis?"공통 설정을 따릅니다. 바꾼 항목만 이 알림에 따로 저장됩니다.":"이 알림에서 변경한 속성만 따로 적용됩니다.";
+            hint.Text=!draft.Visible?"화면 알림 꺼짐  ·  알람음 설정 유지":
+                draft==currentBasis?"공통 설정 사용 중":"개별 설정 사용 중";
         }
         var inspector=new LayoutInspector(profile,lane,new(){Style=draft},item=>{draft=item.Style;Refresh();},true);
         if(profile.Display is {} settings && settings.Groups.Any(p=>p.Value.Kind==lane))

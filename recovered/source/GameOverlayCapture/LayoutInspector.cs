@@ -33,7 +33,6 @@ internal sealed class LayoutInspector : StackPanel
         if(!ruleOnly) Toggle("위치 잠금",()=>value.Locked,b=>Set(value with {Locked=b}));
         if(key=="missing")
         {
-            Hint("보스에게 적용되지 않은 디버프만 표시합니다. 적용된 아이콘은 빠지고 남은 아이콘이 가운데로 모입니다.");
             Range("아이콘 크기",20,96,2,()=>value.CellSize,i=>Set(value with {CellSize=i}));
             Range("한 줄 개수",1,24,1,()=>value.Columns,i=>Set(value with {Columns=i}),"개");
             Range("간격",0,32,1,()=>value.Gap,i=>Set(value with {Gap=i}));
@@ -70,21 +69,20 @@ internal sealed class LayoutInspector : StackPanel
         TextWrapping=TextWrapping.Wrap
     };
 
-    private void Hint(string text)
-    {
-        var label=Caption(text);
-        label.SetResourceReference(TextBlock.StyleProperty,"Hint");
-        label.FontWeight=FontWeights.Normal;
-        label.Margin=new(0,4,0,5);
-        parent.Children.Add(label);
-    }
-
-    private void Section(string text,bool expanded=false)
+    private void Section(string text,bool expanded=false,string? help=null)
     {
         parent=new StackPanel{Margin=new(2,4,4,4)};
         var label=Caption(text);
         label.FontSize=14;
-        var box=new Expander{Header=label,IsExpanded=expanded,Content=parent,
+        var header=new StackPanel{Orientation=Orientation.Horizontal};
+        header.Children.Add(label);
+        if(help!=null)
+        {
+            var info=new TextBlock{ToolTip=help};
+            info.SetResourceReference(StyleProperty,"HelpIcon");
+            header.Children.Add(info);
+        }
+        var box=new Expander{Header=header,IsExpanded=expanded,Content=parent,
             HorizontalContentAlignment=HorizontalAlignment.Stretch,Margin=new(0,8,0,0)};
         var frame=new Border{BorderThickness=new(0,1,0,0),Child=box,Margin=new(0,9,0,0)};
         frame.SetResourceReference(Border.BorderBrushProperty,"Divider");
@@ -179,8 +177,7 @@ internal sealed class LayoutInspector : StackPanel
         readers.Add(()=>hold.Text=$"등장과 퇴장 사이 {(StyleValue.Duration-StyleValue.FadeIn-StyleValue.FadeOut)/1000d:0.##}초 유지");
         parent.Children.Add(hold);
 
-        Section("색상과 문구");
-        Hint("색상 코드를 입력하거나 팔레트에서 고르세요. 강조색을 비우면 대표 컬러를 따릅니다.");
+        Section("색상과 문구",help:"강조색을 비우면 대표 색상을 사용합니다.\n화면 문구를 비우면 기본 안내를 표시합니다.");
         ColorField("강조색",()=>StyleValue.Accent,s=>StyleEdit(StyleValue with {Accent=s}),true);
         ColorField("글자색",()=>StyleValue.Foreground,s=>StyleEdit(StyleValue with {Foreground=s}));
         ColorField("배경색",()=>StyleValue.Background,s=>StyleEdit(StyleValue with {Background=s}));
@@ -188,7 +185,7 @@ internal sealed class LayoutInspector : StackPanel
         AutomationProperties.SetName(message,"화면 문구 서식");
         message.TextChanged+=(_,_)=>{if(!updating)StyleEdit(StyleValue with {Template=message.Text});};
         readers.Add(()=>{if(message.Text!=StyleValue.Template)message.Text=StyleValue.Template;});
-        Hint("화면 문구 서식 · 비우면 기본 안내를 사용합니다.");
+        parent.Children.Add(Caption("화면 문구 서식"));
         parent.Children.Add(message);
         var tokens=new WrapPanel();
         foreach(string token in key=="combat"?new[]{"던전","보스","체력","패턴","행동"}:key=="boost"?new[]{"이름","상태","게이지"}:new[]{"이름","상태","남은시간"})
@@ -256,14 +253,14 @@ internal sealed class LayoutInspector : StackPanel
 
     private void Group(Layer? layer)
     {
-        Section(layer==null?"동시 알림 배치":"그룹 배치",layer!=null);
+        Section(layer==null?"동시 알림 배치":"그룹 배치",layer!=null,
+            layer==null ? null : "빈칸 접기는 숨긴 항목만 제외하며 저장된 순서는 유지합니다.");
         if(layer!=null)
         {
             Choice("빈칸",["자리 유지","빈칸 접기"],()=>value.Compact?1:0,i=>Set(value with {Compact=i==1}));
             Number("한 줄 개수",()=>value.Columns,n=>Set(value with {Columns=(int)n}),1,256);
             Number("칸 크기 (px)",()=>value.CellSize,n=>Set(value with {CellSize=(int)n}),20,8192);
             Number("간격 (px)",()=>value.Gap,n=>Set(value with {Gap=(int)n}),0,4096);
-            Hint("빈칸 접기는 숨긴 항목만 제외합니다. 캡처 위치와 저장된 순서는 유지됩니다.");
         }
         else
         {
@@ -275,7 +272,7 @@ internal sealed class LayoutInspector : StackPanel
 
     private void Connection(GameProfile profile,Layer? layer)
     {
-        Section("위치와 연결",layer!=null);
+        Section("위치와 연결",layer!=null,"게임 창을 따라 이동하려면 연결 대상을 게임 창으로 설정하세요.\nX는 오른쪽, Y는 아래로 갈수록 커집니다.");
         var targets=new List<(string Key,string Name)> {("client","게임 창"),("boss","보스 체력바")};
         if(layer!=null)targets.Insert(0,("absolute","화면 절대 위치"));
         targets.AddRange(profile.Layers.Where(l=>l!=layer).Select(l=>(l.Id,l.Label)));
@@ -295,12 +292,10 @@ internal sealed class LayoutInspector : StackPanel
         tip.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         tip.FontWeight=FontWeights.Normal;
         tip.Margin=new(0,8,0,0);
-        readers.Add(()=>tip.Text=Location.Target switch
-        {
-            "absolute"=>"모니터 기준 픽셀 좌표입니다. 게임 창과 함께 이동하려면 연결 대상을 변경하세요.",
-            "boss" when profile.Alerts.Health?.NameArea==null=>"체력바 이름 영역이 없어 임시 위치를 사용합니다. 전투 알람에서 체력바 전체를 지정하세요.",
-            _=>"두 기준점 사이의 거리를 조절합니다. 양수는 오른쪽과 아래로 이동합니다."
-        });
+        reset.ToolTip="가로와 세로 위치를 0으로 초기화합니다.";
+        readers.Add(()=>tip.Visibility=Location.Target=="boss" && profile.Alerts.Health?.NameArea==null
+            ? Visibility.Visible : Visibility.Collapsed);
+        tip.Text="임시 위치 사용 중  ·  전투 알람에서 보스 체력바 전체를 지정하세요.";
         parent.Children.Add(tip);
     }
 }

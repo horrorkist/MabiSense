@@ -38,7 +38,7 @@
     <TextBox Name="Message" DockPanel.Dock="Top" MaxLength="36" AutomationProperties.Name="화면 안내 문구" ToolTip="비우면 기본 안내 문구를 사용합니다."/>
     <DockPanel DockPanel.Dock="Top" Margin="0,14,0,7">
      <Button Name="Play" DockPanel.Dock="Right" Content="▶ 미리듣기" Click="Preview" Background="{DynamicResource Selection}" Foreground="{DynamicResource AccentText}" Padding="10,6"/>
-     <TextBlock Text="알람음" FontWeight="Bold" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+     <TextBlock Text="알람음" ToolTip="전투 알람의 알람음 설정에서 로컬 파일을 추가할 수 있습니다." FontWeight="Bold" VerticalAlignment="Center" DockPanel.Dock="Left"/>
      <TextBlock Name="Selected" Margin="10,0" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AccentText}" VerticalAlignment="Center"/>
     </DockPanel>
     <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
@@ -50,7 +50,7 @@
       </Style></TextBlock.Style>
      </TextBlock>
     </Grid>
-    <TextBlock Name="Status" DockPanel.Dock="Bottom" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+    <TextBlock Name="Status" DockPanel.Dock="Bottom" Style="{StaticResource OptionalHint}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
     <ListBox Name="Choices" SelectedValuePath="Id" SelectionChanged="SelectSound" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
      <ListBox.ItemTemplate><DataTemplate>
       <DockPanel ToolTip="{Binding Detail}">

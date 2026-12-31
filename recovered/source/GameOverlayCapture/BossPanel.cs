@@ -177,9 +177,10 @@ public partial class BossPanel : UserControl
             DismissNotice();
         }
         audio.SetVolume(settings.Volume);
-        RuleHint.Text=!Rule.Enabled ? "이 던전 알람 꺼짐" : Stage.Id switch
+        RuleHint.Text=Rule.Enabled ? "" : "알람 꺼짐";
+        StageInfo.ToolTip=Stage.Id switch
         {
-            "t-n" or "t-h" => "왼쪽에서 난이도 선택",
+            "t-n" or "t-h" => "왼쪽에서 일반 또는 어려움을 선택하세요.",
             "g-w1" or "g-w2" => "보스 이름과 체력으로 단계 자동 전환",
             _ => "보스 이름으로 관문 자동 전환"
         };

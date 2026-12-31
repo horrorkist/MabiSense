@@ -28,7 +28,7 @@
      <Separator Margin="0,0,0,16"/>
      <DockPanel>
       <TextBlock DockPanel.Dock="Right" Foreground="{DynamicResource Accent}" FontWeight="Bold" Text="{Binding ElementName=Volume,Path=Value,StringFormat={}{0:0}%}"/>
-      <TextBlock Text="전체 음량" FontWeight="SemiBold"/>
+      <TextBlock Text="전체 음량" ToolTip="전투, 버프, 디버프, 투아림 알람에 함께 적용됩니다." FontWeight="SemiBold"/>
      </DockPanel>
      <Slider Name="Volume" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,6,0,14" ValueChanged="VolumeChanged" AutomationProperties.Name="전체 알람 음량"/>
      <DockPanel>
@@ -74,17 +74,17 @@
   <Border Grid.Column="2" Name="Library" Visibility="Collapsed" Style="{StaticResource Card}" Padding="18,14">
    <DockPanel>
     <DockPanel DockPanel.Dock="Top">
-     <Button DockPanel.Dock="Right" Name="AddFiles" Content="＋ 파일 추가" Style="{StaticResource Primary}" Click="AddSounds"/>
+     <Button DockPanel.Dock="Right" Name="AddFiles" ToolTip="OGG (Vorbis)  ·  WAV (PCM)  ·  MP3" Content="＋ 파일 추가" Style="{StaticResource Primary}" Click="AddSounds"/>
      <Button DockPanel.Dock="Right" Name="OpenFolder" Click="OpenSounds" Margin="0,0,7,0">
       <StackPanel Orientation="Horizontal">
        <Path Stroke="{DynamicResource Muted}" StrokeThickness="1.4" StrokeLineJoin="Round" Data="M1,13 V2 H6 L8,4 H15 V6 M1,13 L3,6 H17 L15,13 Z" Margin="0,0,7,0" VerticalAlignment="Center"/>
        <TextBlock Text="폴더 열기"/>
       </StackPanel>
      </Button>
-     <TextBlock Text="알람음 보관함" Style="{StaticResource Title}"/>
+     <TextBlock Text="알람음 보관함" Style="{StaticResource Title}" DockPanel.Dock="Left"/>
+     <TextBlock Style="{StaticResource HelpIcon}" ToolTip="선택한 소리를 던전 기본음으로 사용합니다.&#10;패턴마다 따로 지정한 알람음은 유지됩니다."/>
     </DockPanel>
-    <TextBlock DockPanel.Dock="Top" Text="던전 기본음을 선택하세요. 개별 알람음을 지정한 패턴은 그대로 유지됩니다." Style="{StaticResource Hint}" Margin="0,7,0,13"/>
-    <Border DockPanel.Dock="Top" CornerRadius="10" Background="{DynamicResource PanelDark}" Padding="16,13">
+    <Border DockPanel.Dock="Top" Margin="0,12,0,0" CornerRadius="10" Background="{DynamicResource PanelDark}" Padding="16,13">
      <DockPanel>
       <Button DockPanel.Dock="Right" Name="PreviewCurrent" Content="▶  미리듣기" Background="{DynamicResource Glow}" Click="PlaySelected" Margin="10,0,0,0" VerticalAlignment="Center"/>
       <StackPanel>
@@ -110,10 +110,7 @@
      <Separator Margin="0,9,0,9"/>
      <DockPanel>
       <Button Name="StopButton" DockPanel.Dock="Right" Click="StopClick" Content="■  정지" IsEnabled="False" Margin="10,0,0,0"/>
-      <StackPanel VerticalAlignment="Center">
-       <TextBlock Name="Status" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
-       <TextBlock Text="OGG (Vorbis)  ·  WAV (PCM)  ·  MP3" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,3,0,0"/>
-      </StackPanel>
+      <TextBlock Name="Status" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" VerticalAlignment="Center"/>
      </DockPanel>
     </StackPanel>
     <Grid>

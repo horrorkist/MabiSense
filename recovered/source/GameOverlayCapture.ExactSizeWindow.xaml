@@ -2,10 +2,9 @@
 <Window x:Class="GameOverlayCapture.ExactSizeWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="정확한 크기 지정" Width="260" SizeToContent="Height" WindowStartupLocation="CenterOwner" ResizeMode="NoResize" WindowStyle="ToolWindow" xmlns:gameoverlaycapture="clr-namespace:GameOverlayCapture;assembly=MabiSense" KeyDown="Window_KeyDown">
   <StackPanel Margin="16">
     <TextBlock Text="너비 (px)" />
-    <TextBox Name="WidthTextBox" Margin="0,4,0,0" TextChanged="WidthTextBox_TextChanged" />
+    <TextBox ToolTip="캡처 비율에 맞춰 높이가 자동으로 변경됩니다." Name="WidthTextBox" Margin="0,4,0,0" TextChanged="WidthTextBox_TextChanged" />
     <TextBlock Text="높이 (px)" Margin="0,10,0,0" />
-    <TextBox Name="HeightTextBox" Margin="0,4,0,0" TextChanged="HeightTextBox_TextChanged" />
-    <TextBlock TextWrapping="Wrap" Foreground="#FF808080" FontSize="11" Margin="0,10,0,0" Text="캡처 당시 가로세로 비율이 유지되도록 두 값이 서로 연동됩니다." />
+    <TextBox ToolTip="캡처 비율에 맞춰 너비가 자동으로 변경됩니다." Name="HeightTextBox" Margin="0,4,0,0" TextChanged="HeightTextBox_TextChanged" />
     <Grid Margin="0,16,0,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />

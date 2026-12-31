@@ -44,7 +44,6 @@ public partial class EffectPanel : UserControl
     private MainWindow Main=>(MainWindow)Window.GetWindow(this);
     private EffectGroup Group=>boss ? settings.Debuffs : settings.Buffs;
     private EffectArea? Area=>boss ? settings.DebuffArea : settings.Buffs.Area;
-    private const string Tip="만료 알람은 남은 시간이 화면에 표시될 때 동작합니다.";
 
     public EffectPanel()
     {
@@ -91,9 +90,9 @@ public partial class EffectPanel : UserControl
         RuleScroll.ScrollToTop();
         Add.Content=boss?"＋ 디버프 추가":"＋ 버프 추가";
         Heading.Text=boss?"보스 디버프":"내 버프";
-        Help.Text=boss?"보스 이름과 체력이 확인되는 동안 체력바 위의 검은 줄을 살핍니다. 던전 패턴 알람과 별도로 동작합니다.":
-            "게임에서 버프 목록을 열고 반투명 창의 네 모서리에 맞춰 지정하세요. 목록을 옮기면 영역도 다시 지정하세요.";
-        Feedback.Text=Tip;
+        Help.ToolTip=boss?"보스 이름과 체력이 보이면 체력바 위의 디버프를 감지합니다.\n던전 패턴 알람을 꺼도 동작합니다.":
+            "버프 목록 창의 테두리에 맞춰 영역을 지정하세요.\n목록을 옮기면 영역도 다시 지정하세요.";
+        Feedback.Text="";
         RefreshRows();
     }
 
@@ -118,7 +117,7 @@ public partial class EffectPanel : UserControl
         RuleScroll.ScrollToTop();
         SaveChanges();
         Feedback.Text=sender!=CommonBuffs && group.SelectedArcana is {Length:>0} label && !group.Rules.Any(r=>r.Arcana==label)
-            ? $"{label}에 등록된 버프가 없습니다. 버프 설정에서 분류를 지정하세요." : Tip;
+            ? $"{label}에 등록된 버프가 없습니다. 버프 설정에서 분류를 지정하세요." : "";
     }
 
     private void RefreshRows()
@@ -252,7 +251,7 @@ public partial class EffectPanel : UserControl
         if(picker.SelectedArea is not {} area) return;
         if(!area.Valid) { Feedback.Text="목록의 테두리에 맞춰 더 작은 영역을 선택하세요.";return; }
         Group.Area=area;
-        Feedback.Text=Group.Rules.Count==0 ? "영역을 저장했습니다. 감지할 효과를 추가하세요." : Group.Enabled ? Tip : "영역을 저장했습니다. 상단 스위치로 감지를 켜세요.";
+        Feedback.Text=Group.Rules.Count==0 ? "영역을 저장했습니다. 감지할 효과를 추가하세요." : Group.Enabled ? "" : "영역을 저장했습니다. 상단 스위치로 감지를 켜세요.";
         SaveChanges();
     }
 
@@ -329,7 +328,7 @@ public partial class EffectPanel : UserControl
             }
             else group.Rules[group.Rules.IndexOf(rule)]=edited;
             Feedback.Text=!group.Includes(edited) ? $"저장했습니다. 왼쪽에서 {edited.Arcana??EffectCatalog.Common} 항목을 선택하면 감지합니다." :
-                Area==null ? "감지를 시작하려면 상단에서 영역을 지정하세요." : group.Enabled?Tip:"상단 스위치로 감지를 켜세요.";
+                Area==null ? "감지를 시작하려면 상단에서 영역을 지정하세요." : group.Enabled ? "" : "상단 스위치로 감지를 켜세요.";
             SaveChanges();
         }
         catch(Exception ex) { Feedback.Text="아이콘 설정 실패 · "+ex.Message; }
@@ -385,7 +384,7 @@ public partial class EffectPanel : UserControl
     private void Notify(nint handle,EffectRule rule,bool debuff,bool demo,string? remaining=null,long? sampledAt=null)
     {
         host.Notices.PresentEffect(host.DisplayProfile,handle,rule,debuff,demo,remaining,sampledAt);
-        Feedback.Text=$"{(demo?"시험":DateTime.Now.ToString("HH:mm:ss"))}  ·  {rule.Name}  ·  {rule.Condition}  ·  {rule.Message}";
+        Feedback.Text=$"{(demo?"미리보기":DateTime.Now.ToString("HH:mm:ss"))}  ·  {rule.Name}  ·  {rule.Condition}  ·  {rule.Message}";
         if(rule.Alert.Sound==PatternAlert.Silent || settings.Volume==0) return;
         try
         {

@@ -24,10 +24,10 @@ internal partial class LayoutEditorWindow
         string kind=Result.Kind(Key);
         bool extra=Result.Groups.TryGetValue(Key,out var group);
         var box=new StackPanel{Margin=new(2,7,4,4)};
-        var name=new TextBox{MaxLength=40,Text=group?.Name??"",ToolTip="표시 그룹 이름"};
-        var help=new TextBlock{Text="같은 종류의 알림을 다른 위치에 띄웁니다. 패턴이나 효과의 화면 스타일에서 그룹을 선택하세요.",
-            Margin=new(0,0,0,7),TextWrapping=TextWrapping.Wrap};
-        help.SetResourceReference(TextBlock.StyleProperty,"Hint");
+        var name=new TextBox{MaxLength=40,Text=group?.Name??""};
+        name.ToolTip="표시 그룹 이름을 입력하고 패턴이나 효과의 화면 스타일에서 선택하세요.";
+        var help=new TextBlock{Margin=new(0,0,0,7)};
+        help.SetResourceReference(TextBlock.StyleProperty,"OptionalHint");
         box.Children.Add(help);
         box.Children.Add(name);
         var actions=new DockPanel{Margin=new(0,6,0,0)};

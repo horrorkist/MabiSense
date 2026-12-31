@@ -21,7 +21,7 @@
    <Button Name="ApplyButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="적용" MinWidth="80" Margin="6,0,0,0"/>
    <Button Name="CancelButton" DockPanel.Dock="Right" Content="취소" MinWidth="65"/>
    <Button Name="UndoButton" DockPanel.Dock="Left" Content="↶  되돌리기" ToolTip="Ctrl+Z" Margin="0,0,12,0" IsEnabled="False"/>
-   <TextBlock Name="Tip" Style="{StaticResource Hint}" VerticalAlignment="Center" Text="드래그로 이동   ·   방향키로 1칸, Shift로 10칸   ·   Alt로 맞춤 해제   ·   Tab으로 대상 변경"/>
+   <TextBlock Name="Tip" Style="{StaticResource HelpIcon}" ToolTip="드래그로 이동  ·  Tab으로 대상 변경&#10;방향키로 1칸, Shift와 함께 10칸 이동&#10;Alt를 누른 채 이동하면 자동 맞춤 해제"/>
   </DockPanel>
   <Grid Margin="14">
    <Grid.ColumnDefinitions><ColumnDefinition Name="PreviewWidth" Width="*"/><ColumnDefinition Name="PanelWidth" Width="354"/></Grid.ColumnDefinitions>

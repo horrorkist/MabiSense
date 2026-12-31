@@ -30,8 +30,7 @@ public partial class RegionPickerWindow
         Confirm.Content="이 영역 사용";
         Square.Visibility=Visibility.Collapsed;
         Suggest.Content="체력 영역 자동 추천";
-        Purpose.Text="확정 후 판독 테스트";
-        Shortcuts.Text="드래그  체력바 선택    ·    Tab  영역 비교    ·    Enter  확정";
+        Shortcuts.ToolTip="체력바를 드래그하고 Tab으로 영역 비교\nEnter로 확정  ·  Esc로 취소  ·  F5로 화면 갱신";
     }
 
     private RectI? SuggestAt(int x,int y,RectI? selection) => finder==null
@@ -113,7 +112,7 @@ public partial class RegionPickerWindow
     {
         if(finder==null) return;
         Status.Text=source==null ? "대상 창을 불러오는 중입니다." :
-            "체력바 전체를 드래그하면 왼쪽 이름과 오른쪽 체력을 함께 찾습니다.";
+            "이름과 체력이 보이도록 체력바 전체를 드래그하세요.";
         NameCrop.Source=source!=null && SelectedName is RectI label ? new CroppedBitmap(source,label) : null;
         NameCrop.Visibility=NameCrop.Source==null ? Visibility.Collapsed : Visibility.Visible;
         if(SelectedName is RectI nameBox) Outline(nameBox,true);
@@ -124,8 +123,8 @@ public partial class RegionPickerWindow
         {
             int index=Array.FindIndex(candidates,c=>c.Box==preview);
             if(index<0) return;
-            Hint.Text=candidates[index].FromBar ? candidates[index].Caption+"\nEnter로 이름과 체력을 확정하세요." :
-                $"추천 {index+1} / {candidates.Length}    ·    {candidates[index].Text}\n확인 후 Enter로 확정하세요.";
+            Hint.Text=candidates[index].FromBar ? candidates[index].Caption :
+                $"추천 {index+1} / {candidates.Length}    ·    {candidates[index].Text}";
             Compare.IsEnabled=candidates.Length>1;
             if(Compare.IsEnabled) Compare.Visibility=Visibility.Visible;
             Compare.Content="다음 후보   Tab";
@@ -139,13 +138,11 @@ public partial class RegionPickerWindow
             Confirm.IsEnabled=Compare.IsEnabled=false;
             Hint.Text="드래그한 범위에서 체력 수치를 찾고 있습니다.";
         }
-        else if(SelectedName!=null && match!=null) Hint.Text=match.Caption+
-            (suggestion!=null ? "\nTab으로 원래 영역과 비교하세요." : "\nEnter로 이름과 체력을 확정하세요.");
-        else if(match!=null) Hint.Text=(applied || match.Box==manual ? "선택한 글자" : "추천 글자")+"   ·   "+match.Caption+
-            (suggestion!=null ? "\nTab으로 원래 영역과 비교하세요." : "\nEnter로 확정하세요.");
+        else if(SelectedName!=null && match!=null) Hint.Text=match.Caption;
+        else if(match!=null) Hint.Text=(applied || match.Box==manual ? "선택한 글자" : "추천 글자")+"   ·   "+match.Caption;
         else if(analysisFailed) Hint.Text="자동 분석에 실패했습니다. 직접 드래그하세요.";
         else if(!scanned) Hint.Text="화면에서 글자를 찾고 있습니다. 직접 지정도 가능합니다.";
-        else if(manual!=null) Hint.Text="직접 지정한 영역입니다. 확정 후 판독 결과를 확인하세요.";
-        else Hint.Text="체력바 전체 또는 체력 숫자 주위를 드래그하세요.";
+        else if(manual!=null) Hint.Text="직접 지정한 영역";
+        else Hint.Text="추천 영역 없음";
     }
 }

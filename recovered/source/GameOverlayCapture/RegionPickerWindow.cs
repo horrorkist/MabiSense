@@ -64,14 +64,12 @@ public partial class RegionPickerWindow : Window
         effectArea=area==null;
         if(area!=null) RenderOptions.SetBitmapScalingMode(Scene,BitmapScalingMode.NearestNeighbor);
         PickerHeading.Text=title+(area==null?" 영역 지정":" 직접 캡처");
-        Purpose.Text=area==null?"목록 전체를 테두리에 맞춰 선택":"효과 아이콘 하나만 선택";
-        Shortcuts.Text="드래그  영역 선택    ·    F5  화면 갱신    ·    Enter  확정";
+        Shortcuts.ToolTip="드래그로 영역 선택  ·  F5로 화면 갱신\nEnter로 확정  ·  Esc로 취소";
         Suggest.IsChecked=effectArea;
         Square.Visibility=Visibility.Collapsed;
         if(effectArea) Suggest.Content="목록 테두리 자동 맞춤";
         if(gauge)
         {
-            Purpose.Text="도르카 아래의 숫자와 %를 함께 선택";
             Suggest.IsChecked=false;
             Suggest.Visibility=Visibility.Collapsed;
         }
@@ -408,24 +406,24 @@ public partial class RegionPickerWindow : Window
         if(finder!=null) { PaintBoss(); return; }
         if(gaugeArea)
         {
-            Status.Text="투아림 수치를 100%까지 담도록 양옆에 여백을 두고 선택하세요.";
+            Status.Text="도르카 아래의 숫자 세 자리와 %가 들어가도록 선택하세요.";
             Hint.Text="권장 크기 80 × 32 px  ·  최소 40 × 13 px";
             return;
         }
         if(effectArea)
         {
             Status.Text="반투명 목록의 모서리를 따라 전체 영역을 드래그하세요.";
-            Hint.Text=suggestion!=null ? (applied?"테두리에 맞췄습니다.":"직접 지정한 영역입니다.")+" Tab으로 비교하세요." :
+            Hint.Text=suggestion!=null ? (applied?"테두리 맞춤 적용":"직접 선택") :
                 "목록 위치가 바뀌면 영역을 다시 지정하세요.";
             return;
         }
         if(iconBand!=null) Status.Text="아이콘 하나만 드래그하세요. 옆의 이름과 남은 시간은 제외합니다.";
         Hint.Text=analysisFailed?"추천을 사용할 수 없습니다. 직접 드래그하세요.":Suggest.IsChecked!=true?"직접 선택 모드입니다.":detector==null?"이미지 경계를 분석하고 있습니다.":
-            applied?"추천 영역을 적용했습니다. 다시 누르면 원래 선택으로 돌아갑니다.":
-            suggestion is RectI box?$"추천   {box.Width} × {box.Height} px\n점선 안의 영역과 비교해 보세요.":
-            hover!=null?"테두리를 찾았습니다. 클릭하면 이 영역이 선택됩니다.":
-            manual==null?"아이콘이나 상태 바 위에 마우스를 올려보세요.":"가까운 다른 후보가 없습니다. 직접 선택을 유지합니다.";
-        if(iconBand==null) Status.Text=source==null?"선택한 창의 화면을 가져오는 중입니다.":Selected==null?"이미지를 드래그하거나 추천 영역을 클릭하세요.":applied?"추천 영역을 보고 있습니다.":"직접 선택한 영역을 보고 있습니다.";
+            applied?"추천 영역 적용됨":
+            suggestion is RectI box?$"추천   {box.Width} × {box.Height} px":
+            hover!=null?"클릭하여 추천 영역 선택":
+            manual==null?"아이콘이나 상태 바 위에 마우스를 올려보세요.":"다른 추천 영역 없음";
+        if(iconBand==null) Status.Text=source==null?"선택한 창의 화면을 가져오는 중입니다.":Selected==null?"이미지를 드래그하거나 추천 영역을 클릭하세요.":applied?"추천 영역":"직접 선택";
     }
 
 }

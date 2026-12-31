@@ -17,13 +17,11 @@
     <Button DockPanel.Dock="Right" Click="Cancel" Background="{DynamicResource PanelDark}" Content="취소" Margin="0,0,10,0"/>
     <Image Name="Mark" Source="/MabiSense;component/assets/MabiSense.png" RenderOptions.BitmapScalingMode="HighQuality" Height="36" Width="36" Margin="0,0,12,0"/>
     <TextBlock Name="PickerHeading" Text="영역 지정" FontWeight="Bold" FontSize="19" VerticalAlignment="Center"/>
+    <TextBlock Name="Shortcuts" Text="&#xE946;" FontFamily="Segoe MDL2 Assets" FontSize="15" Padding="6,4" Margin="2,0,0,0"
+               Cursor="Help" Background="Transparent" Foreground="{DynamicResource OnDark}" VerticalAlignment="Center"
+               AutomationProperties.Name="영역 지정 단축키" ToolTipService.InitialShowDelay="250"
+               ToolTip="드래그로 직접 선택  ·  Tab으로 추천 영역 비교&#10;방향키로 1px 이동  ·  F5로 화면 갱신&#10;Enter로 확정  ·  Esc로 취소"/>
     <TextBlock Name="Label" Style="{StaticResource Sub}" Margin="18,0,8,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
-   </DockPanel>
-  </Border>
-  <Border DockPanel.Dock="Bottom" Background="{DynamicResource PanelDark}" Padding="22,12">
-   <DockPanel>
-    <TextBlock Name="Purpose" DockPanel.Dock="Right" Foreground="#8CA7C1" Text="확정 후 실시간 표시"/>
-    <TextBlock Name="Shortcuts" Text="드래그  직접 선택      ·      Tab  추천 비교      ·      방향키  1px 이동      ·      Enter  확정      ·      Esc  취소" Style="{StaticResource Sub}"/>
    </DockPanel>
   </Border>
   <Border DockPanel.Dock="Right" Background="{DynamicResource PanelDark}" Width="280" Padding="20,14,20,16">
@@ -42,7 +40,7 @@
      <CheckBox Name="Suggest" Foreground="#F4FAFF" Content="영역 추천" IsChecked="True" VerticalContentAlignment="Center" Click="Changed"/>
      <Border Background="{DynamicResource PanelDark}" Padding="12" CornerRadius="8" Margin="0,10,0,16">
       <StackPanel>
-       <TextBlock Name="Hint" Foreground="#FCD087" TextWrapping="Wrap" LineHeight="19" MinHeight="38"/>
+       <TextBlock Name="Hint" Foreground="#FCD087" TextWrapping="Wrap" LineHeight="19" MinHeight="19"/>
        <Button Name="Compare" Background="#37516B" Content="추천 적용   Tab" Click="Toggle" Margin="0,9,0,0"/>
       </StackPanel>
      </Border>

@@ -140,7 +140,7 @@ public partial class PatternAlertWindow : Window
             Choices.Items.Count==0 ? "검색 결과가 없습니다." :
             selected.Id==PatternAlert.Silent ? "화면 알림만 표시합니다." :
             selected.Sound==null ? "파일을 찾지 못했습니다. 다른 알람음을 선택하세요." :
-            volume==0 ? "전체 음량이 0%입니다." : "알람음 설정에서 로컬 파일을 추가할 수 있습니다.");
+            volume==0 ? "전체 음량이 0%입니다." : "");
     }
 
     internal void StopPreview()
