@@ -24,8 +24,10 @@ internal static class CaptureLayout
         public RectData Cell(int slot)
         {
             int main = slot % Columns, line = slot / Columns;
-            if (FlowDirection is Flow.Left or Flow.Up) main = Across - 1 - main;
-            return new((Vertical ? line : main) * Span, (Vertical ? main : line) * Span, Size, Size);
+            int used = Math.Min(Columns, Count - line * Columns);
+            if (FlowDirection is Flow.Left or Flow.Up) main = used - 1 - main;
+            int offset = main * Span + (Across - used) * Span / 2;
+            return new(Vertical ? line * Span : offset, Vertical ? offset : line * Span, Size, Size);
         }
     }
 
