@@ -34,6 +34,24 @@ static class BossChecks
         return bmp;
     }
 
+    private static BitmapSource BrightBar(string text,int size)
+    {
+        var visual=new DrawingVisual();
+        using(var g=visual.RenderOpen())
+        {
+            g.DrawRectangle(new SolidColorBrush(Color.FromRgb(175,175,175)),null,new(0,0,102,31));
+            var label=new FormattedText(text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
+                new Typeface("Malgun Gothic"),size,Brushes.White,1);
+            var point=new Point(94-label.Width,(31-label.Height)/2);
+            g.DrawGeometry(Brushes.Black,new Pen(Brushes.Black,2),label.BuildGeometry(point));
+            g.DrawText(label,point);
+        }
+        var bmp=new RenderTargetBitmap(102,31,96,96,PixelFormats.Pbgra32);
+        bmp.Render(visual);
+        bmp.Freeze();
+        return bmp;
+    }
+
     // Boss bar with a competing percentage in the debuff strip and a movable
     // buff panel. The right edge is empty (dark) once the boss has taken damage.
     private static BitmapSource BarScene(int hp,int buffX)
@@ -177,6 +195,11 @@ static class BossChecks
         var inputs=new[]{"50.1%","25.5%","1,234/5,000"};
         var images=inputs.Select(TextImage).ToArray();
         var range=Enumerable.Range(0,101).Select(i=>TextImage(i+"%")).ToArray();
+        var bright=(from size in new[]{18,20}
+                    from text in new[]{"70.00 %","70.02 %","70.10 %","69.98 %","15.00 %"}
+                    select (text,image:BrightBar(text,size))).ToArray();
+        Require(HpText.ParseHud("70.02 %")==70.02m && HpText.ParseHud("7002 %")==null &&
+            HpText.ParseHud("70.109%")==null && HpText.ParseHud("10 %")==null,"reject malformed high-contrast readings");
         Task.Run(async ()=>{
             var ocr=BossOcr.CreateEngine();
             for(int i=0;i<range.Length;i++)
@@ -190,6 +213,12 @@ static class BossChecks
                 Require(value==HpText.Parse(inputs[i]),$"expected {inputs[i]}, OCR read '{raw}'");
             }
             Console.WriteLine("PASS Windows OCR on 0-100%, decimal percentages and health fraction");
+            foreach(var (text,image) in bright)
+            {
+                var (raw,value)=await BossOcr.ReadHpAsync(ocr,image,default);
+                Require(value==HpText.Parse(text),$"bright bar expected {text}, OCR read '{raw}'");
+            }
+            Console.WriteLine("PASS outlined HP near 70% on bright backgrounds, including real teens");
             var pixels=new int[1920*1080];
             TextImage("51%").CopyPixels(pixels,1920*4,100*1920+925);
             TextImage("브론타나스").CopyPixels(pixels,1920*4,55*1920+905);

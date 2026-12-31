@@ -181,7 +181,7 @@ internal static class BossOcr
     public static async Task<string?> ReadNameAsync(OcrEngine engine,BitmapSource image,CancellationToken token)
     {
         // Keep the full label width. Trimming alters Korean word segmentation.
-        var mask=WhiteText(image);
+        var mask=WhiteText(image,out _);
         if(mask!=null && BossPresets.Identify(await ReadAsync(engine,mask,token,4)) is string name)
             return name;
         foreach(double zoom in new[]{3.5,3.0})
@@ -194,52 +194,87 @@ internal static class BossOcr
     {
         image=Trim(image, out bool shortText);
         string raw="";
-        foreach(double zoom in shortText ? new[]{2.5,4,3.5} : new[]{3.5,3,4})
+        // Bright scenery can show through the unfilled end of the bar.
+        // Separate the white digits before grayscale OCR in that case.
+        var strokes=WhiteText(image,out bool bright);
+        // The top stroke of a leading 7 can disappear against the bar.
+        // Require agreement from two other renderings before correcting a 1.
+        async Task<(string,decimal)> Verify(string text,decimal hp,BitmapSource? layer,double zoom)
         {
-            string result=await ReadAsync(engine,image,token,zoom);
-            if(result.Length>0) raw=result;
-            decimal? value=HpText.Parse(result);
-            // The top stroke of a leading 7 can disappear against the bar.
-            // Only replace a reading in the teens if two independent renderings
-            // agree on the higher value. Never manufacture digits by adding 60.
-            if(value is >=10 and <20 && WhiteText(image) is {} strokes)
+            if(hp is >=10 and <20 && layer!=null)
             {
-                string alternate=await ReadAsync(engine,strokes,token,4);
+                string alternate=await ReadAsync(engine,layer,token,zoom==4 ? 3.5 : 4);
                 if(HpText.Parse(alternate) is decimal high && high is >=70 and <80)
                 {
                     string check=await ReadAsync(engine,image,token,zoom==4 ? 3 : 4);
                     if(HpText.Parse(check)==high) return (alternate,high);
                 }
             }
-            if(value!=null) return (result,value);
+            return (text,hp);
+        }
+        if(bright)
+        {
+            foreach(bool soft in new[]{false,true})
+            {
+                var layer=soft ? WhiteText(image,out _,true) : strokes;
+                if(layer==null) continue;
+                foreach(double zoom in new[]{3.5,4,3})
+                {
+                    string clean=await ReadAsync(engine,layer,token,zoom);
+                    // An extra digit from the % sign can shift a threshold.
+                    if(HpText.ParseHud(clean) is decimal clear)
+                        return await Verify(clean,clear,layer,zoom);
+                }
+            }
+        }
+        foreach(double zoom in shortText ? new[]{2.5,4,3.5} : new[]{3.5,3,4})
+        {
+            string result=await ReadAsync(engine,image,token,zoom);
+            if(result.Length>0) raw=result;
+            if(HpText.Parse(result) is decimal value)
+                return await Verify(result,value,strokes,zoom);
         }
         // White HUD lettering has a black outline. Separate its bright strokes
         // from the changing fill only if the regular grayscale passes failed.
-        var mask=WhiteText(image);
-        if(mask!=null)
+        if(!bright && strokes!=null)
         {
-            string result=await ReadAsync(engine,mask,token,3.5);
-            if(HpText.Parse(result) is decimal hp) return (result,hp);
+            string result=await ReadAsync(engine,strokes,token,3.5);
+            if(HpText.Parse(result) is decimal hp) return await Verify(result,hp,strokes,3.5);
         }
         return (raw,null);
     }
 
-    private static BitmapSource? WhiteText(BitmapSource image)
+    private static BitmapSource? WhiteText(BitmapSource image,out bool bright,bool soft=false)
     {
         int w=image.PixelWidth,h=image.PixelHeight;
         var pixels=new byte[w*h*4];
         new FormatConvertedBitmap(image,PixelFormats.Bgr32,null,0).CopyPixels(pixels,w*4,0);
         var mask=new byte[w*h];
-        int count=0;
+        Span<int> histogram=stackalloc int[256];
+        histogram.Clear();
         for(int i=0;i<mask.Length;i++)
         {
             int j=i*4;
-            if(Math.Min(pixels[j],Math.Min(pixels[j+1],pixels[j+2]))<160) continue;
-            mask[i]=255;
+            mask[i]=Math.Min(pixels[j],Math.Min(pixels[j+1],pixels[j+2]));
+            histogram[mask[i]]++;
+        }
+        // The background occupies most of the crop. The upper quartile
+        // ignores both dark outlines and the smaller area of white lettering.
+        int background=0, remaining=mask.Length*3/4;
+        while(background<255 && (remaining-=histogram[background])>0) background++;
+        bright=background>=150;
+        int threshold=bright ? Math.Min(240,soft ? background+8 : (background+255)/2) : 160;
+        int count=0;
+        for(int i=0;i<mask.Length;i++)
+        {
+            if(mask[i]<threshold) { mask[i]=0; continue; }
+            if(!soft) mask[i]=255;
             count++;
         }
         if(count<8 || count>mask.Length/3) return null;
-        return BitmapSource.Create(w,h,96,96,PixelFormats.Gray8,null,mask,w);
+        var result=BitmapSource.Create(w,h,96,96,PixelFormats.Gray8,null,mask,w);
+        result.Freeze();
+        return result;
     }
 
     // Large blank margins change Windows OCR's word segmentation. Keep a little space around the ink.

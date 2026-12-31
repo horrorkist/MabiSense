@@ -184,6 +184,9 @@ internal static class HpText
     private const string Number = @"(?:[0-9]{1,15}|[0-9]{1,3}(?:,[0-9]{3}){1,4})";
     private static readonly Regex Ratio = new(@"^("+Number+@")\s*/\s*("+Number+@")$");
     private static readonly Regex Percent = new(@"^([0-9]{1,3}(?:\.[0-9]{1,6})?)\s*%$");
+    // Only trust the extra high-contrast passes when the entire HUD format survived.
+    private static readonly Regex HudPercent = new(@"^[0-9]{1,3}[.．]\s*[0-9]{2}\s*[%％]$");
+    public static decimal? ParseHud(string text) => HudPercent.IsMatch(text) ? Parse(text) : null;
     public static decimal? Parse(string? text)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length>64) return null;
