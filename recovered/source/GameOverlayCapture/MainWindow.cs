@@ -53,16 +53,9 @@ public partial class MainWindow : Window
             foreach (var row in rows.Where(r => r.Root == item)) row.Refresh();
         };
         manager.Removal += item => RemoveItems([item]);
-        manager.Targets.GameFocused += path =>
-        {
-            if (picking || !IsEnabled || !library.AutoSwitch) return;
-            int index = library.Profiles.FindIndex(p => string.Equals(p.GamePath,path,StringComparison.OrdinalIgnoreCase));
-            if (index >= 0 && index != library.Selected) SwitchTo(index);
-        };
         Rows.ItemsSource = rows;
         saveTimer.Tick += (_,_) => Save();
         Auto.IsChecked = library.AutoSave;
-        Switch.IsChecked = library.AutoSwitch;
         HideInactive.IsChecked = library.HideInactive;
         Storage.Text = store.FileName;
         RefreshTargets(this,new());
@@ -145,7 +138,6 @@ public partial class MainWindow : Window
     private void Options(object sender,RoutedEventArgs e)
     {
         library.AutoSave = Auto.IsChecked == true;
-        library.AutoSwitch = Switch.IsChecked == true;
         library.HideInactive = HideInactive.IsChecked == true;
         manager.Targets.Refresh();
         MarkDirty();
@@ -161,12 +153,9 @@ public partial class MainWindow : Window
     private void RefreshTargets(object sender,RoutedEventArgs e)
     {
         var list = TargetWindowService.ListWindows();
-        foreach (var box in new[]{Targets,Games})
-        {
-            var last = box.SelectedItem as Target;
-            box.ItemsSource = list;
-            box.SelectedItem = list.FirstOrDefault(w => w.Handle == last?.Handle && w.Pid == last.Pid);
-        }
+        var last = Targets.SelectedItem as Target;
+        Targets.ItemsSource = list;
+        Targets.SelectedItem = list.FirstOrDefault(w => w.Handle == last?.Handle && w.Pid == last.Pid);
         manager.Targets.Refresh();
     }
 
@@ -187,7 +176,6 @@ public partial class MainWindow : Window
         Manage.Content = settings ? "← 오버레이" : "프로필 및 설정";
         OverlayTab.Background = Workspace.Visibility == Visibility.Visible ? Manage.Background : System.Windows.Media.Brushes.Transparent;
         AlertTab.Background = alarms ? Manage.Background : System.Windows.Media.Brushes.Transparent;
-        if (settings) { RefreshTargets(sender,e); Games.SelectedItem = Targets.SelectedItem; }
     }
 
     private void UpdateProfiles()
@@ -199,7 +187,6 @@ public partial class MainWindow : Window
         ProfileName.Text = Active.Name;
         Alerts.UseProfile(Active.Alerts);
         RefreshCombatTarget();
-        Linked.Text = Active.GamePath.Length == 0 ? "연결된 게임 없음" : Active.GamePath;
         loading = false;
     }
 
@@ -277,15 +264,6 @@ public partial class MainWindow : Window
                 if (name == "" || library.Profiles.Any(p => p != Active && p.Name == name))
                     throw new InvalidOperationException("중복되지 않는 이름을 입력하세요.");
                 Active.Name = name;
-            }
-            if (action == "unlink") Active.GamePath = "";
-            if (action == "link")
-            {
-                if (Games.SelectedItem is not Target { Path.Length: > 0 } game)
-                    throw new InvalidOperationException("실행 경로를 확인할 수 있는 게임을 선택하세요.");
-                if (library.Profiles.Any(p => p != Active && string.Equals(p.GamePath,game.Path,StringComparison.OrdinalIgnoreCase)))
-                    throw new InvalidOperationException("이미 다른 프로필에 연결된 게임입니다. 기존 연결을 해제하세요.");
-                Active.GamePath = game.Path;
             }
             UpdateProfiles();
             MarkDirty();
@@ -399,7 +377,10 @@ public partial class MainWindow : Window
     {
         var picker = new RegionPickerWindow(target,finder);
         ShowPicker(picker);
-        return exiting ? null : picker.BossResult;
+        if (exiting || picker.BossResult == null) return null;
+        // Keep the capture target for OCR-only profiles without changing profiles on focus.
+        Active.GamePath = target.Path;
+        return picker.BossResult;
     }
 
     private void ShowPicker(RegionPickerWindow picker)
@@ -411,7 +392,6 @@ public partial class MainWindow : Window
         try { picker.ShowDialog(); }
         finally
         {
-            // Keep automatic profile switching suspended until the target selection is committed.
             if(!exiting) { Show(); Activate(); manager.SetPicking(false); }
             picking=false;
         }

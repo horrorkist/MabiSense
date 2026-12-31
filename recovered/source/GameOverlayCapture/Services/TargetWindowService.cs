@@ -31,9 +31,7 @@ public sealed class TargetWindowService : IDisposable
     private List<Target>? candidates;
     private nint foreground;
     private uint foregroundPid;
-    private uint previousPid;
     public event Action? Changed;
-    public event Action<string>? GameFocused;
 
     private readonly Func<nint> readForeground;
 
@@ -57,12 +55,6 @@ public sealed class TargetWindowService : IDisposable
         }
         foreground = readForeground();
         NativeMethods.GetWindowThreadProcessId(foreground, out foregroundPid);
-        if ((foregroundPid != previousPid || force) && foregroundPid != 0 && foregroundPid != Environment.ProcessId)
-        {
-            var path = Identity(foregroundPid).Path;
-            if (path.Length > 0) GameFocused?.Invoke(path);
-        }
-        previousPid = foregroundPid;
         Changed?.Invoke();
     }
 

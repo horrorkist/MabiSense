@@ -12,7 +12,6 @@ public sealed class Library
     public int Selected { get; set; }
     public bool AutoSave { get; set; }
     public bool HideInactive { get; set; } = true;
-    public bool AutoSwitch { get; set; }
     [JsonIgnore] public GameProfile Current => Profiles[Selected];
 }
 

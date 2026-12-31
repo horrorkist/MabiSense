@@ -137,11 +137,13 @@ static class Program
         string json=File.ReadAllText(svc.FileName);
         Check(!json.Contains("Cooldown") && !json.Contains("Grid") && !json.Contains("ItemOrder"),"obsolete data removed");
         library.Profiles.Add(single);
-        library.Selected=1; library.AutoSave=true; library.HideInactive=false; library.AutoSwitch=true;
+        library.Selected=1; library.AutoSave=true; library.HideInactive=false;
         svc.Save(library);
+        File.WriteAllText(svc.FileName,File.ReadAllText(svc.FileName).Insert(1,"\"AutoSwitch\":true,"));
         var loaded=svc.Load();
-        Check(loaded.Current.Layers.Single().WindowRect.Width==150 && loaded.AutoSave && !loaded.HideInactive && loaded.AutoSwitch,"profile/settings round trip");
-        svc.Save(library);
+        Check(loaded.Current.Layers.Single().WindowRect.Width==150 && loaded.AutoSave && !loaded.HideInactive,"profile/settings round trip");
+        svc.Save(loaded);
+        Check(!File.ReadAllText(svc.FileName).Contains("AutoSwitch"),"remove obsolete game switching preference");
         File.WriteAllText(svc.FileName,"broken");
         Check(svc.Load().Profiles.Count==2 && Directory.GetFiles(dir,"*.damaged-*").Length==1,"backup recovery");
         var export=Path.Combine(dir,"export.json");
@@ -195,14 +197,10 @@ static class Program
         using var process=StartTarget(name);
         try
         {
+            Check(main.FindName("Switch")==null && main.FindName("Games")==null,"game switching controls removed");
             Click("Manage");
-            Click("Manage");
-            var games=Field<ComboBox>("Games");
-            var target=games.Items.Cast<Target>().Single(x=>x.Title==name);
-            games.SelectedItem=target;
-            Click("LinkGame");
-            Check(((GameProfile)profiles.SelectedItem!).GamePath==target.Path && target.Path.Length>0,"link game executable");
-            Click("Manage");
+            Click("RefreshWindows");
+            var target=Field<ComboBox>("Targets").Items.Cast<Target>().Single(x=>x.Title==name);
             Field<ComboBox>("Targets").SelectedItem=target;
             Click("AlertTab");
             Check(main.Alerts.Boss.GameTarget?.Handle==target.Handle,"reuse selected overlay window");
@@ -278,8 +276,7 @@ static class Program
                     Click("AlertTab");
                     Check(main.Alerts.Boss.GameTarget?.Handle==target.Handle,"connected overlays disambiguate two game windows");
                     Click("OverlayTab");
-                    Click("Manage");
-                    Click("Manage");
+                    Click("RefreshWindows");
                     var targets=Field<ComboBox>("Targets");
                     targets.SelectedItem=targets.Items.Cast<Target>().Single(x=>x.Pid==hud.Id);
                     WithPicker(picker=>
@@ -302,6 +299,7 @@ static class Program
                 }
                 finally { hud.StandardInput.Close(); hud.WaitForExit(5000); }
             }
+            ((GameProfile)profiles.SelectedItem!).GamePath=target.Path;
             profiles.SelectedIndex=0;
             foreground=new WindowInteropHelper(main).Handle;
             void WaitForPoll()
@@ -312,7 +310,7 @@ static class Program
             WaitForPoll();
             foreground=target.Handle;
             WaitForPoll();
-            Check(profiles.SelectedIndex==3,"automatic profile switching on game focus");
+            Check(profiles.SelectedIndex==0,"game focus preserves manually selected profile");
         }
         finally { process.StandardInput.Close(); process.WaitForExit(5000); }
         main.Close();
