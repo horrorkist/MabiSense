@@ -6,7 +6,7 @@ Windows 게임 창의 일부를 별도 오버레이로 표시하는 WPF 앱입�
 
 ## 시작하기
 
-v0.12.0에서는 [내 버프](recovered/preview/default-buffs.png)에 공통 버프 14개만 먼저 표시됩니다. 왼쪽 **감지할 버프**에서 [사용할 아르카나](recovered/preview/arcana-mage.png)를 선택하세요. 공통 버프를 끄면 선택한 아르카나의 효과만 감지합니다. [보스 디버프](recovered/preview/default-debuffs.png)는 별도로 동작합니다.
+v0.12.1에서는 [내 버프](recovered/preview/default-buffs.png)에 공통 버프 14개만 먼저 표시됩니다. 왼쪽 [사용 아르카나](recovered/preview/arcana-mage.png)에서 하나를 고르거나 **선택 안 함**으로 두세요. 공통 버프를 끄면 선택한 아르카나의 효과만 감지합니다. [보스 디버프](recovered/preview/default-debuffs.png)에는 불협화음을 포함한 기본 효과 9개가 있으며 기본 알람음은 NSRT의 Debuff입니다.
 
 v0.11.0에서는 [만료 알림](recovered/preview/expiry-notice.png)에 필요한 시간을 버프 목록 오른쪽과 보스 디버프 아이콘 아래에서 읽습니다. [마나실드 설정](recovered/preview/toggle-settings.png)은 켜짐과 꺼짐을 모두 알리는 것이 기본값입니다.
 
