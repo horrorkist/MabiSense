@@ -40,7 +40,7 @@ internal static class EffectCatalog
     private static readonly Lazy<EffectRule[]> selfDefaults=new(()=>Defaults(false,
         [192,193,680,511,177,63,1150,435,1040,1186,1225,645,406,407,408,59]));
     private static readonly Lazy<EffectRule[]> bossDefaults=new(()=>Defaults(true,
-        [1164,1165,1166,1176,392,912,211,1138,1026]));
+        [1164,1165,1166,1176,392,912,211,598,1138,1026]));
 
     private static EffectRule[] Defaults(bool boss,int[] ids)
     {
@@ -69,27 +69,29 @@ internal static class EffectCatalog
     internal static void AddDefaults(EffectGroup group,bool boss)
     {
         // Never re-add a deleted effect or reapply an old default after a user opted in.
-        const int revision=2;
+        const int revision=3;
         if(group.DefaultsAdded && (!boss || group.DefaultRevision>=revision)) return;
         var defaults=(boss ? bossDefaults : selfDefaults).Value;
         foreach(var rule in defaults)
         {
-            if(group.DefaultsAdded && rule.Alert.Enabled) continue;
-            int index=group.Rules.FindIndex(r=>r.Name.Replace(" ","")==rule.Name.Replace(" ","") ||
+            int introduced=rule.CatalogId switch {1176=>1,598=>3,_=>0};
+            bool add=!group.DefaultsAdded || group.DefaultRevision<introduced;
+            bool disable=boss && group.DefaultRevision<2 && !rule.Alert.Enabled;
+            if(!add && !disable) continue;
+            int index=group.Rules.FindIndex(r=>r.CatalogId==rule.CatalogId ||
+                r.Name.Replace(" ","")==rule.Name.Replace(" ","") ||
                 EffectScan.SameIcon(r,rule));
             if(index>=0)
             {
                 var saved=group.Rules[index];
                 // Only the unmodified v0.12.1 defaults are changed. Older rules
                 // may predate CatalogId, so also verify the original name and icon.
-                if(boss && !rule.Alert.Enabled && saved.Alert==PatternAlert.Default &&
+                if(disable && saved.Alert==PatternAlert.Default &&
                    saved.Name==rule.Name && saved.When==rule.When && saved.Pixels.AsSpan().SequenceEqual(rule.Pixels))
                     group.Rules[index]=saved with {CatalogId=rule.CatalogId,Alert=rule.Alert};
                 continue;
             }
-            // Dissonance was first added in revision 1.
-            if(group.DefaultsAdded && (group.DefaultRevision>=1 || rule.CatalogId!=1176)) continue;
-            if(group.Rules.Count<EffectGroup.MaxRules)
+            if(add && group.Rules.Count<EffectGroup.MaxRules)
                 group.Rules.Add(rule with {Pixels=rule.Pixels.ToArray()});
         }
         group.DefaultsAdded=true;

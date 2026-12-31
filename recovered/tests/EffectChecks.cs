@@ -104,12 +104,15 @@ internal static class EffectChecks
             TuairimGauge.Region(new(new(450,240,100,32),960,540),1160,640)==new RectData(550,290,100,32),
             "standalone gauge ignores blank frames and follows the client center");
         var catalog=EffectCatalog.All;
-        Check(catalog.Count(e=>!e.Boss)==134 && catalog.Count(e=>e.Boss)==52 &&
+        Check(catalog.Count(e=>!e.Boss)==134 && catalog.Count(e=>e.Boss)==54 &&
             catalog.Select(e=>e.Id).Distinct().Count()==catalog.Count && catalog.All(e=>e.Rule.Valid && e.Icon.IsFrozen),
             "packaged KR status names and 16px icons");
         Check(catalog.Where(e=>e.Boss && e.Matches("잿빛 연막술")).Select(e=>e.Id).SequenceEqual(new[]{1164,1165,351})
             && catalog.First(e=>e.Boss && e.Matches("데마")).Id==1166,"grouped debuffs searchable by skill name");
         EffectRule Icon(int id)=>catalog.Single(e=>e.Id==id).Rule;
+        Check(catalog.Where(e=>e.Boss && e.Matches("카트물풍선")).Select(e=>e.Id).SequenceEqual(new[]{598,594}) &&
+            !EffectScan.SameIcon(Icon(598),Icon(594)) && Icon(598).When==EffectTiming.Expiry && Icon(594).When==EffectTiming.Loss,
+            "distinct Kart defense and slow icons searchable together");
         Check(EffectScan.SameIcon(Icon(406),Icon(407)) && EffectScan.SameIcon(Icon(59),Icon(676)) &&
             !EffectScan.SameIcon(Icon(1186),Icon(1225)), "distinguish similar pet buffs and flag icon conflicts");
         Check(new[]{192,193,680,511,177,63,1150,435,1040,1186,1225,645,406,407,408,1164,1165,1166,392,912,1138}
@@ -167,31 +170,42 @@ internal static class EffectChecks
             ProfileService.Copy(legacy).SelectedArcanas is ["세인트 바드"],"last supported legacy selection survives round trip");
         var existing=new EffectGroup {DefaultsAdded=true,Rules=[Icon(1164)]};
         existing.Normalize(true);
-        Check(debuffs.Count==9 && Included(1176) && existing.Rules.Count==2 && existing.Rules[1].CatalogId==1176
+        Check(debuffs.Count==10 && Included(598) && !Included(594) && existing.Rules.Count==3 && existing.Rules[2].CatalogId==598,
+            "Kart defense is a default, slow is optional");
+        Check(Included(1176) && existing.Rules[1].CatalogId==1176
             && existing.Rules[1].When==EffectTiming.Expiry && existing.Rules[1].Alert.Sound==null,"add Dissonance once without restoring other defaults");
         Check(!existing.Rules[1].Alert.Enabled,"Dissonance off when added to legacy list");
         var enabledPair=new EffectGroup {DefaultsAdded=true,DefaultRevision=1,Enabled=true,Rules=[
             Icon(1026) with {CatalogId=0,Alert=new()},Icon(1176) with {Alert=new()}]};
         enabledPair.Normalize(true);
-        Check(!enabledPair.Active && enabledPair.Enabled && enabledPair.Rules.Count==2 &&
-            enabledPair.Rules.All(r=>!r.Alert.Enabled),"disable both unchanged defaults without touching master switch");
+        Check(enabledPair.Active && enabledPair.Enabled && enabledPair.Rules.Count==3 &&
+            enabledPair.Rules.Take(2).All(r=>!r.Alert.Enabled),"disable both unchanged defaults without touching master switch");
         enabledPair.Rules[0]=enabledPair.Rules[0] with {Alert=new()};
-        enabledPair.Rules.RemoveAt(1);
+        enabledPair.Rules.RemoveRange(1,2);
         var optedIn=ProfileService.Copy(enabledPair);
         optedIn.Normalize(true);
         Check(optedIn.Active && optedIn.Rules.Single().CatalogId==1026,"keep manual opt-in and deletion across reload");
         var userSound=Icon(1176) with {Alert=new(true,"tone/2")};
         var configured=new EffectGroup {DefaultsAdded=true,DefaultRevision=1,Rules=[userSound]};
         configured.Normalize(true);
-        Check(configured.Rules.Single()==userSound,"keep customized active Dissonance and missing Hanged Man");
+        Check(configured.Rules.Count==2 && configured.Rules[0]==userSound,"keep customized active Dissonance and missing Hanged Man");
         existing.Rules.RemoveAt(1);
         existing=ProfileService.Copy(existing);
         existing.Normalize(true);
-        Check(existing.Rules.Count==1,"Dissonance stays deleted after reload");
+        Check(existing.Rules.Count==2 && existing.Rules.All(r=>r.CatalogId!=1176),"Dissonance stays deleted after reload");
         var personal=Icon(1176) with {Name="내 불협",Timing=EffectTiming.Loss,Alert=new(false,PatternAlert.Silent)};
         var custom=new EffectGroup {DefaultsAdded=true,Rules=[personal]};
         custom.Normalize(true);
-        Check(custom.Rules.Single()==personal,"preserve customized Dissonance");
+        Check(custom.Rules.Count==2 && custom.Rules[0]==personal,"preserve customized Dissonance");
+        var previous=new EffectGroup {DefaultsAdded=true,DefaultRevision=2,Rules=[Icon(1176) with {Alert=new()}]};
+        previous.Normalize(true);
+        previous.Normalize(true);
+        Check(previous.Rules.Count==2 && previous.Rules[0].Alert.Enabled && previous.Rules[1].CatalogId==598 &&
+            previous.Rules[1].Alert==PatternAlert.Default,"add Kart once, keep manual Dissonance opt-in and previous deletions");
+        var kart=Icon(598) with {Name="내 물풍선",CatalogId=0,Alert=new(false,"tone/2")};
+        var manual=new EffectGroup {DefaultsAdded=true,DefaultRevision=2,Rules=[kart]};
+        manual.Normalize(true);
+        Check(manual.Rules.Single()==kart,"preserve custom Kart icon without a duplicate");
         Check(SoundCatalog.EffectDefault(true,[])=="tone/3" && SoundCatalog.EffectDefault(false,[])=="tone/2","missing library uses built-in effect tones");
         var oldBoost=new AlertSettings{TuairimSound="tone/1"};
         oldBoost.Normalize();
@@ -301,6 +315,15 @@ internal static class EffectChecks
         Stamp(Icon(59),33,38);
         Stamp(Icon(1166),strip.X+8,strip.Y+4);
         Check(Read().All(s=>s.Present==false),"untracked native icons keep both panels verifiable");
+        settings.Debuffs.Rules=[Icon(598),Icon(594)];
+        scan=new(settings,w,h);
+        foreach(int id in new[]{598,594})
+        {
+            Stamp(Icon(id),strip.X+8,strip.Y+4);
+            var samples=Read().Where(s=>s.Boss).ToArray();
+            Check(samples.Length==2 && samples.Single(s=>s.Rule.CatalogId==id) is {Present:true,Seconds:30} &&
+                samples.Single(s=>s.Rule.CatalogId!=id).Present==false,"distinguish Kart icon on black "+id);
+        }
         Array.Clear(pixels);
         for(int x=30;x<210;x++) Red(x,42);
         Check(Read().All(s=>s.Present==null),"unrelated bright detail on dark screen is not a panel");
@@ -344,7 +367,7 @@ internal static class EffectChecks
             defaults.Buffs.Area=settings.Buffs.Area;
             defaults.Buffs.Enabled=defaults.Debuffs.Enabled=true;
             var initial=new EffectScan(defaults,width,height).Read(pixels,width,new(0,0,width,height),new(null,"",100,"",0,"고목의 페타크"),default);
-            Check(initial.Count(s=>s.Boss)==7 && initial.All(s=>s.Rule.CatalogId is not (1026 or 1176)),
+            Check(initial.Count(s=>s.Boss)==8 && initial.All(s=>s.Rule.CatalogId is not (1026 or 1176)),
                 "optional debuffs excluded from scan by default");
             defaults.Debuffs.Rules=defaults.Debuffs.Rules.Select(r=>r with {Alert=new()}).ToList();
             var allScan=new EffectScan(defaults,width,height);
@@ -352,7 +375,8 @@ internal static class EffectChecks
             var all=allScan.Read(pixels,width,new(0,0,width,height),new(null,"",100,"",0,"고목의 페타크"),default);
             Console.WriteLine($"Default scan {all.Length} rules in {watch.ElapsedMilliseconds}ms");
             Check(new[]{177,435,1150,1164,1165,1166,392,912,1138}.All(id=>all.Any(s=>s.Present==true && EffectScan.SameIcon(s.Rule,Timed(id)))) &&
-                all.Single(s=>EffectScan.SameIcon(s.Rule,Timed(1026))).Present==false,"full defaults find expected effects without false Hanged Man");
+                all.Single(s=>s.Rule.CatalogId==598).Present==false &&
+                all.Single(s=>EffectScan.SameIcon(s.Rule,Timed(1026))).Present==false,"full defaults find expected effects without false Kart or Hanged Man");
             settings.Buffs.Rules=new[]{177,612,1150,435}.Select(Timed).ToList();
             settings.Debuffs.Rules=new[]{1164,1165,1166,392,426,912,1094,1138}.Select(Timed).ToList();
             var scan2=new EffectScan(settings,width,height);
@@ -421,7 +445,7 @@ internal static class EffectChecks
         Check(allAbsent,"removed icon not confused with nearby effects");
         settings.Buffs.SelectedArcana="다크 메이지";
         settings.Buffs.Rules=new[]{938,59,177,406,1186,1225,176}.Select(id=>EffectCatalog.All.Single(e=>e.Id==id).Rule).ToList();
-        settings.Debuffs.Rules=EffectCatalog.All.Where(e=>e.Boss && e.Category=="공통 효과").Select(e=>e.Rule).ToList();
+        settings.Debuffs.Rules=EffectCatalog.All.Where(e=>e.Boss && (e.Category=="공통 효과" || e.Id is 594 or 598)).Select(e=>e.Rule).ToList();
         scan=new EffectScan(settings,width,height);
         Check(Read().Count(s=>!s.Boss)==7 && Read().All(s=>s.Present==!s.Boss),"packaged buffs on 4K reference and empty boss area");
         var durations=Read();
@@ -673,7 +697,7 @@ internal static class EffectChecks
             panel.DebuffPage.IsSelected=true; pump();
             panel.SetSounds(sounds);
             pump();
-            Check(panel.Rows.Items.Count==9 && SoundCatalog.EffectDefault(true,sounds)==SoundCatalog.DebuffId &&
+            Check(panel.Rows.Items.Count==10 && SoundCatalog.EffectDefault(true,sounds)==SoundCatalog.DebuffId &&
                 panel.Rows.Items.Cast<object>().All(row=>row.GetType().GetProperty("Summary")?.GetValue(row)?.ToString()?.Contains("Debuff")==true),
                 "all default debuffs resolve NSRT Debuff");
             var dissonance=profile.Debuffs.Rules.Single(r=>r.CatalogId==1176);
@@ -704,6 +728,9 @@ internal static class EffectChecks
             Click(panel.EffectCoach.Dismiss);
             panel.UpdateTarget();
             Check(!panel.EffectCoach.IsVisible,"debuff coach stays dismissed on refresh");
+            panel.FilterBox.Text="카트 물풍선";pump();
+            Check(panel.Rows.Items.Count==1,"find Kart defense in active list");
+            snapshot(main,"kart-debuff");
             panel.FilterBox.Text="매달린남자";pump();
             Check(panel.Rows.Items.Count==1,"find shared card in active list");
             profile.Buffs.Rules.Clear();

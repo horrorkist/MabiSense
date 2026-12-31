@@ -458,7 +458,7 @@ static class Program
         main.Effects.DebuffPage.IsSelected=true;
         Snapshot(main,"fresh-debuffs");
         Check(main.Effects.EffectCoach.Next is { IsVisible:true, Content:"다음  4/6" },"debuffs automatic navigation");
-        Check(main.Effects.AreaText.Text=="디버프 영역 미지정" && fresh.Alerts.Debuffs.Rules.Count(r=>r.Alert.Enabled)==7,
+        Check(main.Effects.AreaText.Text=="디버프 영역 미지정" && fresh.Alerts.Debuffs.Rules.Count(r=>r.Alert.Enabled)==8,
             "debuff area missing label and optional rules off");
         main.Effects.BoostPage.IsSelected=true;
         Snapshot(main,"fresh-tuairim");
