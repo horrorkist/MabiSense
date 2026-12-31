@@ -22,18 +22,25 @@ internal sealed class EffectTracker
     private bool? confirmed;
     private int streak;
     private bool warned;
+    private bool returningBoss;
     private int? previousSeconds;
     private bool ObserveTime(EffectSample sample)
     {
         int? seconds=sample.Present==true ? sample.Seconds : null;
         var previous=previousSeconds;
         previousSeconds=seconds;
-        if(streak==-3 || (seconds>30 && previous>30)) warned=false;
-        // Never estimate the deadline from an M label. Confirm the boundary twice,
-        // tolerating one or two unreadable seconds without alerting on a stale effect.
-        if(warned || sample.MinutesOnly || seconds is not (>=28 and <=30) ||
-           previous is not (>=28 and <=30) || seconds>previous || previous-seconds>1) return false;
+        if(streak==-3 || (seconds>30 && previous>30))
+        {
+            warned=false;
+            returningBoss=false;
+        }
+        // A hidden boss may have crossed the deadline. Still require two
+        // fresh, consistent seconds readings from the same visible effect.
+        int minimum=returningBoss ? 0 : 28;
+        if(warned || sample.MinutesOnly || seconds is not int current || previous is not int prior ||
+           current<minimum || prior>30 || current>prior || prior-current>1) return false;
         warned=true;
+        returningBoss=false;
         return true;
     }
     private long? last;
@@ -42,13 +49,21 @@ internal sealed class EffectTracker
     internal bool Observe(EffectSample sample,long now)
     {
         if(last is long t && now<=t) return false;
-        if(sample.Present==null || identity!=sample.Identity || last is long prior && now-prior>BossSampling.MaxGapMs)
+        bool gap=last is long prior && now-prior>BossSampling.MaxGapMs;
+        bool changed=sample.Identity!=null && sample.Identity!=identity;
+        if(sample.Present==null || identity!=sample.Identity || gap)
         {
             streak=0;
             confirmed=null;
             previousSeconds=null;
-            // Keep the last known boss across a brief OCR dropout.
-            if(sample.Identity!=null && sample.Identity!=identity) warned=false;
+            if(changed)
+            {
+                warned=false;
+                returningBoss=false;
+            }
+            else if(sample.Boss && identity!=null && !warned &&
+                (gap || (sample.Present==null && sample.Score==0)))
+                returningBoss=true;
         }
         identity=sample.Identity??identity;
         last=now;

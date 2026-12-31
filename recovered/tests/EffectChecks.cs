@@ -29,11 +29,19 @@ internal static class EffectChecks
             pixels[y*width+x]=state=="dark" ? 0x060507 :
                 x>=14 && x<238 && y>=130 && y<170 ? 0x282830:0xBBBCC4;
         if(state=="off") return;
-        if(state=="expires")
+        if(state is "expires" or "before-gap" or "after-gap")
         {
             var icon=EffectCatalog.All.Single(e=>e.Id==1138).Rule.Pixels;
             for(int y=0;y<16;y++) Buffer.BlockCopy(icon,y*64,pixels,((y+139)*width+23)*4,64);
-            RedTime((x,y)=>pixels[(y+159)*width+23+x]=0xff0000,true);
+            if(state=="expires") RedTime((x,y)=>pixels[(y+159)*width+23+x]=0xff0000,true);
+            else
+            {
+                int[] columns=state=="before-gap"
+                    ? [0x404,0x444,0x444,0x3f8,0x100,0,0x478,0x484,0x484,0x284,0xf8]
+                    : [0x608,0x704,0x484,0x478,0,0,4,0x704,0x1c4,0x3c,4];
+                for(int x=0;x<columns.Length;x++) for(int y=0;y<12;y++)
+                    if((columns[x]&(1<<y))!=0) pixels[(157+y)*width+26+x]=0xffffff;
+            }
             return;
         }
         int start=state=="move"?176:23;
@@ -259,6 +267,27 @@ internal static class EffectChecks
         Check(!Time(120)&&!Time(120)&&!Time(31)&&!Time(29)&&Time(28),"re-arm refreshed duration and tolerate dropped 30");
         Check(!Time(30,"C")&&!Time(30,"D")&&!Time(null,"D")&&!Time(14,"D")&&!Time(14,"D"),
             "different boss, unreadable timer and short remaining duration are silent");
+        bool Hidden()=>tracker.Observe(new(Icon(1164),true,null,null,0,"보스 확인 대기"),clock+=200);
+        tracker=new();
+        Check(!Hidden()&&!Time(17)&&!Time(17),"initial boss discovery is not a return");
+        Check(!Time(39)&&!Time(39)&&!Hidden()&&!Hidden()&&!Time(null)&&!Time(27)&&Time(26)&&!Time(26),
+            "return at 27s confirms once even after an unreadable frame");
+        Check(!Hidden()&&!Time(14)&&!Time(14)&&!Hidden()&&!Time(4)&&!Time(3),
+            "repeated boss disappearances cannot replay a warning");
+        Check(!Time(120,minutes:true)&&!Time(120,minutes:true)&&!Hidden()&&!Time(30)&&Time(30),
+            "refreshed debuff can warn at exactly 30s after return");
+        tracker=new();
+        Check(!Time(39)&&!Hidden()&&!Time(19,"C")&&!Time(19,"C"),"different boss does not inherit a missed deadline");
+        Check(!Hidden()&&!Time(45,"C")&&!Time(45,"C")&&!Time(18,"C")&&!Time(18,"C"),
+            "return above 30 closes the catch-up window");
+        Check(!Hidden()&&!Time(3,"C")&&!Time(25,"C")&&Time(25,"C"),"reject isolated low reading after return");
+        tracker=new();
+        rule=Icon(1164);
+        Check(!Time(39)&&!Hidden()&&!Step(false,"B")&&!Step(false,"B")&&!Step(false,"B")&&!Time(14)&&!Time(14),
+            "confirmed absent effect does not warn on a later short application");
+        tracker=new();
+        bool Buff(int? seconds)=>tracker.Observe(new(Icon(177),false,"self",seconds.HasValue?true:null,0,"",seconds),clock+=200);
+        Check(!Buff(39)&&!Buff(null)&&!Buff(27)&&!Buff(27),"personal buff timing stays unchanged");
         var area=EffectArea.Above(new(new(2076,1971,102,30),3840,2160,new(1659,1971,261,30)));
         Check(area?.Box==new RectData(1657,1930,523,36),"derive debuff band from boss frame");
         DarkPanels();
@@ -874,6 +903,16 @@ internal static class EffectChecks
             Check(expiry.Caption.Text.Contains("만료 30초 전"),"expiry notice caption");
             snapshot(expiry,"expiry-notice");
             snapshot(main,"expiry-live");
+            tabs.Boss.Stop();
+            Scene("before-gap","브론타나스");
+            tabs.Boss.RefreshRule();
+            Wait(()=>Status("39초"),"boss shows 39s before disappearing");
+            process.StandardInput.WriteLine("||hide");
+            Wait(()=>Status("보스 확인 대기"),"hidden boss interrupts the countdown");
+            Scene("after-gap","브론타나스");
+            Wait(()=>Status("27초") && Application.Current.Windows.OfType<BossNotice>().Any(n=>
+                n.IsVisible && n.Pattern.Text==clover.Name && n.Caption.Text.Contains("만료 27초 전")),
+                "same boss returns at 27s and shows the actual remaining time");
         }
         finally {main.Close();process.StandardInput.Close();process.WaitForExit(5000);}
     }

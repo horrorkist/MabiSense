@@ -55,7 +55,9 @@ internal sealed class NoticeVisual : Border
             "이름"=>rule.Name,"상태"=>state,"남은시간"=>remaining??"","행동"=>rule.Message,_=>null
         });
         string status=rule.When==EffectTiming.Expiry ? remaining??rule.Condition : state;
-        return new(style,demo,(debuff?"보스 디버프":"내 버프")+"  /  "+rule.Condition,rule.Name,action,"",rule.Icon,status,
+        string condition=debuff && rule.When==EffectTiming.Expiry && remaining!=null
+            ? $"만료 {remaining} 전" : rule.Condition;
+        return new(style,demo,(debuff?"보스 디버프":"내 버프")+"  /  "+condition,rule.Name,action,"",rule.Icon,status,
             !string.IsNullOrWhiteSpace(rule.Alert.Message));
     }
 
