@@ -26,6 +26,7 @@ internal readonly record struct EffectTime(int? Seconds,bool MinutesOnly=false)
     private static readonly int[] SecondsUnit=[0x240,0x248,0x22a,0x3aa,0x3aa,0x23a,0x248,0x240,0x200];
     private static readonly int[] MinutesUnit=[0x80,0xebe,0x8a8,0x8a8,0xba8,0x8a8,0x8be,0x89e,0x80];
     private static readonly int[] M=[0x7fc,0x1c,0x60,0x180,0x600,0x1c0,0x60,0x3c,0x7fc];
+    private static readonly int[] CompactFive=[0x43c,0x424,0x424,0x244,0x180];
 
     private static int Error(ReadOnlySpan<int> line,int x,int[] glyph)
     {
@@ -35,13 +36,14 @@ internal readonly record struct EffectTime(int? Seconds,bool MinutesOnly=false)
         return errors;
     }
 
-    private static int Digit(ReadOnlySpan<int> line,int x,out int cost)
+    private static int Digit(ReadOnlySpan<int> line,int x,out int cost,bool compact=false)
     {
         cost=8;
         int digit=-1;
         for(int d=0;d<10;d++)
         {
             int error=Error(line,x,Digits[d]);
+            if(compact && d==5) error=Math.Min(error,Error(line,x,CompactFive));
             if(error<cost) {cost=error;digit=d;}
             else if(error==cost) digit=-1;
         }
@@ -90,11 +92,31 @@ internal readonly record struct EffectTime(int? Seconds,bool MinutesOnly=false)
         int end=line.LastIndexOfAnyExcept(0)+1;
         if(!red)
         {
-            if(Error(line,end-9,M)>7) return default;
-            int minutes=Digit(line,end-15,out _);
-            return minutes>0 ? new(minutes*60,true) : default;
+            if(Error(line,end-9,M)<=7)
+            {
+                int minutes=Digit(line,end-15,out _);
+                return minutes>0 ? new(minutes*60,true) : default;
+            }
         }
-        // The compact red "00s" uses two digits followed by a lower-case s.
+        // Seconds are centered below each icon, usually white with no
+        // suffix. Require empty margins to exclude clipped M labels.
+        if(end-start<=11)
+        {
+            int x=line.Length/2-5;
+            if(start>=x && end<=x+11 && line[x+5]==0)
+            {
+                int tens=Digit(line,x,out int a,true),ones=Digit(line,x+6,out int b,true);
+                if(tens is >=0 and <=5 && ones>=0 && a+b<=10) return new(tens*10+ones);
+            }
+            x+=3;
+            if(start>=x && end<=x+5)
+            {
+                int single=Digit(line,x,out int cost,true);
+                if(single>=0 && cost<=5) return new(single);
+            }
+        }
+        if(!red) return default;
+        // Also accept the legacy red "00s" format.
         int best=12,seconds=-1;
         for(int x=Math.Max(0,start-1);x<=start && x+14<=end;x++)
         {

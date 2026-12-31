@@ -311,11 +311,26 @@ internal static class EffectChecks
         RedTime((x,y)=>Red(strip.X+8+x,strip.Y+24+y),true);
         var active=Read();
         Check(active.All(s=>s.Present==true && s.Seconds==30),"icons and red timers on black, both panels");
+        EffectSample WhiteSeconds(params int[] columns)
+        {
+            int left=strip.X+8;
+            Fill(new(left-1,strip.Y+20,18,15),0);
+            for(int x=0;x<columns.Length;x++) for(int y=0;y<12;y++)
+                if((columns[x]&(1<<y))!=0) Array.Fill(pixels,(byte)255,At(left+3+x,strip.Y+22+y),3);
+            return Read().Single(s=>s.Boss);
+        }
+        Check(WhiteSeconds(0x180,0x120,0x118,0x7fc,0x100,0,0x43c,0x424,0x424,0x244,0x180).Seconds==45 &&
+            WhiteSeconds(0,8,0x7fc,0,0,0,0,8,0x7fc,0,0).Seconds==11,"white boss seconds without a suffix");
+        var thirty=WhiteSeconds(0x404,0x444,0x444,0x3f8,0x100,0,0x3f8,0x404,0x404,0x404,0x3f8);
+        var expiry=new EffectTracker();
+        Check(thirty.Seconds==30 && !expiry.Observe(thirty,100) && expiry.Observe(thirty,300) &&
+            !expiry.Observe(thirty,500) && WhiteSeconds().Seconds==null,"white boss 30 fires once, blank remains unknown");
         Check(Read(false)[1].State=="보스 확인 대기","visible icon cannot bypass boss identity");
         Stamp(Icon(59),33,38);
         Stamp(Icon(1166),strip.X+8,strip.Y+4);
         Check(Read().All(s=>s.Present==false),"untracked native icons keep both panels verifiable");
         settings.Debuffs.Rules=[Icon(598),Icon(594)];
+        RedTime((x,y)=>Red(strip.X+8+x,strip.Y+24+y),true);
         scan=new(settings,w,h);
         foreach(int id in new[]{598,594})
         {
@@ -351,11 +366,27 @@ internal static class EffectChecks
         var settings=new AlertSettings();
         var gauge=new EffectScan(new(){TuairimEnabled=true,TuairimArea=new(new(2080,1085,80,32),width,height)},width,height);
         var percent=gauge.ReadTuairim(pixels,width,new(0,0,width,height));
-        Check(percent==(width==3840?100:90),"Tuairim reference "+width+" result="+percent);
+        bool brontanas=Path.GetFileName(path).EndsWith("_204842.png",StringComparison.OrdinalIgnoreCase);
+        Check(percent==(width==3840?100:brontanas?64:90),"Tuairim reference "+width+" result="+percent);
         var bar=BossBarDetector.Find(image,new(1500,height-265,840,200),default).First();
         RectData Box(Int32Rect r)=>new(r.X,r.Y,r.Width,r.Height);
         settings.Health=new(Box(bar.Hp),width,height,Box(bar.Label));
         Console.WriteLine("Debuffs "+settings.DebuffArea?.Box);
+        if(brontanas)
+        {
+            image.Freeze();
+            var choice=new BossAreaFinder().FindAsync(image,default).GetAwaiter().GetResult().First();
+            Check(choice.BossName=="브론타나스" && HpText.Parse(choice.Text)==12 && choice.Box==bar.Hp,
+                "partial red fill and empty track preserve 12.00% and boss name");
+            settings.Debuffs.Enabled=true;
+            settings.Debuffs.Rules=new[]{1165,1166,392,426,598,912,1138}
+                .Select(id=>EffectCatalog.All.Single(e=>e.Id==id).Rule with {Timing=EffectTiming.Expiry}).ToList();
+            var bossTimes=new EffectScan(settings,width,height).Read(pixels,width,new(0,0,width,height),
+                new(null,"",12,"",0,choice.BossName),default);
+            Check(bossTimes.All(s=>s.Present==true) && bossTimes.Select(s=>s.Seconds).SequenceEqual(new int?[]{180,120,45,120,null,45,11})
+                && bossTimes.Count(s=>s.MinutesOnly)==3,"mixed boss timers: 3M 2M 45 2M blank Kart 45 and 11");
+            return;
+        }
         if(width==3818 && height==1998)
         {
             settings.Buffs.Area=new(new(445,778,300,360),width,height);

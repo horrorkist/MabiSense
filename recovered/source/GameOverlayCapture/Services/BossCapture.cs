@@ -197,6 +197,19 @@ internal static class BossOcr
         // Bright scenery can show through the unfilled end of the bar.
         // Separate the white digits before grayscale OCR in that case.
         var strokes=WhiteText(image,out bool bright);
+        decimal? splitSign=null;
+        decimal? ParseReading(ref string text,bool hudOnly=false)
+        {
+            decimal? direct=hudOnly ? HpText.ParseHud(text) : HpText.Parse(text);
+            if(direct!=null) return direct;
+            if(HpText.RepairHudSign(text) is not string fixedText ||
+                HpText.ParseHud(fixedText) is not decimal value) return null;
+            var previous=splitSign;
+            splitSign=value;
+            if(previous!=value) return null;
+            text=fixedText;
+            return value;
+        }
         // The top stroke of a leading 7 can disappear against the bar.
         // Require agreement from two other renderings before correcting a 1.
         async Task<(string,decimal)> Verify(string text,decimal hp,BitmapSource? layer,double zoom)
@@ -222,7 +235,7 @@ internal static class BossOcr
                 {
                     string clean=await ReadAsync(engine,layer,token,zoom);
                     // An extra digit from the % sign can shift a threshold.
-                    if(HpText.ParseHud(clean) is decimal clear)
+                    if(ParseReading(ref clean,true) is decimal clear)
                         return await Verify(clean,clear,layer,zoom);
                 }
             }
@@ -231,7 +244,7 @@ internal static class BossOcr
         {
             string result=await ReadAsync(engine,image,token,zoom);
             if(result.Length>0) raw=result;
-            if(HpText.Parse(result) is decimal value)
+            if(ParseReading(ref result) is decimal value)
                 return await Verify(result,value,strokes,zoom);
         }
         // White HUD lettering has a black outline. Separate its bright strokes
@@ -239,7 +252,14 @@ internal static class BossOcr
         if(!bright && strokes!=null)
         {
             string result=await ReadAsync(engine,strokes,token,3.5);
-            if(HpText.Parse(result) is decimal hp) return await Verify(result,hp,strokes,3.5);
+            if(ParseReading(ref result) is decimal hp) return await Verify(result,hp,strokes,3.5);
+        }
+        // A binary mask can erase the decimal point or close the loops
+        // in the % sign. Keep the softer edges on one last HUD-only pass.
+        if(!bright && strokes!=null && WhiteText(image,out _,true) is {} softer)
+        {
+            string result=await ReadAsync(engine,softer,token,5);
+            if(ParseReading(ref result,true) is decimal hp) return await Verify(result,hp,softer,5);
         }
         return (raw,null);
     }
@@ -263,7 +283,8 @@ internal static class BossOcr
         int background=0, remaining=mask.Length*3/4;
         while(background<255 && (remaining-=histogram[background])>0) background++;
         bright=background>=150;
-        int threshold=bright ? Math.Min(240,soft ? background+8 : (background+255)/2) : 160;
+        int threshold=soft ? Math.Clamp(background+8,100,240) :
+            bright ? Math.Min(240,(background+255)/2) : 160;
         int count=0;
         for(int i=0;i<mask.Length;i++)
         {

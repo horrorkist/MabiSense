@@ -34,12 +34,12 @@ static class BossChecks
         return bmp;
     }
 
-    private static BitmapSource BrightBar(string text,int size)
+    private static BitmapSource OutlinedBar(string text,int size,byte shade)
     {
         var visual=new DrawingVisual();
         using(var g=visual.RenderOpen())
         {
-            g.DrawRectangle(new SolidColorBrush(Color.FromRgb(175,175,175)),null,new(0,0,102,31));
+            g.DrawRectangle(new SolidColorBrush(Color.FromRgb(shade,shade,shade)),null,new(0,0,102,31));
             var label=new FormattedText(text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
                 new Typeface("Malgun Gothic"),size,Brushes.White,1);
             var point=new Point(94-label.Width,(31-label.Height)/2);
@@ -197,7 +197,11 @@ static class BossChecks
         var range=Enumerable.Range(0,101).Select(i=>TextImage(i+"%")).ToArray();
         var bright=(from size in new[]{18,20}
                     from text in new[]{"70.00 %","70.02 %","70.10 %","69.98 %","15.00 %"}
-                    select (text,image:BrightBar(text,size))).ToArray();
+                    select (text,image:OutlinedBar(text,size,175))).Concat(
+                        new[]{"40.02 %","42.02 %","46.45 %","48.45 %","49.45 %"}
+                        .Select(text=>(text,image:OutlinedBar(text,20,100)))).ToArray();
+        Require(HpText.RepairHudSign("42.02 0/0")=="42.02%" && HpText.RepairHudSign("48.45 %0")=="48.45%" &&
+            HpText.RepairHudSign("4245 %0")==null && HpText.RepairHudSign("42.00 / 50")==null,"split percent sign only after two decimals");
         Require(HpText.ParseHud("70.02 %")==70.02m && HpText.ParseHud("7002 %")==null &&
             HpText.ParseHud("70.109%")==null && HpText.ParseHud("10 %")==null,"reject malformed high-contrast readings");
         Task.Run(async ()=>{
@@ -218,7 +222,7 @@ static class BossChecks
                 var (raw,value)=await BossOcr.ReadHpAsync(ocr,image,default);
                 Require(value==HpText.Parse(text),$"bright bar expected {text}, OCR read '{raw}'");
             }
-            Console.WriteLine("PASS outlined HP near 70% on bright backgrounds, including real teens");
+            Console.WriteLine("PASS outlined HP in the 40s, 70s and teens");
             var pixels=new int[1920*1080];
             TextImage("51%").CopyPixels(pixels,1920*4,100*1920+925);
             TextImage("브론타나스").CopyPixels(pixels,1920*4,55*1920+905);

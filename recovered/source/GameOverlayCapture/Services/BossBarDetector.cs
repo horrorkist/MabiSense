@@ -27,7 +27,15 @@ internal static class BossBarDetector
             for(int x=0;x<=w;x++)
             {
                 int i=y*w+x;
-                if(x<w && pixels[i]-pixels[i-w]>=45 && pixels[i]-pixels[i+2*w]>=28) continue;
+                if(x<w)
+                {
+                    // Only the filled portion has a bright bevel. The empty
+                    // track starts with a dark cap and gets lighter below it.
+                    bool filled=pixels[i]-pixels[i-w]>=45 && pixels[i]-pixels[i+2*w]>=28;
+                    bool empty=pixels[i-w]<=18 && pixels[i] is >=22 and <=42 &&
+                        pixels[i+w]-pixels[i]>=12 && pixels[i+2*w]-pixels[i]>=25;
+                    if(filled || empty) continue;
+                }
                 int width=x-start, left=start;
                 start=x+1;
                 if(width<180 || width>1800) continue;

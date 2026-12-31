@@ -187,6 +187,14 @@ internal static class HpText
     // Only trust the extra high-contrast passes when the entire HUD format survived.
     private static readonly Regex HudPercent = new(@"^[0-9]{1,3}[.．]\s*[0-9]{2}\s*[%％]$");
     public static decimal? ParseHud(string text) => HudPercent.IsMatch(text) ? Parse(text) : null;
+    // Windows OCR can split the percent glyph into 0/0 or append a
+    // zero. Only consider complete decimal labels and require corroboration.
+    private static readonly Regex SplitSign = new(@"^([0-9]{1,3}[.．]\s*[0-9]{2})\s*(?:%\s*0|0\s*/\s*0)$");
+    public static string? RepairHudSign(string text)
+    {
+        var match=SplitSign.Match(text);
+        return match.Success ? match.Groups[1].Value+"%" : null;
+    }
     public static decimal? Parse(string? text)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length>64) return null;

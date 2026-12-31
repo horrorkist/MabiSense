@@ -61,6 +61,8 @@ v0.14.5의 기본 알람음은 전투 알람 **BigWigs Alarm**, 내 버프 **Big
 
 [내 버프](recovered/preview/default-buffs.png)에 공통 버프 14개만 먼저 표시됩니다. 왼쪽 [사용 아르카나](recovered/preview/arcana-mage.png)에서 하나를 고르거나 **선택 안 함**으로 두세요. 공통 버프를 끄면 선택한 아르카나의 효과만 감지합니다. [보스 디버프](recovered/preview/default-debuffs.png)에는 기본 효과 10개가 있습니다. 새 프로필에서는 매달린 남자와 불협화음이 꺼져 있고 나머지 8개는 켜져 있습니다. 보스 디버프의 기본 알람음은 NSRT의 Debuff입니다.
 
+v0.14.16부터 보스 디버프 아이콘 아래의 흰색 `45`는 45초, `2M`은 분 단위 표시로 읽습니다. 숫자가 없는 아이콘은 만료 시간을 추정하지 않습니다.
+
 v0.14.15부터 [카트 물풍선 · 방어/보호 감소](recovered/preview/kart-debuff.png)는 기존 프로필에도 한 번 추가됩니다. 기본 알림은 만료 30초 전입니다. 이동 속도 감소도 감지하려면 보스 디버프 추가 창에서 **카트 물풍선**을 검색해 이동 속도 감소를 선택하세요.
 
 v0.11.0에서는 [만료 알림](recovered/preview/expiry-notice.png)에 필요한 시간을 버프 목록 오른쪽과 보스 디버프 아이콘 아래에서 읽습니다. [마나실드 설정](recovered/preview/toggle-settings.png)은 켜짐과 꺼짐을 모두 알리는 것이 기본값입니다.
