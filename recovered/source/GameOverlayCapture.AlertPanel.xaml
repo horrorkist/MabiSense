@@ -36,13 +36,6 @@
       <Button Name="SoundLibrary" Content="알람음 설정" Click="ToggleLibrary" Height="38" Background="{DynamicResource Selection}" Foreground="{DynamicResource AccentText}"/>
      </DockPanel>
     </StackPanel>
-    <StackPanel DockPanel.Dock="Top" Margin="2,3,2,7">
-     <UniformGrid Columns="2">
-      <Button Name="BuffPage" Content="내 버프" Click="OpenEffects" Margin="0,0,3,0" Padding="3,9"/>
-      <Button Name="DebuffPage" Content="보스 디버프" Click="OpenEffects" Margin="3,0,0,0" Padding="3,9"/>
-     </UniformGrid>
-     <TextBlock Text="던전별 알람" Style="{StaticResource Label}" Margin="2,14,0,0"/>
-    </StackPanel>
     <ListBox Name="Dungeons" SelectionChanged="DungeonChanged" BorderThickness="0" Background="Transparent"
              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
              AutomationProperties.Name="던전 선택">
@@ -77,7 +70,6 @@
     </ListBox>
    </DockPanel>
   </Border>
-  <local:EffectPanel Grid.Column="2" x:Name="Effects" Visibility="Collapsed"/>
   <local:BossPanel Grid.Column="2" x:Name="Boss"/>
   <Border Grid.Column="2" Name="Library" Visibility="Collapsed" Style="{StaticResource Card}" Padding="18,14">
    <DockPanel>

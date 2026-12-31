@@ -6,20 +6,21 @@
    <DockPanel>
     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
      <TextBlock Text="프로필" Foreground="{DynamicResource OnDark}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-     <ComboBox Name="Profiles" Width="174" SelectionChanged="ProfileSelected"/>
+     <ComboBox Name="Profiles" Width="154" SelectionChanged="ProfileSelected"/>
      <Button Name="Manage" Content="프로필 및 설정" Margin="8,0" Background="{DynamicResource HeaderTab}" Foreground="White" Click="Navigate"/>
      <Button Content="저장" Width="72" Background="{DynamicResource Glow}" Click="SaveClick"/>
     </StackPanel>
     <StackPanel Orientation="Horizontal">
      <Image Width="38" Height="38" Margin="0,0,12,0" Source="/MabiSense;component/assets/MabiSense.png" RenderOptions.BitmapScalingMode="HighQuality"/>
      <TextBlock FontFamily="Segoe UI" FontSize="22" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center"><Run Text="Mabi"/><Run Text="Sense" Foreground="{DynamicResource Glow}"/></TextBlock>
-     <Button Name="OverlayTab" Content="오버레이" Margin="24,0,4,0" Background="{DynamicResource HeaderTab}" Foreground="White" Click="Navigate"/>
+     <Button Name="OverlayTab" Content="오버레이" Margin="18,0,4,0" Background="{DynamicResource HeaderTab}" Foreground="White" Click="Navigate"/>
      <Button Name="AlertTab" Content="전투 알람" Background="Transparent" Foreground="White" Click="Navigate"/>
+     <Button Name="EffectTab" Content="버프·디버프" Margin="4,0,0,0" Background="Transparent" Foreground="White" Click="Navigate"/>
     </StackPanel>
    </DockPanel>
   </Border>
   <DockPanel DockPanel.Dock="Bottom" Margin="24,0,24,14">
-   <TextBlock Text="v0.10.0" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
+   <TextBlock Text="v0.10.1" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
    <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="0,0,8,0"/>
    <TextBlock Name="Feedback" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
   </DockPanel>
@@ -157,6 +158,7 @@
     </Border>
    </Grid>
    <local:AlertPanel x:Name="Alerts" Visibility="Collapsed"/>
+   <local:EffectPanel x:Name="Effects" Visibility="Collapsed"/>
    <Grid Name="Settings" Visibility="Collapsed">
     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
     <Border Style="{StaticResource Card}">

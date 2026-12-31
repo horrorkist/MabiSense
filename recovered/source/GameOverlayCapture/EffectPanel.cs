@@ -37,13 +37,17 @@ public partial class EffectPanel : UserControl
     private SoundCatalog catalog=null!;
     private PatternAlertWindow? editor;
     private List<AlertSound> sounds=[];
-    private bool boss;
+    private bool boss=>Groups.SelectedItem==DebuffPage;
     private MainWindow Main=>(MainWindow)Window.GetWindow(this);
     private EffectGroup Group=>boss ? settings.Debuffs : settings.Buffs;
     private EffectArea? Area=>boss ? settings.DebuffArea : settings.Buffs.Area;
     private const string Tip="처음 상태는 알리지 않습니다. 적용은 연속 2회, 해제는 연속 3회 확인합니다.";
 
-    public EffectPanel() => InitializeComponent();
+    public EffectPanel()
+    {
+        InitializeComponent();
+        IsVisibleChanged+=(_,_)=> { if(IsVisible && settings!=null) OpenGroup(); };
+    }
     internal void Initialize(BossPanel monitor,SoundCatalog library,Action dirty,Action stop)
     {
         host=monitor;
@@ -55,14 +59,20 @@ public partial class EffectPanel : UserControl
 
     internal void UseProfile(AlertSettings profile)
     {
+        if(settings==profile) return;
         settings=profile;
         Stop();
-        if(Visibility==Visibility.Visible) Open(boss);
+        if(IsVisible) OpenGroup();
     }
 
-    internal void Open(bool debuff)
+    private void GroupChanged(object sender,SelectionChangedEventArgs e)
     {
-        boss=debuff;
+        if(settings!=null && Groups.SelectedItem!=null) OpenGroup();
+    }
+
+    private void OpenGroup()
+    {
+        RuleScroll.ScrollToTop();
         Heading.Text=boss?"보스 디버프":"내 버프";
         Help.Text=boss?"보스 이름과 체력이 확인되는 동안 체력바 위의 검은 줄을 살핍니다. 던전 패턴 알람과 별도로 동작합니다.":
             "게임에서 버프 목록을 열고 반투명 창의 네 모서리에 맞춰 지정하세요. 목록을 옮기면 영역도 다시 지정하세요.";
@@ -79,6 +89,14 @@ public partial class EffectPanel : UserControl
 
     private void RefreshRows()
     {
+        static void ShowGroup(TextBlock label,EffectGroup group)
+        {
+            label.Text=group.Rules.Count==0 ? "미등록" : !group.Enabled ? "끔" :
+                $"켬  ·  {group.Rules.Count(r=>r.Alert.Enabled)}/{group.Rules.Count}";
+            label.SetResourceReference(ForegroundProperty,group.Active?"Accent":"Muted");
+        }
+        ShowGroup(BuffStatus,settings.Buffs);
+        ShowGroup(DebuffStatus,settings.Debuffs);
         Enable.IsChecked=Group.Enabled;
         rows=Group.Rules.Select(r=>new Row(r,SoundName(r))).ToArray();
         Rows.ItemsSource=rows;
@@ -91,7 +109,7 @@ public partial class EffectPanel : UserControl
     internal void SetSounds(List<AlertSound> list)
     {
         sounds=list;
-        if(Visibility==Visibility.Visible && settings!=null) RefreshRows();
+        if(IsVisible && settings!=null) RefreshRows();
     }
 
     private bool NeedsHealth(Target? target)=>boss && (settings.Health is not {} hp ||

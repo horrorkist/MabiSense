@@ -40,13 +40,13 @@ public partial class AlertPanel : UserControl
         preview.Finished += error => ShowStatus(error == null ? null : "재생 실패 · " + error.Message);
     }
 
-    internal void Initialize(string folder, Action dirty, Func<Target,BossAreaFinder,HealthRegion?> pick)
+    internal event Action<List<AlertSound>>? SoundsChanged;
+
+    internal void Initialize(SoundCatalog library, Action dirty, Func<Target,BossAreaFinder,HealthRegion?> pick)
     {
-        Boss.Initialize(folder,dirty,pick,Stop);
-        catalog = new(folder, Path.Combine(AppContext.BaseDirectory, "DBM_Alerts"));
-        Effects.Initialize(Boss,catalog,dirty,Stop);
-        Effects.SelectWindow.Click+=(_,_)=>Boss.SelectWindow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        OpenFolder.ToolTip = folder;
+        catalog=library;
+        Boss.Initialize(catalog.Folder,dirty,pick,Stop);
+        OpenFolder.ToolTip = catalog.Folder;
         changed = dirty;
     }
 
@@ -56,8 +56,6 @@ public partial class AlertPanel : UserControl
         Stop();
         loading = true;
         settings = value;
-        Effects.UseProfile(value);
-        if(Effects.Visibility==Visibility.Visible) ShowLibrary(false);
         Volume.Value = value.Volume;
         entries = BossPresets.Stages.GroupBy(s => s.Dungeon).Select(g => new Dungeon(g.ToArray(),value)).ToArray();
         Dungeons.ItemsSource = entries;
@@ -78,7 +76,7 @@ public partial class AlertPanel : UserControl
             if (onlyIfChanged && sounds.SequenceEqual(next)) return;
             sounds = next;
             Boss.SetSounds(next);
-            Effects.SetSounds(next);
+            SoundsChanged?.Invoke(next);
             if (preview.Playing is string playing && Find(playing) == null) Stop();
             UpdateDisplay();
         }
@@ -161,7 +159,7 @@ public partial class AlertPanel : UserControl
     private void FollowDungeon(string name)
     {
         var dungeon=entries.Single(d=>d.Name==name);
-        if(Current==dungeon || Effects.Visibility==Visibility.Visible) return;
+        if(Current==dungeon) return;
         // Do not invoke DungeonChanged or close the sound library mid-frame.
         loading=true;
         try { Dungeons.SelectedItem=dungeon; }
@@ -179,34 +177,11 @@ public partial class AlertPanel : UserControl
         changed();
     }
 
-    private void OpenEffects(object sender,RoutedEventArgs e)
-    {
-        Stop();
-        bool boss=sender==DebuffPage;
-        Dungeons.SelectedIndex=-1;
-        Library.Visibility=Boss.Visibility=QuickPlay.Visibility=SoundLibrary.Visibility=Visibility.Collapsed;
-        Effects.Visibility=Visibility.Visible;
-        foreach(var button in new[]{BuffPage,DebuffPage})
-        {
-            button.SetResourceReference(BackgroundProperty,button==sender?"Accent":"Control");
-            if(button==sender) button.Foreground=System.Windows.Media.Brushes.White;
-            else button.SetResourceReference(ForegroundProperty,"Ink");
-        }
-        Effects.Open(boss);
-    }
-
     private void ToggleLibrary(object sender, RoutedEventArgs e) => ShowLibrary(Library.Visibility != Visibility.Visible);
 
     private void ShowLibrary(bool open)
     {
         Stop();
-        Effects.Visibility=Visibility.Collapsed;
-        SoundLibrary.Visibility=Visibility.Visible;
-        foreach(var button in new[]{BuffPage,DebuffPage})
-        {
-            button.SetResourceReference(BackgroundProperty,"Control");
-            button.SetResourceReference(ForegroundProperty,"Ink");
-        }
         Boss.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
         Library.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         QuickPlay.Visibility = Boss.Visibility;

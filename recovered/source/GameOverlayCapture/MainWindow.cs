@@ -59,17 +59,24 @@ public partial class MainWindow : Window
             library.WheelLines=(int)Math.Round(e.NewValue);
             MarkDirty();
         };
-        Alerts.Initialize(Path.Combine(directory, "Sounds"), MarkDirty, PickBossArea);
-        Activated += (_,_) => { if (Alerts.IsVisible) Alerts.RefreshSounds(onlyIfChanged:true); };
+        var catalog = new SoundCatalog(Path.Combine(directory,"Sounds"),Path.Combine(AppContext.BaseDirectory,"DBM_Alerts"));
+        Alerts.Initialize(catalog, MarkDirty, PickBossArea);
+        Effects.Initialize(Alerts.Boss,catalog,MarkDirty,Alerts.Stop);
+        Effects.Volume.SetBinding(Slider.ValueProperty,new System.Windows.Data.Binding(nameof(Slider.Value))
+            { Source=Alerts.Volume, Mode=System.Windows.Data.BindingMode.TwoWay });
+        Alerts.SoundsChanged += Effects.SetSounds;
+        Activated += (_,_) => { if (Alerts.IsVisible || Effects.IsVisible) Alerts.RefreshSounds(onlyIfChanged:true); };
         manager = new(library,foregroundProvider);
         manager.Targets.Changed += RefreshCombatTarget;
-        Alerts.Boss.SelectWindow.Click += (_,_) =>
+        Alerts.Boss.SelectWindow.Click += ChooseGame;
+        Effects.SelectWindow.Click += ChooseGame;
+        void ChooseGame(object sender,RoutedEventArgs e)
         {
             Navigate(OverlayTab,new());
             RefreshTargets(this,new());
             Targets.Focus();
             Targets.IsDropDownOpen = true;
-        };
+        }
         manager.Changed += () => { UpdateRows(); MarkDirty(); };
         manager.StatusChanged += (item,status) =>
         {
@@ -184,7 +191,7 @@ public partial class MainWindow : Window
 
     private void RefreshCombatTarget()
     {
-        if (!exiting && !picking && (Alerts.IsVisible || Alerts.Boss.AutoEnabled))
+        if (!exiting && !picking && (Alerts.IsVisible || Effects.IsVisible || Alerts.Boss.AutoEnabled))
             Alerts.Boss.SetTarget(manager.Targets.GameTarget(Active,Targets.SelectedItem as Target));
     }
 
@@ -192,10 +199,13 @@ public partial class MainWindow : Window
     {
         bool settings = sender == Manage && Settings.Visibility != Visibility.Visible;
         bool alarms = sender == AlertTab;
-        Workspace.Visibility = settings || alarms ? Visibility.Collapsed : Visibility.Visible;
+        bool effects = sender == EffectTab;
+        Workspace.Visibility = settings || alarms || effects ? Visibility.Collapsed : Visibility.Visible;
         Settings.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
         Alerts.Visibility = alarms ? Visibility.Visible : Visibility.Collapsed;
-        if (alarms) RefreshCombatTarget();
+        Effects.Visibility = effects ? Visibility.Visible : Visibility.Collapsed;
+        if (effects) Alerts.RefreshSounds(onlyIfChanged:true);
+        if (alarms || effects) RefreshCombatTarget();
         Manage.Content = settings ? "← 오버레이" : "프로필 및 설정";
         static void SelectTab(Button tab,bool selected)
         {
@@ -204,6 +214,7 @@ public partial class MainWindow : Window
         }
         SelectTab(OverlayTab,Workspace.Visibility==Visibility.Visible);
         SelectTab(AlertTab,alarms);
+        SelectTab(EffectTab,effects);
     }
 
     private void UpdateProfiles()
@@ -213,6 +224,7 @@ public partial class MainWindow : Window
         Profiles.ItemsSource = library.Profiles;
         Profiles.SelectedIndex = library.Selected;
         ProfileName.Text = Active.Name;
+        Effects.UseProfile(Active.Alerts);
         Alerts.UseProfile(Active.Alerts);
         RefreshCombatTarget();
         loading = false;

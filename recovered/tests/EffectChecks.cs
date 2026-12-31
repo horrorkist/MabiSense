@@ -121,7 +121,7 @@ internal static class EffectChecks
         var main=new MainWindow(Path.Combine(work,"effects"),false)
         {ShowInTaskbar=false,ShowActivated=false,Left=-3000,Top=0,WindowStartupLocation=WindowStartupLocation.Manual};
         var tabs=main.Alerts;
-        var panel=tabs.Effects;
+        var panel=main.Effects;
         var profile=((GameProfile)main.Profiles.SelectedItem).Alerts;
         void CompletePick(Button button,RectData crop,bool edit)
         {
@@ -163,8 +163,12 @@ internal static class EffectChecks
         try
         {
             main.Show();
-            Click(main.AlertTab);
-            Click(tabs.BuffPage);
+            Click(main.EffectTab);
+            Check(!tabs.IsVisible && panel.BuffPage.IsSelected && !main.Workspace.IsVisible,"independent effects tab");
+            panel.Volume.SetCurrentValue(System.Windows.Controls.Slider.ValueProperty,35d);
+            Check(tabs.Volume.Value==35 && profile.Volume==35,"shared alarm volume from effects");
+            tabs.Volume.Value=0;
+            Check(panel.Volume.Value==0,"shared alarm volume from combat");
             Check(panel.IsVisible && panel.Pick.IsEnabled,"buff page shares overlay target");
             CompletePick(panel.Pick,new(14,130,224,40),false);
             Check(profile.Buffs.Area?.Box.Width==224 && panel.Add.IsEnabled,"select movable buff area");
@@ -181,8 +185,10 @@ internal static class EffectChecks
             Check(!ActiveNotice("마나 실드"),"no disappearance alert across obstruction");
             Scene("move");
             Wait(()=>Status("적용 중"),"icon found at new position");
+            Click(main.AlertTab);
+            Check(tabs.Boss.IsVisible && !panel.IsVisible && tabs.Dungeons.SelectedIndex>=0,"dungeon stays selected");
             Scene("off");
-            Wait(()=>ActiveNotice("마나 실드"),"confirmed buff removal notice");
+            Wait(()=>ActiveNotice("마나 실드"),"buff removal while viewing combat tab");
             snapshot(Application.Current.Windows.OfType<BossNotice>().First(n=>n.IsVisible),"buff-notice");
 
             tabs.Boss.Stop();
@@ -192,7 +198,8 @@ internal static class EffectChecks
             profile.Debuffs.Rules.Add(profile.Buffs.Rules[0] with {Name="방어 약화",Alert=new(true,PatternAlert.Silent)});
             profile.Debuffs.Enabled=true;
             Scene("on");
-            Click(tabs.DebuffPage);
+            Click(main.EffectTab);
+            panel.DebuffPage.IsSelected=true; pump();
             tabs.Boss.RefreshRule();
             Wait(()=>Status("적용 중"),"debuff confirmed without enabled HP patterns");
             snapshot(main,"debuffs");
@@ -201,15 +208,20 @@ internal static class EffectChecks
             Check(!ActiveNotice("방어 약화"),"no false debuff removal on target change");
             Scene("move","브론타나스");
             Wait(()=>Status("적용 중"),"reapplied debuff confirmed");
+            Click(main.OverlayTab);
             Scene("off","브론타나스");
-            Wait(()=>ActiveNotice("방어 약화"),"confirmed same-boss debuff removal");
+            Wait(()=>ActiveNotice("방어 약화"),"same-boss debuff removal while viewing overlay tab");
             var exported=Path.Combine(work,"effects.json");
             ProfileService.Export((GameProfile)main.Profiles.SelectedItem,exported);
             var restored=store.ReadProfile(exported).Alerts;
             Check(restored.Debuffs.Rules[0].Pixels.SequenceEqual(profile.Buffs.Rules[0].Pixels) &&
                 restored.Buffs.Rules[0].Alert.Message=="보호 효과를 갱신하세요" && restored.Debuffs.Enabled,"portable icon profile");
+            Click(main.AlertTab);
             tabs.Dungeons.SelectedIndex=1; pump();
-            Check(tabs.Boss.IsVisible && !panel.IsVisible,"return to dungeon from effects");
+            Click(main.EffectTab);
+            Check(panel.DebuffPage.IsSelected && !tabs.IsVisible,"remember debuff selection");
+            Click(main.AlertTab);
+            Check(tabs.Boss.IsVisible && !panel.IsVisible && tabs.Dungeons.SelectedIndex==1,"remember dungeon selection");
         }
         finally {main.Close();process.StandardInput.Close();process.WaitForExit(5000);}
     }

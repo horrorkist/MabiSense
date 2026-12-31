@@ -31,6 +31,10 @@ public partial class App : Application
                 test.Alerts.SoundLibrary.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                 if (!test.Alerts.Sounds.IsVisible || test.Alerts.Boss.IsVisible)
                     throw new InvalidOperationException("Missing sound library.");
+                test.EffectTab.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                test.UpdateLayout();
+                if (!test.Effects.IsVisible || test.Alerts.IsVisible || !test.Effects.BuffPage.IsSelected)
+                    throw new InvalidOperationException("Missing effects tab.");
                 var warning=new BossNotice();
                 warning.Close();
                 using var icon = GetResourceStream(new Uri("assets/MabiSense.ico",UriKind.Relative)).Stream;
