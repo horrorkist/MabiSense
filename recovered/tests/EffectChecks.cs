@@ -26,7 +26,8 @@ internal static class EffectChecks
     {
         if(state=="hide") return;
         for(int y=123;y<Math.Min(177,height);y++) for(int x=7;x<245;x++)
-            pixels[y*width+x]=x>=14 && x<238 && y>=130 && y<170 ? 0x282830:0xBBBCC4;
+            pixels[y*width+x]=state=="dark" ? 0x060507 :
+                x>=14 && x<238 && y>=130 && y<170 ? 0x282830:0xBBBCC4;
         if(state=="off") return;
         if(state=="expires")
         {
@@ -246,6 +247,63 @@ internal static class EffectChecks
             "different boss, unreadable timer and short remaining duration are silent");
         var area=EffectArea.Above(new(new(2076,1971,102,30),3840,2160,new(1659,1971,261,30)));
         Check(area?.Box==new RectData(1657,1930,523,36),"derive debuff band from boss frame");
+        DarkPanels();
+    }
+
+    internal static void DarkPanels()
+    {
+        const int w=640,h=280,stride=664;
+        var client=new Int32Rect(8,3,w,h);
+        var pixels=new byte[stride*(h+10)*4];
+        var settings=new AlertSettings{Health=new(new(469,228,102,30),w,h,new(52,228,260,30))};
+        EffectRule Icon(int id)=>EffectCatalog.All.Single(e=>e.Id==id).Rule with {Alert=new(),Timing=EffectTiming.Expiry};
+        var buff=Icon(177);
+        var debuff=Icon(1164);
+        settings.Buffs.Enabled=settings.Debuffs.Enabled=true;
+        settings.Buffs.Area=new(new(20,20,300,128),w,h);
+        settings.Buffs.Rules=[buff];
+        settings.Debuffs.Rules=[debuff];
+        var panel=settings.Buffs.Area.Box;
+        var strip=settings.DebuffArea!.Box;
+        int At(int x,int y)=>((y+client.Y)*stride+x+client.X)*4;
+        void Fill(RectData box,byte value)
+        {
+            for(int y=box.Y;y<box.Y+box.Height;y++) Array.Fill(pixels,value,At(box.X,y),box.Width*4);
+        }
+        void Stamp(EffectRule icon,int x,int y)
+        {
+            for(int row=0;row<16;row++) Array.Copy(icon.Pixels,row*64,pixels,At(x,y+row),64);
+        }
+        void Red(int x,int y)=>pixels[At(x,y)+2]=255;
+        var scan=new EffectScan(settings,w,h);
+        EffectSample[] Read(bool boss=true)=>scan.Read(pixels,stride,client,new(null,"",boss?85:null,"",0,boss?"보스":null),default);
+        Array.Fill(pixels,(byte)12);
+        Fill(panel,7);
+        Fill(strip,7);
+        Check(Read().All(s=>s.Present==false),"low-contrast empty buff and boss panels");
+        var image=BitmapSource.Create(stride,h+10,96,96,PixelFormats.Bgr32,null,pixels,stride*4);
+        Check(EffectRegion.Refine(image,new(panel.X+client.X-4,panel.Y+client.Y-4,panel.Width+8,panel.Height+8))==
+            new Int32Rect(panel.X+client.X,panel.Y+client.Y,panel.Width,panel.Height),"refine dim buff panel");
+        Array.Clear(pixels);
+        var blank=Read();
+        Check(blank[0].Present==null && blank[1].Present==false && Read(false)[1].Present==null,
+            "blank buffs wait, empty automatic strip requires a recognized boss");
+        settings.Debuffs.Area=settings.DebuffArea;
+        scan=new(settings,w,h);
+        Check(Read().All(s=>s.Present==null),"blank manual regions never report loss");
+        Stamp(buff,33,38);
+        Stamp(debuff,strip.X+8,strip.Y+4);
+        RedTime((x,y)=>Red(284+x,42+y),false);
+        RedTime((x,y)=>Red(strip.X+8+x,strip.Y+24+y),true);
+        var active=Read();
+        Check(active.All(s=>s.Present==true && s.Seconds==30),"icons and red timers on black, both panels");
+        Check(Read(false)[1].State=="보스 확인 대기","visible icon cannot bypass boss identity");
+        Stamp(Icon(59),33,38);
+        Stamp(Icon(1166),strip.X+8,strip.Y+4);
+        Check(Read().All(s=>s.Present==false),"untracked native icons keep both panels verifiable");
+        Array.Clear(pixels);
+        for(int x=30;x<210;x++) Red(x,42);
+        Check(Read().All(s=>s.Present==null),"unrelated bright detail on dark screen is not a panel");
     }
 
     private static void RedTime(Action<int,int> put,bool boss)
@@ -304,6 +362,14 @@ internal static class EffectChecks
                 "reference: 8m01, 2m37, 24m38, 24m43");
             Check(rows.Skip(4).Select(s=>s.Seconds).SequenceEqual(new int?[]{240,240,240,540,240,540,null,240})
                 && rows.Count(s=>s.MinutesOnly)==7,"reference: eight aligned boss icons, seven M labels and one blank");
+            var dark=new byte[pixels.Length];
+            // Preserve the actual game glyphs and icon pixels without the surrounding panel edges.
+            foreach(var patch in new[]{new RectData(458,790,16,336),new(679,910,56,172),new(1654,1772,142,30)})
+                for(int y=patch.Y;y<patch.Y+patch.Height;y++)
+                    Array.Copy(pixels,(y*width+patch.X)*4,dark,(y*width+patch.X)*4,patch.Width*4);
+            var night=scan2.Read(dark,width,new(0,0,width,height),new(null,"",100,"",0,"고목의 페타크"),default);
+            Check(night.All(s=>s.Present==true) && night.Select(s=>s.Seconds).SequenceEqual(rows.Select(s=>s.Seconds)),
+                "reference: four buff and eight boss icons keep their timers without backlight");
             for(int y=1789;y<1803;y++) for(int x=1653;x<1671;x++)
                 Array.Fill(pixels,(byte)80,(y*width+x)*4,3);
             RedTime((x,y)=>{int i=((1792+y)*width+1654+x)*4;pixels[i]=pixels[i+1]=0;pixels[i+2]=255;},true);
@@ -676,6 +742,10 @@ internal static class EffectChecks
             Scene("off");
             Wait(()=>Status("없음"),"silent baseline after obstruction");
             Check(!ActiveNotice("마나 실드"),"no disappearance alert across obstruction");
+            Scene("dark");
+            Wait(()=>Status("적용 중"),"live custom buff on dark background without panel edges");
+            Scene("hide");
+            Wait(()=>Status("영역 확인 대기"),"hidden panel still blocks a loss after a dark scene");
             Scene("move");
             Wait(()=>Status("적용 중"),"icon found at new position");
             Click(main.AlertTab);
@@ -706,8 +776,8 @@ internal static class EffectChecks
             Wait(()=>!Missing(),"respect hide-inactive for persistent debuffs");
             foreground=target.Handle;
             Wait(Missing,"restore missing strip on return to game");
-            Scene("move","브론타나스");
-            Wait(()=>Status("적용 중"),"reapplied debuff confirmed");
+            Scene("dark","브론타나스");
+            Wait(()=>Status("적용 중"),"live manual boss strip on black with an unframed icon");
             Check(!Missing(),"reapplication removes the icon and hides the empty strip");
             Click(main.OverlayTab);
             Scene("off","브론타나스");

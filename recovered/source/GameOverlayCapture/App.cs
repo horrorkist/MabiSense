@@ -7,6 +7,14 @@ namespace GameOverlayCapture;
 
 public partial class App : Application
 {
+    private Services.SingleInstance? instance;
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        instance?.Dispose();
+        base.OnExit(e);
+    }
+
 	protected override void OnStartup(StartupEventArgs e)
 	{
 		base.OnStartup(e);
@@ -62,7 +70,18 @@ public partial class App : Application
 		{
 			MessageBox.Show($"치명적 오류로 프로그램이 종료됩니다:\n\n{args.ExceptionObject}", "MabiSense - 치명적 오류", MessageBoxButton.OK, MessageBoxImage.Hand);
 		};
-		MainWindow mainWindow = new MainWindow();
+        instance=Services.SingleInstance.Start();
+        if(instance==null) { Shutdown(0); return; }
+        MainWindow? mainWindow=null;
+        bool requested=false;
+        instance.Requested+=()=>
+        {
+            if(mainWindow==null) requested=true;
+            else mainWindow.OpenExisting();
+        };
+        mainWindow=new MainWindow();
+        MainWindow=mainWindow;
+        if(requested) { mainWindow.OpenExisting(); return; }
 		if (Enumerable.Contains(e.Args, "--minimized"))
 		{
 			mainWindow.ShowInTaskbar = false;

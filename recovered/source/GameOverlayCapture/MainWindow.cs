@@ -113,20 +113,36 @@ public partial class MainWindow : Window
         Closed += (_,_) => Cleanup();
     }
 
+    internal void OpenExisting()
+    {
+        if(exiting) return;
+        // A modal picker or editor temporarily hides/disables the main window.
+        Window active=this;
+        if(picking)
+        {
+            if(Application.Current.Windows.OfType<RegionPickerWindow>().FirstOrDefault(w=>w.IsVisible) is {} picker)
+                active=picker;
+            else if(OwnedWindows.OfType<LayoutEditorWindow>().FirstOrDefault(w=>w.IsVisible) is {} editor)
+            {
+                editor.Reactivate();
+                return;
+            }
+        }
+        while(active.OwnedWindows.OfType<Window>().FirstOrDefault(w=>w.IsVisible) is {} dialog)
+            active=dialog;
+        if(active==this) ShowInTaskbar=true;
+        if(!active.IsVisible) active.Show();
+        if(active.WindowState==WindowState.Minimized)
+            active.WindowState=active==this && placement.Maximized ? WindowState.Maximized : WindowState.Normal;
+        active.Activate();
+    }
+
     private void SetupTray()
     {
         using var stream = Application.GetResourceStream(new Uri("assets/MabiSense.ico",UriKind.Relative)).Stream;
         tray = new() { Icon = new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize), Text=Title, Visible=true, ContextMenuStrip=new() };
-        void Open()
-        {
-            ShowInTaskbar=true;
-            Show();
-            if(WindowState==WindowState.Minimized)
-                WindowState=placement.Maximized ? WindowState.Maximized : WindowState.Normal;
-            Activate();
-        }
-        tray.DoubleClick += (_,_) => Open();
-        tray.ContextMenuStrip.Items.Add("열기",null,(_,_) => Open());
+        tray.DoubleClick += (_,_) => OpenExisting();
+        tray.ContextMenuStrip.Items.Add("열기",null,(_,_) => OpenExisting());
         tray.ContextMenuStrip.Items.Add("현재 던전 알람 끄기",null,(_,_) => Alerts.DisableCurrent());
         tray.ContextMenuStrip.Items.Add("완전히 종료",null,(_,_) =>
         {
@@ -137,7 +153,7 @@ public partial class MainWindow : Window
                 if (choice == MessageBoxResult.Cancel) return;
                 if (choice == MessageBoxResult.Yes && !Save())
                 {
-                    Open();
+                    OpenExisting();
                     if (MessageBox.Show(Feedback.Text + "\n저장하지 않고 종료할까요?","저장 실패",MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
                 }
             }

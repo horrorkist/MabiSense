@@ -6,6 +6,10 @@ namespace GameOverlayCapture.Services;
 
 internal static class EffectRegion
 {
+    // On a dim scene the translucent panel may only remove a few luminance levels.
+    // Require a substantial relative drop and a longer continuous edge in that case.
+    internal static bool DimEdge(int outside,int delta)=>delta>=3 && outside<=40 && delta*4>=outside;
+
     // Only inspect a small margin around the user's drag. Find a long darkening
     // step towards the panel rather than assuming a particular background color.
     internal static Int32Rect? Refine(BitmapSource image,Int32Rect box)
@@ -30,14 +34,17 @@ internal static class EffectRegion
             int radius=Math.Min(margin-2,(horizontal?box.Height:box.Width)/3);
             for(int at=Math.Max(low+1,origin-radius);at<=Math.Min(high-1,origin+radius);at++)
             {
-                int count=0,score=0;
+                int count=0,dim=0,score=0;
                 for(int k=3;k<=37;k++)
                 {
                     int u=(horizontal?box.X:box.Y)+(horizontal?box.Width:box.Height)*k/40;
-                    int delta=direction*(horizontal?Bright(u,at-1)-Bright(u,at):Bright(at-1,u)-Bright(at,u));
+                    int before=horizontal?Bright(u,at-1):Bright(at-1,u);
+                    int after=horizontal?Bright(u,at):Bright(at,u);
+                    int delta=direction*(before-after);
                     if(delta>=9) {count++;score+=Math.Min(delta,50);}
+                    else if(DimEdge(direction>0?before:after,delta)) {dim++;score+=delta;}
                 }
-                if(count>=21 && score>best) {best=score;result=at;}
+                if((count>=21 || count+dim>=27) && score>best) {best=score;result=at;}
             }
             if(best>0) found++;
             return result;

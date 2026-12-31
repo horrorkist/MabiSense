@@ -114,6 +114,13 @@ internal partial class LayoutEditorWindow
         Render();
     }
 
+    internal void Reactivate()
+    {
+        if(WindowState==WindowState.Minimized) WindowState=WindowState.Normal;
+        if(live!=null) SetPanelVisible(true);
+        Activate();
+    }
+
     private void PositionSurface()
     {
         if(live==null)return;

@@ -43,6 +43,22 @@ static class Program
         try
         {
             var app = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+            if(args is ["--instance-probe",var token])
+            {
+                using var duplicate=SingleInstance.Start("MabiSense.Test."+Guid.Parse(token));
+                return duplicate==null ? 0 : 1;
+            }
+            if(args is ["--instance"])
+            {
+                Directory.CreateDirectory(dir);
+                InstanceChecks();
+                return 0;
+            }
+            if(args is ["--dark-panels"])
+            {
+                EffectChecks.DarkPanels();
+                return 0;
+            }
             if(args is ["--reopen-placement"])
             {
                 var probe=new MainWindow(Environment.CurrentDirectory,false)
@@ -157,6 +173,7 @@ static class Program
                 TargetWindowService.SelectGame(other.Path,[],[mabi,other])==other,
                 "auto-select unique Mabinogi client, preserve overlay and linked client priority");
             Storage();
+            InstanceChecks();
             WindowPlacement();
             LayerNameChecks.Run();
             DisplayChecks.Run(dir,Snapshot,Pump);
@@ -213,6 +230,45 @@ static class Program
         var clipped=CoordinateService.FromSelection(new Rect(10,10,100,100),1.5,new(0,0,30,40),true);
         Check(clipped==new RectData(15,15,15,15),"square clipping with scaling");
     }
+    static void InstanceChecks()
+    {
+        var id=Guid.NewGuid();
+        string name="MabiSense.Test."+id;
+        using(var instance=SingleInstance.Start(name)!)
+        {
+            var window=new MainWindow(Path.Combine(dir,"instance"),false)
+                {ShowInTaskbar=false,ShowActivated=false,Opacity=0};
+            int requests=0;
+            instance.Requested+=()=>{requests++;window.OpenExisting();};
+            void Launch(int expected)
+            {
+                using var duplicate=Process.Start(new ProcessStartInfo(Environment.ProcessPath!,"--instance-probe "+id)
+                    {UseShellExecute=false,CreateNoWindow=true})!;
+                var clock=Stopwatch.StartNew();
+                while((!duplicate.HasExited || requests<expected) && clock.ElapsedMilliseconds<8000)
+                {
+                    Pump();
+                    System.Threading.Thread.Sleep(15);
+                }
+                Check(duplicate.HasExited && duplicate.ExitCode==0 && requests==expected &&
+                    window.IsVisible && window.WindowState==WindowState.Normal,"activate existing instance "+expected);
+            }
+            Launch(1);
+            var handle=new WindowInteropHelper(window).Handle;
+            window.Hide();
+            Launch(2);
+            window.WindowState=WindowState.Minimized;
+            window.Hide();
+            Pump();
+            Launch(3);
+            Launch(4);
+            Check(new WindowInteropHelper(window).Handle==handle,"activation reuses original HWND");
+            window.Close();
+        }
+        using var again=SingleInstance.Start(name);
+        Check(again!=null,"normal launch after owner exits");
+    }
+
     static void WindowPlacement()
     {
         var path=Path.Combine(dir,"placement");

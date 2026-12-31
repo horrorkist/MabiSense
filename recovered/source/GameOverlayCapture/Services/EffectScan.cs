@@ -70,6 +70,7 @@ internal sealed class EffectScan
     private readonly HashSet<EffectRule> framedBuffs=[];
     private readonly Dictionary<EffectRule,EffectRule[]> enlarged=[];
     private readonly RectData? gauge;
+    private readonly bool automaticStrip;
     internal bool HasWork=>bands.Count>0 || gauge!=null;
     internal int? ReadTuairim(byte[] pixels,int stride,Int32Rect client)=>
         gauge==null ? null : TuairimGauge.Read(pixels,stride,client,gauge);
@@ -93,6 +94,7 @@ internal sealed class EffectScan
                             .SelectMany(n=>new[]{Scale(rule,n,false),Scale(rule,n,true)}).ToArray();
             }
         }
+        automaticStrip=settings.Debuffs.Area==null;
         if(settings.ScanTuairim) gauge=TuairimGauge.Region(settings.TuairimArea,width,height);
         Add(settings.Buffs,settings.Buffs.Area,false);
         if(settings.Health is {} hp && hp.ClientWidth==width && hp.ClientHeight==height)
@@ -106,10 +108,28 @@ internal sealed class EffectScan
         {
             var area=band.Area.Box;
             string? identity=band.Boss ? hp.BossName : "self";
-            string? reason=band.Boss && (hp.Percent is null or <=0 || identity==null) ? "보스 확인 대기" :
-                !Visible(area,pixels,stride,client) ? "영역 확인 대기" : null;
-            var frames=!band.Boss && reason==null && framedBuffs.Count>0
-                ? BuffFrames(area,pixels,stride,client,token) : null;
+            bool waiting=band.Boss && (hp.Percent is null or <=0 || string.IsNullOrWhiteSpace(identity));
+            bool visible=!waiting && Visible(area,pixels,stride,client);
+            var frames=!waiting && (!visible || !band.Boss && framedBuffs.Count>0)
+                ? IconFrames(area,pixels,stride,client,token) : null;
+            bool checkMatch=false;
+            if(!waiting && !visible)
+            {
+                // A native frame can belong to an untracked effect. Its presence
+                // still proves the list is there when the tracked icon expires.
+                visible=frames!.Any(f=>NativeFrame(pixels,((client.Y+f.Y)*stride+client.X+f.X)*4,stride));
+                if(!visible)
+                {
+                    var (dark,detail)=Inspect(area,pixels,stride,client);
+                    // The automatic strip shares the currently recognized nameplate.
+                    // It can legitimately be empty. A manually picked area cannot
+                    // rely on that anchor, so require actual icon evidence there.
+                    visible=band.Boss && automaticStrip && dark;
+                    checkMatch=!visible && dark && detail;
+                }
+            }
+            string? reason=waiting ? "보스 확인 대기" : !visible && !checkMatch ? "영역 확인 대기" : null;
+            int start=results.Count;
             foreach(var rule in band.Rules)
             {
                 if(reason!=null || rule.Width>area.Width || rule.Height>area.Height)
@@ -119,7 +139,7 @@ internal sealed class EffectScan
                 }
                 int score;
                 Int32Rect position;
-                if(frames!=null && framedBuffs.Contains(rule))
+                if(!band.Boss && frames!=null && framedBuffs.Contains(rule))
                 {
                     score=0;
                     position=default;
@@ -141,10 +161,15 @@ internal sealed class EffectScan
                     }
                 }
                 bool? found=score>=PresentScore ? true : score<=74 ? false : null;
+                if(checkMatch && score>=92 && Inspect(new(position.X,position.Y,position.Width,position.Height),
+                    pixels,stride,client).Detail) visible=true;
                 var time=found==true && rule.When==EffectTiming.Expiry
                     ? EffectTime.Read(pixels,stride,client,area,position,band.Boss) : default;
                 results.Add(new(rule,band.Boss,identity,found,score,found==null?"유사 아이콘":"확인 중",time.Seconds,time.MinutesOnly));
             }
+            if(checkMatch && !visible)
+                for(int i=start;i<results.Count;i++)
+                    results[i]=new(results[i].Rule,band.Boss,identity,null,0,"영역 확인 대기");
         }
         return results.ToArray();
     }
@@ -160,7 +185,33 @@ internal sealed class EffectScan
                Math.Abs(p[red+52]-74)<=28 && Math.Abs(p[red+56]-173)<=28;
     }
 
-    private static List<RectData> BuffFrames(RectData box,byte[] p,int stride,Int32Rect client,CancellationToken token)
+    // Verify additional green/blue samples and the opposite edge before trusting
+    // the fast red-channel prefilter as evidence of a visible panel.
+    private static bool NativeFrame(byte[] p,int at,int stride)
+    {
+        int bottom=at+15*stride*4;
+        return p[at+4]<36 && Math.Abs(p[at+5]-82)<32 && Math.Abs(p[at+17]-115)<32 &&
+            Math.Abs(p[bottom+10]-148)<42 && Math.Abs(p[bottom+14]-49)<32 && Math.Abs(p[bottom+22]-148)<42;
+    }
+
+    private static (bool Dark,bool Detail) Inspect(RectData box,byte[] p,int stride,Int32Rect client)
+    {
+        int total=0,dark=0,min=255,max=0;
+        int step=Math.Max(1,Math.Min(box.Width,box.Height)/24);
+        for(int y=0;y<box.Height;y+=step)
+        for(int x=0;x<box.Width;x+=step)
+        {
+            int i=((client.Y+box.Y+y)*stride+client.X+box.X+x)*4;
+            int value=(p[i]+2*p[i+1]+p[i+2])/4;
+            if(value<48) dark++;
+            min=Math.Min(min,value);
+            max=Math.Max(max,value);
+            total++;
+        }
+        return (dark*2>=total,max-min>=35);
+    }
+
+    private static List<RectData> IconFrames(RectData box,byte[] p,int stride,Int32Rect client,CancellationToken token)
     {
         var candidates=new List<RectData>();
         for(int y=box.Y;y<=box.Y+box.Height-16;y++)
@@ -217,14 +268,16 @@ internal sealed class EffectScan
             {
                 int a=edge+d-3*direction,b=edge+d+3*direction;
                 if(a<0 || b<0 || a>=limit || b>=limit) continue;
-                int count=0;
+                int count=0,dim=0;
                 for(int i=1;i<=24;i++)
                 {
                     int u=(horizontal?box.X:box.Y)+(horizontal?box.Width:box.Height)*i/25;
-                    int delta=horizontal ? Light(u,a)-Light(u,b) : Light(a,u)-Light(b,u);
+                    int outside=horizontal ? Light(u,a) : Light(a,u);
+                    int delta=outside-(horizontal ? Light(u,b) : Light(b,u));
                     if(delta>=9) count++;
+                    else if(EffectRegion.DimEdge(outside,delta)) dim++;
                 }
-                if(count>=14) return true;
+                if(count>=14 || count+dim>=18) return true;
             }
             return false;
         }
