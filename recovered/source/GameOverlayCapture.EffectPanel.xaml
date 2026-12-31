@@ -56,7 +56,8 @@
   <Border Grid.Row="2" Style="{StaticResource Card}" Padding="18,14">
    <DockPanel>
     <DockPanel DockPanel.Dock="Top">
-     <Button Name="Add" Content="＋ 아이콘 등록" Click="Register" Style="{StaticResource Primary}" DockPanel.Dock="Right"/>
+     <Button Name="Add" Content="＋ 아이콘 등록" Click="Register" Style="{StaticResource Primary}" DockPanel.Dock="Right" ToolTip="이름 또는 상태 번호로 검색"/>
+     <Button Name="CaptureIcon" Content="직접 캡처" Click="CaptureEffect" DockPanel.Dock="Right" Margin="0,0,6,0" ToolTip="지정한 게임 영역에서 아이콘 한 개를 선택합니다."/>
      <TextBlock Text="효과 목록" Style="{StaticResource Title}" DockPanel.Dock="Left"/>
      <TextBlock Name="Count" Foreground="{DynamicResource Muted}" Margin="10,0,0,0" VerticalAlignment="Center"/>
     </DockPanel>
@@ -85,7 +86,7 @@
      </ScrollViewer>
      <StackPanel Name="Empty" VerticalAlignment="Center" IsHitTestVisible="False">
       <TextBlock Name="Step" HorizontalAlignment="Center" FontSize="15" FontWeight="Bold"/>
-      <TextBlock Text="효과가 보일 때 아이콘을 등록하고 알림 조건을 선택하세요." HorizontalAlignment="Center" Style="{StaticResource Hint}" Margin="0,7,0,0"/>
+      <TextBlock Text="아이콘 등록에서 이름을 검색하거나 게임 화면에서 직접 캡처하세요." HorizontalAlignment="Center" Style="{StaticResource Hint}" Margin="0,7,0,0"/>
      </StackPanel>
     </Grid>
    </DockPanel>

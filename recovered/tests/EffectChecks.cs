@@ -36,6 +36,15 @@ internal static class EffectChecks
 
     internal static void Logic()
     {
+        var catalog=EffectCatalog.All;
+        Check(catalog.Count(e=>!e.Boss)==116 && catalog.Count(e=>e.Boss)==39 &&
+            catalog.Select(e=>e.Id).Distinct().Count()==catalog.Count && catalog.All(e=>e.Rule.Valid && e.Icon.IsFrozen),
+            "packaged KR status names and 16px icons");
+        Check(catalog.Where(e=>e.Boss && e.Matches("잿빛 연막술")).Select(e=>e.Id).SequenceEqual(new[]{1164,1165,351})
+            && catalog.First(e=>e.Boss && e.Matches("데마")).Id==1166,"grouped debuffs searchable by skill name");
+        EffectRule Icon(int id)=>catalog.Single(e=>e.Id==id).Rule;
+        Check(EffectScan.SameIcon(Icon(406),Icon(407)) && EffectScan.SameIcon(Icon(59),Icon(676)) &&
+            !EffectScan.SameIcon(Icon(1186),Icon(1225)), "distinguish similar pet buffs and flag icon conflicts");
         var rule=new EffectRule("테스트",16,16,new byte[1024],new());
         var tracker=new EffectTracker();
         long clock=0;
@@ -97,6 +106,46 @@ internal static class EffectChecks
             image.CopyPixels(new(458,top,16,16),pixels,width*4,(top*width+458)*4);
         }
         Check(allAbsent,"removed icon not confused with nearby effects");
+        settings.Buffs.Rules=new[]{938,59,177,406,1186,1225,176}.Select(id=>EffectCatalog.All.Single(e=>e.Id==id).Rule).ToList();
+        settings.Debuffs.Rules=EffectCatalog.All.Where(e=>e.Boss && e.Category=="공통 효과").Select(e=>e.Rule).ToList();
+        scan=new EffectScan(settings,width,height);
+        Check(Read().All(s=>s.Present==!s.Boss),"packaged buffs on 4K reference and empty boss area");
+        foreach(int i in Enumerable.Range(0,7))
+        {
+            int top=i<6?863+i*24:1017;
+            for(int y=top;y<top+16;y++) Array.Copy(pixels,(y*width+560)*4,pixels,(y*width+458)*4,64);
+            var result=Read();
+            if(!result.Take(7).Select((s,k)=>s.Present==(k!=i)).All(b=>b)) throw new Exception("catalog removal "+i);
+            image.CopyPixels(new(458,top,16,16),pixels,width*4,(top*width+458)*4);
+        }
+        Check(true,"seven independent removals with embedded icons");
+        foreach(var debuff in settings.Debuffs.Rules)
+        {
+            var box=settings.DebuffArea!.Box;
+            for(int y=0;y<16;y++) Array.Copy(debuff.Pixels,y*64,pixels,((y+box.Y+4)*width+box.X+8)*4,64);
+            var result=Read().Where(s=>s.Boss);
+            if(!result.All(s=>s.Present==(s.Rule==debuff))) throw new Exception("debuff mismatch "+debuff.Name);
+        }
+        Check(true,"five simulated common debuffs on 4K reference");
+        var strip=settings.DebuffArea!.Box;
+        var region=new Int32Rect(strip.X,strip.Y,strip.Width,strip.Height);
+        foreach(int size in new[]{24,32})
+        {
+            foreach(var debuff in settings.Debuffs.Rules)
+            {
+                image.CopyPixels(region,pixels,width*4,(strip.Y*width+strip.X)*4);
+                for(int y=0;y<size;y++)
+                for(int x=0;x<size;x++)
+                {
+                    int src=(((2*y+1)*8/size)*16+(2*x+1)*8/size)*4;
+                    int dst=((strip.Y+2+y)*width+strip.X+64+x)*4;
+                    Array.Copy(debuff.Pixels,src,pixels,dst,4);
+                }
+                if(!Read().Where(s=>s.Boss).All(s=>s.Present==(s.Rule==debuff)))
+                    throw new Exception($"mismatch at {size}px: {debuff.Name}");
+            }
+            Check(true,$"independent {size}px common debuffs on 4K reference");
+        }
     }
     internal static void Live(string work,Func<string,Process> start,Action<Window,string> snapshot,Action pump)
     {
@@ -156,6 +205,47 @@ internal static class EffectChecks
             Click(button);
             if(error!=null) throw error;
         }
+        void FromCatalog(string query,int id,string? picture,bool duplicate=false)
+        {
+            Exception? failure=null;
+            bool completed=false;
+            main.Dispatcher.InvokeAsync(()=>
+            {
+                var picker=Application.Current.Windows.OfType<EffectCatalogWindow>().SingleOrDefault();
+                if(picker==null) return;
+                try
+                {
+                    if(picture=="buff-catalog") snapshot(picker,"buff-library");
+                    picker.Category.SelectedIndex=1;
+                    Check(picker.Items.Items.Count>0 && picker.Items.Items.Count<EffectCatalog.All.Count(e=>e.Boss==panel.DebuffPage.IsSelected),"category filter");
+                    picker.Category.SelectedIndex=0;
+                    picker.Search.Text="없는상태xyz";
+                    Check(!picker.Next.IsEnabled && picker.Items.Items.Count==0,"no result disables add");
+                    picker.Search.Text=query;
+                    if(picture!=null) snapshot(picker,picture);
+                    if(duplicate)
+                    {
+                        completed=!picker.Next.IsEnabled && picker.Hint.Text.Contains("이미 등록");
+                        return;
+                    }
+                    if(!picker.Next.IsEnabled) return;
+                    main.Dispatcher.InvokeAsync(()=>
+                    {
+                        var dialog=Application.Current.Windows.OfType<PatternAlertWindow>().SingleOrDefault();
+                        if(dialog==null) return;
+                        completed=dialog.EffectName.Text==EffectCatalog.All.Single(e=>e.Id==id).Name;
+                        if(completed) dialog.Apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        else dialog.Close();
+                    },DispatcherPriority.ContextIdle);
+                    picker.Next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                catch(Exception ex){failure=ex;}
+                finally {if(picker.IsVisible) picker.Close();}
+            },DispatcherPriority.ContextIdle);
+            Click(panel.Add);
+            if(failure!=null) throw failure;
+            Check(completed,"catalog selection "+query);
+        }
         bool Status(string label)=>panel.Rows.Items.Count>0 &&
             (string?)panel.Rows.Items[0].GetType().GetProperty("Status")?.GetValue(panel.Rows.Items[0])==label;
         bool ActiveNotice(string title)=>Application.Current.Windows.OfType<BossNotice>()
@@ -170,9 +260,23 @@ internal static class EffectChecks
             tabs.Volume.Value=0;
             Check(panel.Volume.Value==0,"shared alarm volume from combat");
             Check(panel.IsVisible && panel.Pick.IsEnabled,"buff page shares overlay target");
+            Check(panel.Add.IsEnabled && !panel.CaptureIcon.IsEnabled,"catalog before region selection");
+            FromCatalog("마나 실드",59,"buff-catalog");
+            Check(profile.Buffs.Area==null && profile.Buffs.Rules.Single().Name=="마나실드","register before capture");
+            FromCatalog("#676",676,null,true);
+            profile.Buffs.Rules.Clear();
+            panel.DebuffPage.IsSelected=true; pump();
+            FromCatalog("연막",1164,"debuff-catalog");
+            Check(profile.Debuffs.Rules.Single().Name=="방어/보호 감소" && profile.Health==null,"debuff catalog without HP");
+            var catalogExport=Path.Combine(work,"catalog.json");
+            ProfileService.Export((GameProfile)main.Profiles.SelectedItem,catalogExport);
+            Check(store.ReadProfile(catalogExport).Alerts.Debuffs.Rules.Single().Pixels.SequenceEqual(
+                EffectCatalog.All.Single(e=>e.Id==1164).Rule.Pixels),"export and restore embedded icon");
+            profile.Debuffs.Rules.Clear();profile.Debuffs.Enabled=false;
+            panel.BuffPage.IsSelected=true; pump();
             CompletePick(panel.Pick,new(14,130,224,40),false);
-            Check(profile.Buffs.Area?.Box.Width==224 && panel.Add.IsEnabled,"select movable buff area");
-            CompletePick(panel.Add,new(9,9,16,16),true);
+            Check(profile.Buffs.Area?.Box.Width==224 && panel.CaptureIcon.IsEnabled,"select movable buff area");
+            CompletePick(panel.CaptureIcon,new(9,9,16,16),true);
             Check(profile.Buffs.Enabled && profile.Buffs.Rules.Count==1 && profile.Health==null,"register icon in zoomed picker without HP");
             Wait(()=>Status("적용 중"),"live buff confirmed");
             snapshot(main,"buffs");

@@ -35,6 +35,8 @@ public partial class App : Application
                 test.UpdateLayout();
                 if (!test.Effects.IsVisible || test.Alerts.IsVisible || !test.Effects.BuffPage.IsSelected)
                     throw new InvalidOperationException("Missing effects tab.");
+                if(!Services.EffectCatalog.All.Any(e=>e.Id==1164 && e.Boss) || !Services.EffectCatalog.All.Any(e=>e.Id==59 && !e.Boss))
+                    throw new InvalidOperationException("Missing status icons.");
                 var warning=new BossNotice();
                 warning.Close();
                 using var icon = GetResourceStream(new Uri("assets/MabiSense.ico",UriKind.Relative)).Stream;

@@ -29,6 +29,8 @@
     <None Remove="assets\MabiSense.ico;assets\MabiSense.png" />
     <Resource Include="assets\MabiSense.ico;assets\MabiSense.png" />
     <EmbeddedResource Include="THIRD-PARTY-NOTICES.txt" />
+    <EmbeddedResource Include="assets/conditions.tsv" LogicalName="MabiSense.Conditions.tsv" />
+    <EmbeddedResource Include="assets/conditions/*.png" LogicalName="MabiSense.Conditions.%(Filename).png" />
     <EmbeddedResource Include="../../design/boss-hp-presets.json" LogicalName="MabiSense.BossPresets.json" />
   </ItemGroup>
 </Project>

@@ -42,6 +42,7 @@ internal sealed class EffectScan
 {
     private sealed record Band(bool Boss,EffectArea Area,EffectRule[] Rules);
     private readonly List<Band> bands=[];
+    private readonly Dictionary<EffectRule,EffectRule[]> enlarged=[];
     internal bool HasWork=>bands.Count>0;
     internal bool NeedsBoss=>bands.Any(b=>b.Boss);
     internal EffectScan(AlertSettings settings,int width,int height)
@@ -49,7 +50,15 @@ internal sealed class EffectScan
         void Add(EffectGroup group,EffectArea? area,bool boss)
         {
             if(group.Active && area is {Valid:true} && area.Width==width && area.Height==height)
-                bands.Add(new(boss,area,group.Rules.Where(r=>r.Alert.Enabled).ToArray()));
+            {
+                var rules=group.Rules.Where(r=>r.Alert.Enabled).ToArray();
+                bands.Add(new(boss,area,rules));
+                // Only the compact boss strip may show enlarged versions of the 16px icons.
+                if(boss && area.Box.Height<=80)
+                    foreach(var rule in rules.Where(r=>r.Width==16 && r.Height==16))
+                        enlarged[rule]=new[]{24,32}.Where(n=>n<=area.Box.Height && n<=area.Box.Width)
+                            .SelectMany(n=>new[]{Scale(rule,n,false),Scale(rule,n,true)}).ToArray();
+            }
         }
         Add(settings.Buffs,settings.Buffs.Area,false);
         if(settings.Health is {} hp && hp.ClientWidth==width && hp.ClientHeight==height)
@@ -73,11 +82,47 @@ internal sealed class EffectScan
                     continue;
                 }
                 int score=Match(area,rule,pixels,stride,client,token);
-                bool? found=score>=86 ? true : score<=74 ? false : null;
+                if(score<PresentScore && enlarged.TryGetValue(rule,out var variants))
+                {
+                    foreach(var variant in variants)
+                    {
+                        score=Math.Max(score,Match(area,variant,pixels,stride,client,token));
+                        if(score>=PresentScore) break;
+                    }
+                }
+                bool? found=score>=PresentScore ? true : score<=74 ? false : null;
                 results.Add(new(rule,band.Boss,identity,found,score,found==null?"유사 아이콘":"확인 중"));
             }
         }
         return results.ToArray();
+    }
+
+    // Build comparison templates once per capture session for point and linear filtering.
+    // The tracker and saved profile always use the original rule.
+    private static EffectRule Scale(EffectRule rule,int size,bool linear)
+    {
+        var data=new byte[size*size*4];
+        for(int y=0;y<size;y++)
+        for(int x=0;x<size;x++)
+        {
+            double u=Math.Clamp((x+0.5)*16/size-0.5,0,15);
+            double v=Math.Clamp((y+0.5)*16/size-0.5,0,15);
+            int dst=(y*size+x)*4;
+            if(!linear)
+            {
+                int src=((int)(v+0.5)*16+(int)(u+0.5))*4;
+                Array.Copy(rule.Pixels,src,data,dst,4);
+                continue;
+            }
+            int x0=(int)u,y0=(int)v,x1=Math.Min(15,x0+1),y1=Math.Min(15,y0+1);
+            double dx=u-x0,dy=v-y0;
+            for(int c=0;c<3;c++)
+            {
+                double Row(int row)=>rule.Pixels[(row*16+x0)*4+c]*(1-dx)+rule.Pixels[(row*16+x1)*4+c]*dx;
+                data[dst+c]=(byte)Math.Round(Row(y0)*(1-dy)+Row(y1)*dy);
+            }
+        }
+        return rule with { Width=size,Height=size,Pixels=data };
     }
 
     // Both game panels darken the scene behind them. Look for long edges in
@@ -110,6 +155,12 @@ internal sealed class EffectScan
         bool left=Edge(false,box.X,1),right=Edge(false,box.X+box.Width,-1);
         return (left || right) && ((left && right) || Edge(true,box.Y,1) || Edge(true,box.Y+box.Height,-1));
     }
+
+    // Match the detector's decision even when two names share an image or differ only in the border.
+    private const int PresentScore=86;
+    internal static bool SameIcon(EffectRule left,EffectRule right) =>
+        left.Width==right.Width && left.Height==right.Height &&
+        Match(new(0,0,right.Width,right.Height),left,right.Pixels,right.Width,new(0,0,right.Width,right.Height),default)>=PresentScore;
 
     // Pixel-aligned search over the entire band. Ignore the animated outside
     // border and lower-right counters. Reject unrelated positions cheaply.

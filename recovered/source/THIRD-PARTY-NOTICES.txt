@@ -26,3 +26,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Mabinogi character condition icons (assets/conditions)
+Original game artwork belongs to the respective rights holders (NEXON / devCAT).
+Data source: Prilus Mabi Tool, Korean character conditions
+https://prilus.gitlab.io/charcond
+https://mabires.pril.cc/characterconditionimage/kr/{image}/{image}.png
+The MIT license above does not apply to the game artwork.

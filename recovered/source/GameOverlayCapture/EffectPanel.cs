@@ -100,9 +100,9 @@ public partial class EffectPanel : UserControl
         Enable.IsChecked=Group.Enabled;
         rows=Group.Rules.Select(r=>new Row(r,SoundName(r))).ToArray();
         Rows.ItemsSource=rows;
-        Count.Text=$"{rows.Length}개";
+        Count.Text=rows.Length==24 ? "24개 (최대)" : $"{rows.Length}개";
         Empty.Visibility=rows.Length==0 ? Visibility.Visible:Visibility.Collapsed;
-        Step.Text=Area==null?"먼저 감지 영역을 지정하세요":"아직 등록한 효과가 없습니다";
+        Step.Text="아직 등록한 효과가 없습니다";
         UpdateTarget();
     }
 
@@ -133,7 +133,8 @@ public partial class EffectPanel : UserControl
         AreaText.ToolTip=area==null?null:$"X {area.Box.X}   Y {area.Box.Y}";
         bool ready=target!=null && !minimized && NativeMethods.GetClientRect(target.Handle,out var client) &&
             area!=null && area.Width==client.Width && area.Height==client.Height;
-        Add.IsEnabled=ready && !needHealth && rows.Length<24;
+        Add.IsEnabled=rows.Length<24;
+        CaptureIcon.IsEnabled=ready && !needHealth && rows.Length<24;
         Monitor.Text=target==null?"대상 창 연결 대기":minimized?"창 복원 대기":needHealth?"이름과 체력이 있는 바 전체를 선택하세요":
             area==null?"목록 전체를 지정하세요":!ready?"창 크기가 다릅니다. 영역을 다시 지정하세요.":
             !Group.Enabled?"알람 꺼짐":!Group.Active?"켜진 아이콘 없음":
@@ -173,13 +174,27 @@ public partial class EffectPanel : UserControl
         if(picker.SelectedArea is not {} area) return;
         if(!area.Valid) { Feedback.Text="목록의 테두리에 맞춰 더 작은 영역을 선택하세요.";return; }
         Group.Area=area;
-        Feedback.Text="영역을 저장했습니다. 효과가 보이면 아이콘을 등록하세요.";
+        Feedback.Text=Group.Rules.Count==0 ? "영역을 저장했습니다. 아이콘을 등록하면 감지를 시작합니다." : Tip;
         SaveChanges();
     }
 
     private void Register(object sender,RoutedEventArgs e)
     {
-        if(host.GameTarget is not {} target || Area is not {} area || rows.Length>=24) return;
+        if(Group.Rules.Count>=24) return;
+        var group=Group;
+        try
+        {
+            var picker=new EffectCatalogWindow(boss,group.Rules){Owner=Main};
+            Main.ConfigureScrolling(picker);
+            if(picker.ShowDialog()==true && picker.Result is {} rule && group==Group)
+                Configure(rule,true);
+        }
+        catch(Exception ex) { Feedback.Text="아이콘 목록을 열지 못했습니다 · "+ex.Message; }
+    }
+
+    private void CaptureEffect(object sender,RoutedEventArgs e)
+    {
+        if(!CaptureIcon.IsEnabled || host.GameTarget is not {} target || Area is not {} area || rows.Length>=24) return;
         var picker=Main.PickEffect(target,Heading.Text,area);
         if(picker.SelectedIcon is not {} icon) return;
         int w=icon.PixelWidth,h=icon.PixelHeight;
@@ -188,12 +203,13 @@ public partial class EffectPanel : UserControl
         var light=Enumerable.Range(0,w*h).Select(i=>(pixels[4*i]+pixels[4*i+1]+pixels[4*i+2])/3);
         if(light.Max()-light.Min()<32)
         { Feedback.Text="아이콘의 색상 차이가 부족합니다. 그림 전체를 다시 선택하세요.";return; }
-        if(Group.Rules.Any(r=>r.Width==w && r.Height==h && r.Pixels.SequenceEqual(pixels)))
+        var captured=new EffectRule("",w,h,pixels,new());
+        if(Group.Rules.Any(r=>EffectScan.SameIcon(r,captured)))
         { Feedback.Text="이미 등록한 아이콘입니다.";return; }
         int number=1;
         string name;
         do { name=(boss?"디버프 ":"버프 ")+number++; } while(Group.Rules.Any(r=>r.Name==name));
-        Configure(new(name,w,h,pixels,new()),true);
+        Configure(captured with {Name=name},true);
     }
 
     private void ToggleRule(object sender,RoutedEventArgs e)
@@ -224,7 +240,7 @@ public partial class EffectPanel : UserControl
                 group.Rules.Add(edited);
             }
             else group.Rules[group.Rules.IndexOf(rule)]=edited;
-            Feedback.Text=group.Enabled?Tip:"상단 스위치로 감지를 켜세요.";
+            Feedback.Text=Area==null ? "감지를 시작하려면 상단에서 영역을 지정하세요." : group.Enabled?Tip:"상단 스위치로 감지를 켜세요.";
             SaveChanges();
         }
         catch(Exception ex) { Feedback.Text="아이콘 설정 실패 · "+ex.Message; }
