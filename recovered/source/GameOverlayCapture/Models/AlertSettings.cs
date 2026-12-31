@@ -23,9 +23,9 @@ public sealed class AlertSettings
     public HealthRegion? Health { get; set; }
     public string SelectedDungeon { get; set; } = "글렌 베르나";
     public int Volume { get; set; } = 25;
-    public DungeonAlert Glenn { get; set; } = new() { Sound = "tone/1" };
-    public DungeonAlert Bri { get; set; } = new() { Sound = "tone/2" };
-    public DungeonAlert Tala { get; set; } = new() { Sound = "tone/3" };
+    public DungeonAlert Glenn { get; set; } = new();
+    public DungeonAlert Bri { get; set; } = new();
+    public DungeonAlert Tala { get; set; } = new();
 
     // Stage IDs include the difficulty. Repeated pattern titles within a fight
     // are distinguished by the nominal threshold, independent of OCR offsets.
@@ -55,14 +55,9 @@ public sealed class AlertSettings
             TuairimSound=SoundCatalog.TuairimId;
         (Buffs??=new()).Normalize(false);
         (Debuffs??=new()).Normalize(true);
-        var defaults = new AlertSettings();
-        Glenn ??= defaults.Glenn;
-        Bri ??= defaults.Bri;
-        Tala ??= defaults.Tala;
-        if (string.IsNullOrWhiteSpace(Glenn.Sound)) Glenn.Sound = defaults.Glenn.Sound;
-        if (string.IsNullOrWhiteSpace(Bri.Sound)) Bri.Sound = defaults.Bri.Sound;
-        if (string.IsNullOrWhiteSpace(Tala.Sound)) Tala.Sound = defaults.Tala.Sound;
-        foreach (var dungeon in Dungeons) dungeon.Boss ??= new();
+        (Glenn??=new()).Normalize("tone/1");
+        (Bri??=new()).Normalize("tone/2");
+        (Tala??=new()).Normalize("tone/3");
         if (LegacyBoss is { } legacy)
         {
             legacy.Stage = CurrentStage(legacy.Stage);
@@ -131,5 +126,14 @@ public sealed class DungeonAlert : System.ComponentModel.INotifyPropertyChanged
             PropertyChanged?.Invoke(this,new(nameof(Enabled)));
         }
     }
-    public string Sound { get; set; } = "";
+    public string Sound { get; set; } = SoundCatalog.CombatId;
+    public bool SoundChosen { get; set; }
+
+    internal void Normalize(string previousDefault)
+    {
+        Boss ??= new();
+        // Older profiles persisted a different built-in tone for each dungeon.
+        if(string.IsNullOrWhiteSpace(Sound) || (!SoundChosen && Sound==previousDefault))
+            Sound=SoundCatalog.CombatId;
+    }
 }

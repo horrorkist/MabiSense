@@ -66,7 +66,7 @@ public partial class AlertPanel : UserControl
         if (IsVisible || value.Buffs.Active || value.Debuffs.Active || value.TuairimEnabled) RefreshSounds();
     }
 
-    private AlertSound? Find(string id) => sounds.Find(s => string.Equals(s.Id,id,StringComparison.OrdinalIgnoreCase));
+    private AlertSound? Find(string id) => SoundCatalog.FindCombat(id,sounds);
 
     internal void RefreshSounds(bool onlyIfChanged=false)
     {
@@ -195,6 +195,7 @@ public partial class AlertPanel : UserControl
         if (d.Rule.Sound == sound.Id) return;
         Stop();
         d.Rule.Sound = sound.Id;
+        d.Rule.SoundChosen = true;
         DisplayCurrent(d);
         changed();
     }

@@ -82,7 +82,8 @@ public partial class PatternAlertWindow : Window
         this.pattern=pattern;
         this.effect=effect;
         Condition.ItemsSource=new[]{"해제 시","적용 시","적용·해제 시","만료 30초 전"};
-        var fallback=sounds.Find(s=>s.Id.Equals(sound,StringComparison.OrdinalIgnoreCase));
+        var fallback=effect==null ? SoundCatalog.FindCombat(sound,sounds) :
+            sounds.Find(s=>s.Id.Equals(sound,StringComparison.OrdinalIgnoreCase));
         int? rowVolume=effect==null ? null : volume;
         choices.Add(new(null,label,fallback?.Title??"파일 없음",fallback,rowVolume));
         choices.Add(new(PatternAlert.Silent,"소리 없음","화면만 표시",null));

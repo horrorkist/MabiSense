@@ -19,9 +19,14 @@ internal sealed class SoundCatalog(string directory, string comparisonDirectory)
 {
     public string Folder { get; } = directory;
 
+    internal const string CombatId="library/AddOns/BigWigs/Alarm.ogg";
     internal const string BuffId="library/AddOns/BigWigs/Info.ogg";
     internal const string DebuffId="library/AddOns/NSRT/Debuff.ogg";
     internal const string TuairimId="library/AddOns/BigWigs/Long.ogg";
+
+    internal static AlertSound? FindCombat(string id,List<AlertSound> sounds) =>
+        sounds.Find(s=>s.Id.Equals(id,StringComparison.OrdinalIgnoreCase)) ??
+        (CombatId.Equals(id,StringComparison.OrdinalIgnoreCase) ? sounds.Find(s=>s.Id=="tone/1") : null);
 
     internal static string EffectDefault(bool boss,List<AlertSound> sounds) =>
         sounds.Find(s=>s.Id.Equals(boss?DebuffId:BuffId,StringComparison.OrdinalIgnoreCase))?.Id

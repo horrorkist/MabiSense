@@ -192,6 +192,25 @@ static class AlertChecks
         using (var writer = new WaveFileWriter(wav,new WaveFormat(44100,16,1))) writer.Write(new byte[22050],0,22050);
         Require(catalog.Import(wav) == "local/사용자.wav" && catalog.Import(wav) == "local/사용자 2.wav","non-destructive sound import");
         var entries = catalog.Scan();
+        var combat=new AlertSettings();
+        Require(combat.Dungeons.All(d=>d.Sound==SoundCatalog.CombatId &&
+            SoundCatalog.FindCombat(PatternAlert.Default.SoundId(d),entries) is {Title:"Alarm",FilePath:not null}),
+            "all dungeons inherit BigWigs Alarm");
+        File.WriteAllText(old,"""{"Name":"기존","Layers":[],"Alerts":{"Glenn":{"Sound":"tone/1"},"Bri":{"Sound":"tone/2"},"Tala":{"Sound":"tone/3"}}}""");
+        var oldDefaults=store.ReadProfile(old);
+        Require(oldDefaults.Alerts.Dungeons.All(d=>d.Sound==SoundCatalog.CombatId),"migrate old combat defaults");
+        oldDefaults.Alerts.Glenn.Sound="tone/2";
+        oldDefaults.Alerts.Bri.Sound="local/사용자.wav";
+        oldDefaults.Alerts.Tala.Sound="tone/3";
+        oldDefaults.Alerts.Tala.SoundChosen=true;
+        ProfileService.Export(oldDefaults,old);
+        var overrides=store.ReadProfile(old).Alerts;
+        Require(overrides.Glenn.Sound=="tone/2" && overrides.Bri.Sound=="local/사용자.wav" &&
+            overrides.Tala.Sound=="tone/3","preserve custom combat sounds including reselected legacy tone");
+        var builtins=entries.Where(s=>s.FilePath==null).ToList();
+        Require(SoundCatalog.FindCombat(SoundCatalog.CombatId,builtins)?.Id=="tone/1" &&
+            SoundCatalog.FindCombat("local/missing.wav",builtins)==null,"only missing combat default falls back");
+        Console.WriteLine("PASS BigWigs Alarm defaults, migration, overrides and fallback");
         // MPEG-1 Layer III silence, 128 kbps at 44.1 kHz, no padding.
         string mp3 = Path.Combine(work,"silence.mp3");
         byte[] frame = new byte[417];
@@ -306,13 +325,17 @@ static class AlertChecks
             Require(boss.Stages.SelectedIndex==0 && boss.DungeonTitle.Text=="글렌 베르나" && boss.AutoEnabled,"restore Glenn settings");
             Click(panel.SoundLibrary);
             Require(!boss.IsVisible && panel.Sounds.IsVisible,"open sound library");
+            var defaultTitle=File.Exists(Path.Combine(AppContext.BaseDirectory,"DBM_Alerts","AddOns","BigWigs","Alarm.ogg"))
+                ? "Alarm" : "맑은 신호";
+            Require(panel.SelectedSound.Text==defaultTitle && panel.PreviewCurrent.IsEnabled,"combat default preview");
+            Console.WriteLine("PASS combat default preview · "+defaultTitle);
             panel.Dungeons.SelectedIndex=1;
             Require(boss.IsVisible && boss.DungeonTitle.Text=="브리 레흐" && !panel.Sounds.IsVisible,"sidebar returns to dungeon settings");
             panel.Dungeons.SelectedIndex=0;
             Click(panel.SoundLibrary);
             snapshot(main,"alarms");
             ClickPartialSound(panel.Sounds,pump);
-            Require(rules.Glenn.Sound=="tone/2","apply to dungeon");
+            Require(rules.Glenn.Sound=="tone/2" && rules.Glenn.SoundChosen,"apply to dungeon");
             panel.Filter.Text="사용자";
             Require(panel.Sounds.Items.Count==2 && rules.Glenn.Sound=="tone/2","filter never reassigns selection");
             panel.Sounds.SelectedIndex=0;

@@ -492,7 +492,7 @@ public partial class BossPanel : UserControl
         try
         {
             var selected=options.SoundId(stage.Alert(settings));
-            var sound=catalog.Scan().Find(s=>string.Equals(s.Id,selected,StringComparison.OrdinalIgnoreCase));
+            var sound=SoundCatalog.FindCombat(selected,catalog.Scan());
             if(sound==null) { Last.Text+="  ·  음원 없음"; return; }
             audio.Combat.Play(sound,settings.Volume);
         }
