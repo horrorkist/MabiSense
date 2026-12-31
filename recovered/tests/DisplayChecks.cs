@@ -54,8 +54,6 @@ internal static class DisplayChecks
         Open(editor,pump);
         try
         {
-            Click(editor.LiveButton);
-            pump();
             var surface=Window.GetWindow(editor.Stage);
             bool Has(string tag)=>editor.Stage.Children.OfType<FrameworkElement>().Any(x=>Equals(x.Tag,tag));
             bool Matches(string tag,RectData r)=>editor.Stage.Children.OfType<FrameworkElement>().Any(x=>
@@ -65,6 +63,52 @@ internal static class DisplayChecks
             Check(Matches("보스 이름",name) && Matches("보스 체력",hp) && Matches("내 버프",buffs) &&
                 Matches("보스 디버프",profile.Alerts.DebuffArea!.Box),"all four guides use saved client pixels without hit testing");
             snapshot(surface,"live-regions");
+            Check(editor.PlayAll.IsVisible && editor.PlayOne.IsVisible && editor.SampleCount.IsVisible &&
+                editor.SampleCount.Text=="3개 연속","live editing defaults to staggered playback controls");
+            snapshot(editor,"live-controls");
+            Viewbox[] Cards()=>editor.Stage.Children.OfType<Viewbox>().Where(v=>v.Child is NoticeVisual).ToArray();
+            // Exercise the actual timer once, then drive the expiry boundaries
+            // with explicit elapsed times so CI load cannot skip a transition.
+            Click(editor.PlayAll);
+            var combat=Cards().Single();
+            long end=Environment.TickCount64+5000;
+            while(Cards().Length<3 && Environment.TickCount64<end)
+            {
+                System.Threading.Thread.Sleep(15);
+                pump();
+            }
+            Check(Cards().Length>=3,"dispatcher delivers staggered samples");
+            Check(Cards().Contains(combat) && Has("내 버프"),"staggered mixed previews preserve the first card and guides");
+            Click(editor.PlayAll);
+            var item=editor.Result.Get("debuff");
+            editor.Result.Items["debuff"]=item with {Style=item.Style with {Duration=1600,FadeOut=300}};
+            Click(editor.PlayOne);
+            var first=Cards().Single();
+            editor.AdvancePlayback(500);
+            Check(Cards().Length==2,"second sample arrives separately");
+            editor.AdvancePlayback(1000);
+            editor.AdvancePlayback(1599);
+            var stack=Cards();
+            Check(stack[0]==first && stack.Select(Canvas.GetTop).Distinct().Count()==3,
+                "three staggered cards share a stack without restarting earlier animations");
+            editor.AdvancePlayback(1600);
+            Check(Cards().SequenceEqual(stack.Skip(1)) && Canvas.GetTop(stack[1])==Canvas.GetTop(first),
+                "only the first expired card is removed and the survivors reflow");
+            editor.AdvancePlayback(2100);
+            Check(Cards().Single()==stack[2],"last staggered card remains until its own deadline");
+            editor.AdvancePlayback(2600);
+            Check(Cards().Length==0,"show an empty stage after the final expiry");
+            editor.AdvancePlayback(3200);
+            Check(Cards().Length==3,"editable examples restored after the final expiry");
+            editor.Result.Items["debuff"]=item;
+            editor.SampleCount.SelectedIndex=4;
+            Click(editor.PlayOne);
+            var oldest=Cards().Single();
+            editor.AdvancePlayback(550);
+            editor.AdvancePlayback(1100);
+            editor.AdvancePlayback(1650);
+            Check(Cards().Length==3 && !Cards().Contains(oldest),"overflow playback replaces the oldest of three");
+            Click(editor.PlayOne);
             editor.ShowNameplate.IsChecked=false;
             editor.ShowNameplate.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             Check(!Has("nameplate") && Has("보스 체력"),"hide example without hiding guides");
@@ -80,6 +124,10 @@ internal static class DisplayChecks
             Click(editor.LiveButton);
             pump();
             Check(!surface.IsVisible && !Has("내 버프") && !editor.LiveGuides.IsVisible,"leaving live edit clears region outlines");
+            Check(editor.PlayAll.IsVisible && editor.SampleCount.IsVisible,"window preview retains playback controls");
+            Click(editor.LiveButton);
+            pump();
+            Check(editor.LiveGuides.IsVisible && editor.PlayAll.IsVisible,"can re-enter game editing");
         }
         finally {editor.Close();}
     }
@@ -150,6 +198,7 @@ internal static class DisplayChecks
         }
         var window=new LayoutEditorWindow(profile,0,"combat");
         Open(window,pump);
+        Check(!window.LiveGuides.IsVisible && window.PlayAll.IsVisible,"use virtual editor without a game");
         Click(window.Recommend);
         window.SampleCount.SelectedIndex=3;
         Click(window.PlayAll);
@@ -244,6 +293,26 @@ internal static class DisplayChecks
         if(error!=null)throw error;
         Check(((GameProfile)main.Profiles.SelectedItem).Display?.Get("combat").Style.FadeOut==350,
             "apply from main header to active profile");
+        var gameWindow=new Window{Width=1050,Height=720};
+        Open(gameWindow,pump);
+        var handle=new System.Windows.Interop.WindowInteropHelper(gameWindow).Handle;
+        main.Targets.ItemsSource=new[]{new Target(handle,(uint)Environment.ProcessId,"Game","","","")};
+        main.Targets.SelectedIndex=0;
+        main.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>
+        {
+            var editor=main.OwnedWindows.OfType<LayoutEditorWindow>().Single();
+            try
+            {
+                Check(!main.IsVisible && editor.IsVisible && editor.LiveGuides.IsVisible,
+                    "opening from main defaults to game editing without covering the game");
+            }
+            catch(Exception ex){error=ex;}
+            finally {editor.Close();}
+        }));
+        Click(main.EditDisplay);
+        if(error!=null) throw error;
+        Check(main.IsVisible,"return to main after game editing");
+        gameWindow.Close();
         main.Close();
         var follower=new Layer{Layout=new LayoutItem{Place=new(group.Id)}};
         profile.Layers.Add(follower);

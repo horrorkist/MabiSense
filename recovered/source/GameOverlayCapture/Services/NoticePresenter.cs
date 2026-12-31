@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Windows;
+using Entry=GameOverlayCapture.Services.NoticeEntry<GameOverlayCapture.BossNotice>;
 using System.Windows.Threading;
 using GameOverlayCapture.Models;
 using GameOverlayCapture.Native;
@@ -12,7 +12,6 @@ namespace GameOverlayCapture.Services;
 // this layer hides a notice, replaces a low priority event or the game is minimized.
 internal sealed class NoticePresenter
 {
-    private sealed record Entry(string Lane,string Group,string Key,int Slot,long Until,BossNotice Window,Size Size,int Priority,bool LegacyCard);
     private readonly List<Entry> active=[];
     private readonly Stack<BossNotice> free=[];
     private readonly Dictionary<(string Lane,string Key),long> lastSample=[];
@@ -55,23 +54,9 @@ internal sealed class NoticePresenter
         var style=legacy && display?.Overrides.ContainsKey(key)!=true ? null : display?.Resolve(lane,key);
         if(style is {Visible:false}) return;
         Expire();
-        var previous=active.FirstOrDefault(e=>e.Lane==lane && e.Key==key);
-        int? slot=previous?.Slot;
-        if(previous!=null) Release(previous);
-
-        int limit=lane=="combat" ? 1 : legacy ? 3 : display!.Get(group).Limit;
-        var peers=active.Where(e=>e.Group==group || (lane=="combat" && e.Lane=="combat") || (legacy && lane!="combat" && e.Lane!="combat")).ToList();
         int priority=style?.Priority??1;
-        while(peers.Count>=limit)
-        {
-            // Stable order makes the oldest member of the lowest priority the victim.
-            var victim=peers.MinBy(e=>e.Priority)!;
-            if(lane!="combat" && priority<victim.Priority) return;
-            slot??=victim.Slot;
-            peers.Remove(victim);
-            Release(victim);
-        }
-        slot??=Enumerable.Range(0,peers.Count+1).First(i=>!peers.Any(e=>e.Slot==i));
+        int? slot=Entry.Reserve(active,display,lane,group,key,priority,Release);
+        if(slot==null) return;
         var window=free.TryPop(out var reusable)?reusable:new BossNotice();
         var visual=build(style);
         window.Prepare(visual);
@@ -93,46 +78,22 @@ internal sealed class NoticePresenter
         double dpi=CoordinateService.Scale(anchor);
         var occupied=new List<RectData>();
         var display=profile.Display;
-        if(display is not {Items.Count:>0})
-        {
-            int w=CoordinateService.Pixels(460,dpi),h=CoordinateService.Pixels(122,dpi);
-            // A user can customize a single rule while retaining the original
-            // three shared slots. Keep unedited cards at their exact old coordinates.
-            foreach(var e in active.OrderByDescending(e=>e.LegacyCard))
-            {
-                int y=client.Height/7;
-                if(e.Lane!="combat") y=Math.Min(Math.Max(0,client.Height-h),y+(e.Slot+1)*(h+8));
-                var bounds=new RectData(client.X+(client.Width-w)/2,client.Y+y,w,h);
-                if(!e.LegacyCard)
-                    bounds=NoticeLayout.Stack(new(){Place=new(Y:0)},client,bounds,[e.Size],dpi,occupied)[0];
-                occupied.Add(bounds);
-                e.Window.Place(bounds,display?.ReduceMotion==true);
-            }
-            return;
-        }
         void Reserve(EffectArea? area)
         {
             if(area==null || area.Width!=client.Width || area.Height!=client.Height) return;
             occupied.Add(area.Box with {X=client.X+area.Box.X,Y=client.Y+area.Box.Y});
         }
-        var boss=DisplayGeometry.Boss(profile,client);
-        if(boss!=null) occupied.Add(boss);
-        Reserve(profile.Alerts.DebuffArea);
-        Reserve(profile.Alerts.Buffs.Area);
-        foreach(string lane in display.Lanes())
+        RectData? boss=null;
+        if(display is {Items.Count:>0})
         {
-            var entries=active.Where(e=>e.Group==lane).OrderBy(e=>e.Slot).ToArray();
-            if(entries.Length==0) continue;
-            var item=display.Get(lane);
-            if(item.Place.Target=="boss" && boss==null) item=item with {Place=NoticeLayout.Fallback};
-            var target=DisplayGeometry.Target(item.Place.Target,profile,client,dpi);
-            var bounds=NoticeLayout.Stack(item,client,target,entries.Select(e=>e.Size).ToArray(),dpi,occupied);
-            for(int i=0;i<bounds.Length;i++)
-            {
-                entries[i].Window.Place(bounds[i],display.ReduceMotion);
-                occupied.Add(bounds[i]);
-            }
+            boss=DisplayGeometry.Boss(profile,client);
+            if(boss!=null) occupied.Add(boss);
+            Reserve(profile.Alerts.DebuffArea);
+            Reserve(profile.Alerts.Buffs.Area);
         }
+        Entry.Arrange(active,display,client,dpi,boss,occupied,
+            target=>DisplayGeometry.Target(target,profile,client,dpi),
+            (window,bounds)=>window.Place(bounds,display?.ReduceMotion==true));
     }
 
     private void Expire()

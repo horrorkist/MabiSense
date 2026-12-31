@@ -62,8 +62,8 @@ internal partial class LayoutEditorWindow : Window
             if(!tab.IsEnabled) tab.ToolTip="오버레이를 만든 후 편집할 수 있습니다.";
             Tabs.Children.Add(tab);
         }
-        SampleCount.ItemsSource=new[]{"0개","1개","최대","초과"};
-        SampleCount.SelectedIndex=1;
+        SampleCount.ItemsSource=new[]{"0개","1개","3개 연속","최대","초과"};
+        SampleCount.SelectedIndex=(int)PreviewMode.Series;
         SampleCount.SelectionChanged+=(_,_)=>Render();
         HideMiddle.Click+=(_,_)=>{ SimulateHide(); Render(); };
         Only.Click+=(_,_)=>Render();
@@ -98,12 +98,11 @@ internal partial class LayoutEditorWindow : Window
         LiveButton.Click+=(_,_)=>SetLive(live==null);
         PlayAll.Click+=(_,_)=>Play("*");
         PlayOne.Click+=(_,_)=>Play(Key);
-        LivePlay.Click+=(_,_)=>Play(current.Layer==null?Key:"*");
-        replay.Tick+=(_,_)=>Render();
+        replay.Tick+=(_,_)=>AdvancePlayback(playbackClock.ElapsedMilliseconds);
         PreviewMouseLeftButtonDown+=PointerScroll.KeepPosition;
         PreviewKeyDown+=EditorKey;
         Closing+=ConfirmClose;
-        Closed+=(_,_)=>{ replay.Stop(); StopLive(); };
+        Closed+=(_,_)=>{ StopPlayback(); StopLive(); };
         Stage.MouseLeftButtonDown+=BeginDrag;
         Stage.MouseMove+=Drag;
         Stage.MouseLeftButtonUp+=(_,_)=>EndDrag(false);
@@ -113,7 +112,8 @@ internal partial class LayoutEditorWindow : Window
             ReadClient();
             if(UseLegacy) LegacyEntries();
             Select(current);
-            Stage.Focus();
+            if(visibleGame && Native.NativeMethods.IsWindowVisible(clientHandle)) SetLive(true);
+            else Stage.Focus();
         };
     }
 

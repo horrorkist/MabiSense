@@ -229,7 +229,17 @@ public partial class MainWindow : Window
         {
             var editor=new LayoutEditorWindow(profile,game?.Handle??0,key){Owner=this};
             ConfigureScrolling(editor);
-            if(editor.ShowDialog()!=true || exiting || Active!=profile) return;
+            bool hideMain=game!=null && NativeMethods.IsWindowVisible(game.Handle) &&
+                DisplayGeometry.TryClient(game.Handle,out _);
+            if(hideMain) Hide();
+            try
+            {
+                if(editor.ShowDialog()!=true || exiting || Active!=profile) return;
+            }
+            finally
+            {
+                if(hideMain && !exiting) { Show(); Activate(); }
+            }
             editor.Result.ApplyTo(profile,editor.UseLegacy);
             Alerts.Boss.Notices.DismissBoss();
             Alerts.Boss.Notices.DismissEffects();

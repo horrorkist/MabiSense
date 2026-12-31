@@ -38,11 +38,22 @@ internal partial class LayoutEditorWindow
             WindowState=WindowState.Normal;
             MinWidth=382;
             Width=405;
+            // Keep the tool panel clear of the central play area.
+            var work=System.Windows.Forms.Screen.FromHandle(clientHandle).WorkingArea;
+            if(WindowStartupLocation!=WindowStartupLocation.Manual &&
+                work.IntersectsWith(new(client.X,client.Y,client.Width,client.Height)))
+            {
+                int x=Math.Max(work.Left,work.Right-CoordinateService.Pixels(Width+12,dpi));
+                int y=work.Top+Math.Max(0,(work.Height-CoordinateService.Pixels(Height,dpi))/2);
+                SetWindowPos(new WindowInteropHelper(this).Handle,0,x,y,0,0,0x15);
+            }
             Topmost=true;
             PreviewWidth.Width=new GridLength(0);
             PanelWidth.Width=new GridLength(1,GridUnitType.Star);
             PreviewPane.Visibility=PresetBar.Visibility=Tip.Visibility=Visibility.Collapsed;
-            LiveGuides.Visibility=LivePlay.Visibility=Visibility.Visible;
+            PreviewControls.Children.Remove(PlaybackControls);
+            LiveControls.Children.Add(PlaybackControls);
+            LiveGuides.Visibility=Visibility.Visible;
             LiveButton.Content="편집 창으로";
             previousHide=HideMiddle.IsChecked==true;
             previousRaise=RaiseBar.IsChecked==true;
@@ -74,7 +85,9 @@ internal partial class LayoutEditorWindow
             PreviewWidth.Width=new GridLength(1,GridUnitType.Star);
             PanelWidth.Width=new GridLength(354);
             PreviewPane.Visibility=PresetBar.Visibility=Tip.Visibility=Visibility.Visible;
-            LiveGuides.Visibility=LivePlay.Visibility=Visibility.Collapsed;
+            LiveControls.Children.Remove(PlaybackControls);
+            PreviewControls.Children.Add(PlaybackControls);
+            LiveGuides.Visibility=Visibility.Collapsed;
             LiveButton.Content="게임 위에서 편집";
             HideMiddle.IsChecked=previousHide;
             RaiseBar.IsChecked=previousRaise;

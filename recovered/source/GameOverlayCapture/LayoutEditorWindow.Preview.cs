@@ -77,10 +77,7 @@ internal partial class LayoutEditorWindow
 
     private void Put(FrameworkElement element,RectData r,Choice? choice=null)
     {
-        Canvas.SetLeft(element,(double)r.X-client.X);
-        Canvas.SetTop(element,(double)r.Y-client.Y);
-        element.Width=Math.Max(1,r.Width);
-        element.Height=Math.Max(1,r.Height);
+        SetBounds(element,r);
         if(choice!=null)
         {
             rects.TryAdd(choice.Key,r);
@@ -93,9 +90,17 @@ internal partial class LayoutEditorWindow
         Stage.Children.Add(element);
     }
 
+    private void SetBounds(FrameworkElement element,RectData r)
+    {
+        Canvas.SetLeft(element,(double)r.X-client.X);
+        Canvas.SetTop(element,(double)r.Y-client.Y);
+        element.Width=Math.Max(1,r.Width);
+        element.Height=Math.Max(1,r.Height);
+    }
+
     private void Render(string? play=null)
     {
-        replay.Stop();
+        StopPlayback();
         playback=play;
         foreach(var visual in samples) visual.Stop();
         samples.Clear();
@@ -141,18 +146,20 @@ internal partial class LayoutEditorWindow
         }
 
         // Match the runtime collision priority, so the most urgent lane keeps its place.
-        foreach(string lane in Result.Lanes())
+        if(play==null)
         {
-            var choice=choices.First(c=>c.Key==lane);
-            if(isolate && current!=choice || play!=null && play!="*" && play!=choice.Key) continue;
-            DrawNotices(choice);
+            foreach(string lane in Result.Lanes())
+            {
+                var choice=choices.First(c=>c.Key==lane);
+                if(!isolate || current==choice) DrawNotices(choice);
+            }
         }
         if(live!=null) DrawRegions();
         if(play==null && rects.TryGetValue(Key,out var selected)) Decorate(selected);
         DetailSample.Child=null;
         Detail.Visibility=Visibility.Collapsed;
-        if(live==null && Inspect.IsChecked==true && current.Layer==null && play!="*" &&
-            SampleCount.SelectedIndex!=0 && Item.Style.Visible)
+        if(live==null && Inspect.IsChecked==true && current.Layer==null && (play==null || play==Key && Mode==PreviewMode.One) &&
+            Mode!=PreviewMode.Empty && Item.Style.Visible)
         {
             var sample=Example(Result.Kind(Key),0,UseLegacy?null:Item.Style);
             samples.Add(sample);
@@ -161,18 +168,12 @@ internal partial class LayoutEditorWindow
             if(play!=null) sample.Play(Result.ReduceMotion);
         }
         UpdateStatus();
-        PlayOne.Content=PlayAll.Content=LivePlay.Content="■ 중지";
-        if(play!=null)
-        {
-            replay.Interval=TimeSpan.FromMilliseconds(500+samples.Select(s=>s.StyleSettings.Duration).DefaultIfEmpty(300).Max());
-            replay.Start();
-        }
-        else
-        {
-            PlayOne.Content="▷ 선택 재생";
-            PlayAll.Content="▷ 전체 재생";
-            LivePlay.Content="▷ 시험";
-        }
+        PlayOne.Content=play==Key ? "■ 중지" : "▷ 선택 재생";
+        PlayAll.Content=play=="*" ? "■ 중지" : "▷ 전체 재생";
+        PlayOne.IsEnabled=current.Layer==null && play!="*" && Mode!=PreviewMode.Empty && Item.Style.Visible;
+        PlayAll.IsEnabled=(play==null || play=="*") && Mode!=PreviewMode.Empty &&
+            Result.Lanes().Any(group=>Result.Get(group).Style.Visible);
+        if(play!=null) StartPlayback(play);
     }
 
     private RectData SampleBar()=>new(client.X+client.Width/3,client.Y+client.Height*9/10,
@@ -248,35 +249,22 @@ internal partial class LayoutEditorWindow
     {
         string key=choice.Key;
         var item=Result.Get(key);
-        bool ghost=SampleCount.SelectedIndex==0 || !item.Style.Visible;
-        if(ghost && playback!=null) return;
-        int count=ghost || SampleCount.SelectedIndex<2 || Result.Kind(key)=="combat" ? 1 : item.Limit;
-        if(UseLegacy && count>1) count=key=="buff"?1:2;
-        var list=new List<NoticeVisual>();
-        for(int i=0;i<count;i++)
-        {
-            var sample=Example(Result.Kind(key),i+(SampleCount.SelectedIndex==3 ? 1 : 0),UseLegacy ? null : item.Style);
-            sample.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
-            list.Add(sample);
-        }
+        bool ghost=Mode==PreviewMode.Empty || !item.Style.Visible;
+        // Editing shows one drag handle per group. Only playback creates a stack.
+        var sample=Example(Result.Kind(key),0,UseLegacy ? null : item.Style);
+        sample.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
         if(item.Place.Target=="boss" && bar==null) item=item with {Place=NoticeLayout.Fallback};
-        var stack=NoticeLayout.Stack(item,client,TargetBox(item.Place.Target),
-            list.Select(v=>v.DesiredSize).ToArray(),dpi,UseLegacy ? null : occupied);
-        for(int i=0;i<count;i++)
+        var r=NoticeLayout.Stack(item,client,TargetBox(item.Place.Target),
+            [sample.DesiredSize],dpi,UseLegacy ? null : occupied)[0];
+        if(ghost)
         {
-            var r=stack[i];
-            if(ghost)
-            {
-                Put(new Rectangle { Stroke=Brushes.LightSteelBlue,Fill=Brushes.Transparent,
-                    StrokeDashArray=new DoubleCollection{4,3},StrokeThickness=2*dpi },r,choice);
-                continue;
-            }
-            occupied.Add(r);
-            var sample=list[i];
-            samples.Add(sample);
-            Put(new Viewbox {Child=sample,Stretch=Stretch.Fill},r,choice);
-            if(playback!=null) sample.Play(Result.ReduceMotion);
+            Put(new Rectangle { Stroke=Brushes.LightSteelBlue,Fill=Brushes.Transparent,
+                StrokeDashArray=new DoubleCollection{4,3},StrokeThickness=2*dpi },r,choice);
+            return;
         }
+        occupied.Add(r);
+        samples.Add(sample);
+        Put(new Viewbox {Child=sample,Stretch=Stretch.Fill},r,choice);
     }
 
     private void UpdateStatus()
@@ -299,11 +287,12 @@ internal partial class LayoutEditorWindow
         if(rects.TryGetValue(Key,out var a) && hits.Any(h=>h.Choice!=current &&
             h.Box.X<a.X+a.Width && a.X<h.Box.X+h.Box.Width && h.Box.Y<a.Y+a.Height && a.Y<h.Box.Y+h.Box.Height))
             HintText.Text+="  ·  다른 항목과 겹침";
-        PlaybackHint.Text=playback!=null ? "무음 시험 중" : SampleCount.SelectedIndex switch
+        if(playback==null) PlaybackHint.Text=Mode switch
         {
-            3=>"상한을 넘긴 뒤 남는 알림",
-            0=>"빈 위치만 표시",
-            _=>UseLegacy ? "기존 카드  ·  무음 시험" : "무음 시험"
+            PreviewMode.Overflow=>"상한보다 1개 더 재생 · 무음",
+            PreviewMode.Empty=>"빈 위치만 표시",
+            PreviewMode.One=>"그룹별 1개 · 무음",
+            _=>"버프·디버프 순차 재생 · 무음"
         };
     }
 }
