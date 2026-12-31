@@ -2,11 +2,11 @@
 
 ![MabiSense 아이콘과 로고](recovered/preview/icons.png)
 
-Windows 게임 창의 일부를 별도 오버레이로 표시하는 WPF 앱입니다. v0.10.1에서는 상단 **버프·디버프** 탭에서 등록한 내 버프와 보스 디버프 아이콘을 찾아 적용이나 해제 시점에 알립니다. 마비노기 보스 이름과 체력을 함께 읽고 감지한 보스에 맞춰 던전과 관문을 전환합니다. 보스별로 각 패턴의 알람 여부와 소리, 화면 안내 문구를 설정할 수 있습니다. 체력 영역은 프로필의 모든 던전에서 공유합니다. 원하는 던전의 알람을 켜 두면 연결된 게임 창에서 체력을 감지하고, 남은 체력이 패턴 기준에 0.1%p를 더한 값 이하로 2회 연속 확인될 때 행동 안내와 알람음을 출력합니다.
+Windows 게임 창의 일부를 별도 오버레이로 표시하는 WPF 앱입니다. v0.10.2에서는 상단 **버프·디버프** 탭에서 내 버프 116개와 보스 디버프 후보 39개를 검색해 등록할 수 있습니다. 등록한 아이콘을 찾아 적용이나 해제 시점에 알립니다. 마비노기 보스 이름과 체력을 함께 읽고 감지한 보스에 맞춰 던전과 관문을 전환합니다. 보스별로 각 패턴의 알람 여부와 소리, 화면 안내 문구를 설정할 수 있습니다. 체력 영역은 프로필의 모든 던전에서 공유합니다. 원하는 던전의 알람을 켜 두면 연결된 게임 창에서 체력을 감지하고, 남은 체력이 패턴 기준에 0.1%p를 더한 값 이하로 2회 연속 확인될 때 행동 안내와 알람음을 출력합니다.
 
 ## 시작하기
 
-- [내 버프와 보스 디버프 설정](README_v0.10.md) · [아이콘 등록 설정 화면](recovered/preview/buff-settings.png) · [해제 알림 예시](recovered/preview/buff-notice.png)
+- [내 버프와 보스 디버프 설정](README_v0.10.md) · [버프 아이콘 검색](recovered/preview/buff-library.png) · [디버프 검색](recovered/preview/debuff-catalog.png) · [해제 알림 예시](recovered/preview/buff-notice.png)
 - [보스 체력 감지 시작하기](README_v0.9.md) · [알람음과 정렬](README_v0.8.md) · [영역 지정](README_v0.7.md) · [빌드 및 검증 방법](DEVELOPMENT.md)
 - [앱 프로젝트](recovered/source/GameOverlayCapture.csproj)와 [Windows 동작 검사](recovered/tests/Checks.csproj)
 - [대표 색상과 환경설정](recovered/preview/settings.png) · [전투 알람 화면](recovered/preview/glenn.png) · [알람음 설정](recovered/preview/dungeon-sounds.png) · [드롭 위치 미리보기](recovered/preview/reorder.png) · [영역 지정](recovered/preview/picker.png)
