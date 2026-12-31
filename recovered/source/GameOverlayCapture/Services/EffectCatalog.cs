@@ -30,6 +30,51 @@ internal static class EffectCatalog
     private static readonly Lazy<CatalogEffect[]> entries = new(Load);
     internal static IReadOnlyList<CatalogEffect> All => entries.Value;
 
+    // Keep the most commonly requested effects first. The same in-game picture
+    // must map to a single rule, including when a player has renamed it.
+    private static readonly Lazy<EffectRule[]> selfDefaults=new(()=>Defaults(false,
+        [192,193,680,511,177,63,1150,435,1040,1186,1225,645,406,407,408,59]));
+    private static readonly Lazy<EffectRule[]> bossDefaults=new(()=>Defaults(true,
+        [1164,1165,1166,392,912,211,1138,1026]));
+
+    private static EffectRule[] Defaults(bool boss,int[] ids)
+    {
+        var entries=All.Where(e=>e.Boss==boss).ToDictionary(e=>e.Id);
+        var selection=ids.Select(id=>entries[id]);
+        if(!boss) selection=selection.Concat(All.Where(e=>!e.Boss && e.Category=="아르카나"));
+        var rules=new List<EffectRule>();
+        foreach(var e in selection)
+        {
+            if(rules.Any(r=>EffectScan.SameIcon(r,e.Rule))) continue;
+            string name=e.Id switch
+            {
+                406=>"라데카 · 브레스/비전/마이트",
+                1040=>"대 축복의 코르플레 나팔",
+                392=>"미르·케라우노스 방어/보호 감소",
+                912=>"야옹 · 방어/보호 감소",
+                211=>"본드래곤 · 방어/보호 감소",
+                793=>"파이어 엘레멘탈 부여 / 전투의 의지",
+                801=>"구원의 메아리 / 전장의 함성",
+                1224=>"흐름 / 격류",
+                _=>e.Name
+            };
+            rules.Add(e.Rule with {Name=name});
+        }
+        return rules.ToArray();
+    }
+
+    internal static void AddDefaults(EffectGroup group,bool boss)
+    {
+        var defaults=(boss ? bossDefaults : selfDefaults).Value;
+        foreach(var rule in defaults)
+        {
+            if(group.Rules.Count>=EffectGroup.MaxRules) break;
+            if(group.Rules.Any(r=>r.Name.Replace(" ","")==rule.Name.Replace(" ","") ||
+                EffectScan.SameIcon(r,rule))) continue;
+            group.Rules.Add(rule with {Pixels=rule.Pixels.ToArray()});
+        }
+    }
+
     internal static EffectTiming Recommend(EffectRule rule,bool boss)
     {
         string name=rule.Name.Replace(" ","");

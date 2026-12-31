@@ -72,6 +72,7 @@ public partial class EffectPanel : UserControl
 
     private void OpenGroup()
     {
+        FilterBox.Clear();
         RuleScroll.ScrollToTop();
         Add.Content=boss?"＋ 디버프 추가":"＋ 버프 추가";
         Heading.Text=boss?"보스 디버프":"내 버프";
@@ -100,11 +101,34 @@ public partial class EffectPanel : UserControl
         ShowGroup(DebuffStatus,settings.Debuffs);
         Enable.IsChecked=Group.Enabled;
         rows=Group.Rules.Select(r=>new Row(r,SoundName(r))).ToArray();
-        Rows.ItemsSource=rows;
-        Count.Text=rows.Length==24 ? "24개 (최대)" : $"{rows.Length}개";
-        Empty.Visibility=rows.Length==0 ? Visibility.Visible:Visibility.Collapsed;
-        Step.Text="아직 등록한 효과가 없습니다";
+        FilterRows();
         UpdateTarget();
+    }
+
+    private void FilterChanged(object sender,TextChangedEventArgs e)
+    {
+        if(settings==null) return;
+        FilterRows();
+        RuleScroll.ScrollToTop();
+    }
+
+    private void FilterRows()
+    {
+        string key=FilterBox.Text.Replace(" ","");
+        FilterPrompt.Visibility=key.Length==0 ? Visibility.Visible : Visibility.Collapsed;
+        var visible=rows;
+        if(key.Length>0)
+        {
+            var matches=EffectCatalog.All.Where(e=>e.Boss==boss && e.Matches(key)).ToArray();
+            visible=rows.Where(r=>r.Rule.Name.Replace(" ","").Contains(key,StringComparison.OrdinalIgnoreCase) ||
+                matches.Any(e=>EffectScan.SameIcon(r.Rule,e.Rule))).ToArray();
+        }
+        Rows.ItemsSource=visible;
+        Count.Text=key.Length>0 ? $"{visible.Length}/{rows.Length}개" :
+            rows.Length==EffectGroup.MaxRules ? $"{rows.Length}개 (최대)" : $"{rows.Length}개";
+        Empty.Visibility=visible.Length==0 ? Visibility.Visible:Visibility.Collapsed;
+        Step.Text=key.Length>0 ? "검색 결과가 없습니다" : "아직 등록한 효과가 없습니다";
+        EmptyHint.Text=key.Length>0 ? "다른 이름으로 검색하거나 검색어를 지워 보세요." : "효과 이름을 검색하거나 게임 화면에서 직접 캡처하세요.";
     }
 
     internal void SetSounds(List<AlertSound> list)
@@ -134,8 +158,8 @@ public partial class EffectPanel : UserControl
         AreaText.ToolTip=area==null?null:$"X {area.Box.X}   Y {area.Box.Y}";
         bool ready=target!=null && !minimized && NativeMethods.GetClientRect(target.Handle,out var client) &&
             area!=null && area.Width==client.Width && area.Height==client.Height;
-        Add.IsEnabled=rows.Length<24;
-        CaptureIcon.IsEnabled=ready && !needHealth && rows.Length<24;
+        Add.IsEnabled=rows.Length<EffectGroup.MaxRules;
+        CaptureIcon.IsEnabled=ready && !needHealth && rows.Length<EffectGroup.MaxRules;
         Monitor.Text=target==null?"대상 창 연결 대기":minimized?"창 복원 대기":needHealth?"이름과 체력이 있는 바 전체를 선택하세요":
             area==null?"목록 전체를 지정하세요":!ready?"창 크기가 다릅니다. 영역을 다시 지정하세요.":
             !Group.Enabled?"알람 꺼짐":!Group.Active?"켜진 아이콘 없음":
@@ -175,13 +199,13 @@ public partial class EffectPanel : UserControl
         if(picker.SelectedArea is not {} area) return;
         if(!area.Valid) { Feedback.Text="목록의 테두리에 맞춰 더 작은 영역을 선택하세요.";return; }
         Group.Area=area;
-        Feedback.Text=Group.Rules.Count==0 ? "영역을 저장했습니다. 아이콘을 등록하면 감지를 시작합니다." : Tip;
+        Feedback.Text=Group.Rules.Count==0 ? "영역을 저장했습니다. 감지할 효과를 추가하세요." : Group.Enabled ? Tip : "영역을 저장했습니다. 상단 스위치로 감지를 켜세요.";
         SaveChanges();
     }
 
     private void Register(object sender,RoutedEventArgs e)
     {
-        if(Group.Rules.Count>=24) return;
+        if(Group.Rules.Count>=EffectGroup.MaxRules) return;
         var group=Group;
         try
         {
@@ -195,7 +219,7 @@ public partial class EffectPanel : UserControl
 
     private void CaptureEffect(object sender,RoutedEventArgs e)
     {
-        if(!CaptureIcon.IsEnabled || host.GameTarget is not {} target || Area is not {} area || rows.Length>=24) return;
+        if(!CaptureIcon.IsEnabled || host.GameTarget is not {} target || Area is not {} area || rows.Length>=EffectGroup.MaxRules) return;
         var picker=Main.PickEffect(target,Heading.Text,area);
         if(picker.SelectedIcon is not {} icon) return;
         int w=icon.PixelWidth,h=icon.PixelHeight;
@@ -239,6 +263,7 @@ public partial class EffectPanel : UserControl
             {
                 if(group.Rules.Count==0 && edited.Alert.Enabled) group.Enabled=true;
                 group.Rules.Add(edited);
+                FilterBox.Clear();
             }
             else group.Rules[group.Rules.IndexOf(rule)]=edited;
             Feedback.Text=Area==null ? "감지를 시작하려면 상단에서 영역을 지정하세요." : group.Enabled?Tip:"상단 스위치로 감지를 켜세요.";

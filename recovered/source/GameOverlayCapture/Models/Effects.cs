@@ -56,6 +56,8 @@ public sealed record EffectRule(string Name,int Width,int Height,byte[] Pixels,
 
 public sealed class EffectGroup
 {
+    internal const int MaxRules=96;
+    public bool DefaultsAdded {get;set;}
     public bool Enabled {get;set;}
     public EffectArea? Area {get;set;}
     public List<EffectRule> Rules {get;set;}=[];
@@ -63,7 +65,7 @@ public sealed class EffectGroup
     internal void Normalize(bool boss)
     {
         Rules??=[];
-        if(Rules.Count>24 || Rules.Any(r=>r==null || !r.Valid) || Area is {Valid:false})
+        if(Rules.Count>MaxRules || Rules.Any(r=>r==null || !r.Valid) || Area is {Valid:false})
             throw new System.IO.InvalidDataException("등록된 버프 또는 디버프 영역과 아이콘을 확인하세요.");
         // Migrate legacy loss defaults once. Never override explicit selections or legacy gain rules.
         for(int i=0;i<Rules.Count;i++)
@@ -71,6 +73,11 @@ public sealed class EffectGroup
             var rule=Rules[i];
             if(rule.Timing==null)
                 Rules[i]=rule with { Timing=rule.OnGain ? EffectTiming.Gain : Services.EffectCatalog.Recommend(rule,boss) };
+        }
+        if(!DefaultsAdded)
+        {
+            Services.EffectCatalog.AddDefaults(this,boss);
+            DefaultsAdded=true;
         }
     }
 }

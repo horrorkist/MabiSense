@@ -26,7 +26,20 @@ public sealed class GameProfile
 {
     public string Name { get; set; } = "기본";
     public string GamePath { get; set; } = "";
-    public AlertSettings Alerts { get; set; } = new();
+    private AlertSettings? alerts;
+    public AlertSettings Alerts
+    {
+        get
+        {
+            if(alerts==null)
+            {
+                alerts=new();
+                alerts.Normalize();
+            }
+            return alerts;
+        }
+        set=>alerts=value;
+    }
     public List<Layer> Layers { get; set; } = [];
     [JsonIgnore] public IEnumerable<Layer> All => Layers.SelectMany(l => l.Members.Prepend(l));
     public override string ToString() => Name;

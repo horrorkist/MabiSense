@@ -67,6 +67,7 @@ internal sealed class EffectScan
 {
     private sealed record Band(bool Boss,EffectArea Area,EffectRule[] Rules);
     private readonly List<Band> bands=[];
+    private readonly HashSet<EffectRule> framedBuffs=[];
     private readonly Dictionary<EffectRule,EffectRule[]> enlarged=[];
     internal bool HasWork=>bands.Count>0;
     internal bool NeedsBoss=>bands.Any(b=>b.Boss);
@@ -78,6 +79,10 @@ internal sealed class EffectScan
             {
                 var rules=group.Rules.Where(r=>r.Alert.Enabled).ToArray();
                 bands.Add(new(boss,area,rules));
+                if(!boss)
+                    foreach(var rule in rules)
+                        if(rule.When==EffectTiming.Expiry && rule.Width==16 && rule.Height==16 &&
+                           HasFrame(rule.Pixels,0)) framedBuffs.Add(rule);
                 // Only the compact boss strip may show enlarged versions of the 16px icons.
                 if(boss && area.Box.Height<=80)
                     foreach(var rule in rules.Where(r=>r.Width==16 && r.Height==16))
@@ -99,6 +104,8 @@ internal sealed class EffectScan
             string? identity=band.Boss ? hp.BossName : "self";
             string? reason=band.Boss && (hp.Percent is null or <=0 || identity==null) ? "보스 확인 대기" :
                 !Visible(area,pixels,stride,client) ? "영역 확인 대기" : null;
+            var frames=!band.Boss && reason==null && framedBuffs.Count>0
+                ? BuffFrames(area,pixels,stride,client,token) : null;
             foreach(var rule in band.Rules)
             {
                 if(reason!=null || rule.Width>area.Width || rule.Height>area.Height)
@@ -106,7 +113,20 @@ internal sealed class EffectScan
                     results.Add(new(rule,band.Boss,identity,null,0,reason??"영역이 작음"));
                     continue;
                 }
-                int score=Match(area,rule,pixels,stride,client,token,out var position);
+                int score;
+                Int32Rect position;
+                if(frames!=null && framedBuffs.Contains(rule))
+                {
+                    score=0;
+                    position=default;
+                    foreach(var frame in frames)
+                    {
+                        int candidate=Match(frame,rule,pixels,stride,client,token,out var location);
+                        if(candidate>score) {score=candidate;position=location;}
+                        if(score==100) break;
+                    }
+                }
+                else score=Match(area,rule,pixels,stride,client,token,out position);
                 if(score<PresentScore && enlarged.TryGetValue(rule,out var variants))
                 {
                     foreach(var variant in variants)
@@ -123,6 +143,30 @@ internal sealed class EffectScan
             }
         }
         return results.ToArray();
+    }
+
+    // The native 16px buff icons have a common alternating gold/dark top edge.
+    // Locate it once per frame instead of rescanning the whole panel for each
+    // timed effect. Toggle and custom unframed rules retain full-area matching.
+    private static bool HasFrame(byte[] p,int at)
+    {
+        int red=at+2;
+        return Math.Abs(p[red+4]-173)<=28 && Math.Abs(p[red+8]-82)<=28 &&
+               Math.Abs(p[red+16]-181)<=28 && Math.Abs(p[red+40]-181)<=28 &&
+               Math.Abs(p[red+52]-74)<=28 && Math.Abs(p[red+56]-173)<=28;
+    }
+
+    private static List<RectData> BuffFrames(RectData box,byte[] p,int stride,Int32Rect client,CancellationToken token)
+    {
+        var candidates=new List<RectData>();
+        for(int y=box.Y;y<=box.Y+box.Height-16;y++)
+        {
+            token.ThrowIfCancellationRequested();
+            int at=((y+client.Y)*stride+box.X+client.X)*4;
+            for(int x=box.X;x<=box.X+box.Width-16;x++,at+=4)
+                if(HasFrame(p,at)) candidates.Add(new(x,y,16,16));
+        }
+        return candidates;
     }
 
     // Build comparison templates once per capture session for point and linear filtering.

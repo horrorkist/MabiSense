@@ -59,7 +59,11 @@
      <Button Name="Add" Content="＋ 버프 추가" Click="Register" Style="{StaticResource Primary}" DockPanel.Dock="Right" ToolTip="이름 또는 상태 번호로 검색"/>
      <Button Name="CaptureIcon" Content="직접 캡처" Click="CaptureEffect" DockPanel.Dock="Right" Margin="0,0,6,0" ToolTip="지정한 게임 영역에서 아이콘 한 개를 선택합니다."/>
      <TextBlock Text="효과 목록" Style="{StaticResource Title}" DockPanel.Dock="Left"/>
-     <TextBlock Name="Count" Foreground="{DynamicResource Muted}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+     <TextBlock Name="Count" Foreground="{DynamicResource Muted}" Margin="10,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+     <Grid Margin="16,0,14,0">
+      <TextBox Name="FilterBox" TextChanged="FilterChanged" AutomationProperties.Name="등록된 효과 검색"/>
+      <TextBlock Name="FilterPrompt" Text="이름, 줄임말 또는 분류 검색" Margin="10,0" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" IsHitTestVisible="False"/>
+     </Grid>
     </DockPanel>
     <TextBlock Name="Feedback" DockPanel.Dock="Bottom" Margin="0,9,0,0" Style="{StaticResource Hint}" TextTrimming="CharacterEllipsis"/>
     <Separator DockPanel.Dock="Top" Margin="0,10,0,8"/>
@@ -86,7 +90,7 @@
      </ScrollViewer>
      <StackPanel Name="Empty" VerticalAlignment="Center" IsHitTestVisible="False">
       <TextBlock Name="Step" HorizontalAlignment="Center" FontSize="15" FontWeight="Bold"/>
-      <TextBlock Text="효과 이름을 검색하거나 게임 화면에서 직접 캡처하세요." HorizontalAlignment="Center" Style="{StaticResource Hint}" Margin="0,7,0,0"/>
+      <TextBlock Name="EmptyHint" Text="효과 이름을 검색하거나 게임 화면에서 직접 캡처하세요." HorizontalAlignment="Center" Style="{StaticResource Hint}" Margin="0,7,0,0"/>
      </StackPanel>
     </Grid>
    </DockPanel>

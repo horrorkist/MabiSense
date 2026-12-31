@@ -44,7 +44,7 @@ internal static class EffectChecks
     internal static void Logic()
     {
         var catalog=EffectCatalog.All;
-        Check(catalog.Count(e=>!e.Boss)==138 && catalog.Count(e=>e.Boss)==47 &&
+        Check(catalog.Count(e=>!e.Boss)==138 && catalog.Count(e=>e.Boss)==48 &&
             catalog.Select(e=>e.Id).Distinct().Count()==catalog.Count && catalog.All(e=>e.Rule.Valid && e.Icon.IsFrozen),
             "packaged KR status names and 16px icons");
         Check(catalog.Where(e=>e.Boss && e.Matches("잿빛 연막술")).Select(e=>e.Id).SequenceEqual(new[]{1164,1165,351})
@@ -60,8 +60,30 @@ internal static class EffectChecks
         old.Buffs.Rules.Add(Icon(177) with {Timing=null,OnGain=true});
         old.Buffs.Rules.Add(Icon(680) with {Timing=EffectTiming.Loss});
         old.Normalize();
-        Check(old.Buffs.Rules.Select(r=>r.When).SequenceEqual(new[]{EffectTiming.Both,EffectTiming.Gain,EffectTiming.Loss}),
+        Check(old.Buffs.Rules.Take(3).Select(r=>r.When).SequenceEqual(new[]{EffectTiming.Both,EffectTiming.Gain,EffectTiming.Loss}),
             "migrate legacy defaults while keeping explicit conditions");
+        var fresh=new GameProfile().Alerts;
+        var buffs=fresh.Buffs.Rules;
+        var debuffs=fresh.Debuffs.Rules;
+        bool Included(int id)=> (catalog.Single(e=>e.Id==id).Boss?debuffs:buffs)
+            .Count(r=>EffectScan.SameIcon(r,Icon(id)))==1;
+        Check(new[]{192,193,680,511,177,63,1150,435,1040,1186,1225,645,406,407,408,59,1164,1165,1166,392,504,912,913,211,1138,1026}.All(Included)
+            && catalog.Where(e=>e.Category=="아르카나").All(e=>Included(e.Id)) &&
+            buffs.Concat(debuffs).All(r=>r.Valid && r.Alert.Enabled && r.When==(r.Name=="마나실드"?EffectTiming.Both:EffectTiming.Expiry)),
+            $"unique default effects ({buffs.Count} buffs, {debuffs.Count} debuffs) including Hanged Man");
+        Check(catalog.Single(e=>e.Id==1026).Matches("매달린남자") && Icon(1026).Name.Contains("공통"),"shared card shown by name");
+        var migrated=new AlertSettings();
+        var mine=Icon(192) with {Name="내 비바체",Alert=new(false,"tone/2","직접 지정"),Timing=EffectTiming.Gain};
+        migrated.Buffs.Rules.Add(mine);
+        migrated.Buffs.Enabled=true;
+        migrated.Normalize();
+        Check(migrated.Buffs.Enabled && migrated.Buffs.Rules.First()==mine && migrated.Buffs.Rules.Count==buffs.Count &&
+            !migrated.Debuffs.Enabled && migrated.Debuffs.Rules.Count==debuffs.Count,"preserve renamed, disabled and customized existing rules");
+        migrated.Buffs.Rules.Clear();
+        migrated.Debuffs.Rules.RemoveAt(0);
+        var copy=ProfileService.Copy(migrated);
+        copy.Normalize();
+        Check(copy.Buffs.Rules.Count==0 && copy.Debuffs.Rules.Count==debuffs.Count-1,"saved deletions do not resurrect");
         var rule=new EffectRule("테스트",16,16,new byte[1024],new());
         var tracker=new EffectTracker();
         long clock=0;
@@ -126,6 +148,16 @@ internal static class EffectChecks
             settings.Buffs.Area=new(new(445,778,300,360),width,height);
             settings.Buffs.Enabled=settings.Debuffs.Enabled=true;
             EffectRule Timed(int id)=>EffectCatalog.All.Single(e=>e.Id==id).Rule with {Timing=EffectTiming.Expiry};
+            var defaults=new GameProfile().Alerts;
+            defaults.Health=settings.Health;
+            defaults.Buffs.Area=settings.Buffs.Area;
+            defaults.Buffs.Enabled=defaults.Debuffs.Enabled=true;
+            var allScan=new EffectScan(defaults,width,height);
+            var watch=Stopwatch.StartNew();
+            var all=allScan.Read(pixels,width,new(0,0,width,height),new(null,"",100,"",0,"고목의 페타크"),default);
+            Console.WriteLine($"Default scan {all.Length} rules in {watch.ElapsedMilliseconds}ms");
+            Check(new[]{177,435,1150,1164,1165,1166,392,912,1138}.All(id=>all.Any(s=>s.Present==true && EffectScan.SameIcon(s.Rule,Timed(id)))) &&
+                all.Single(s=>EffectScan.SameIcon(s.Rule,Timed(1026))).Present==false,"full defaults find expected effects without false Hanged Man");
             settings.Buffs.Rules=new[]{177,612,1150,435}.Select(Timed).ToList();
             settings.Debuffs.Rules=new[]{1164,1165,1166,392,426,912,1094,1138}.Select(Timed).ToList();
             var scan2=new EffectScan(settings,width,height);
@@ -141,6 +173,12 @@ internal static class EffectChecks
             var changed=Frame();
             Check(changed[4].Seconds==30 && !changed[4].MinutesOnly && changed[5].Seconds==240,
                 "synthetic 30s under first icon doesn't leak to neighboring 4M");
+            var card=Timed(1026);
+            for(int y=0;y<16;y++) Array.Copy(card.Pixels,y*64,pixels,((1772+y)*width+1654)*4,64);
+            var simulated=allScan.Read(pixels,width,new(0,0,width,height),new(null,"",100,"",0,"고목의 페타크"),default);
+            Check(simulated.Single(s=>EffectScan.SameIcon(s.Rule,card)).Seconds==30 &&
+                simulated.Single(s=>EffectScan.SameIcon(s.Rule,Timed(1164))).Present==false,
+                "synthetic Hanged Man card uses its own red 30s countdown");
             return;
         }
         var suggested=EffectRegion.Refine(image,new(435,768,320,284));
@@ -338,6 +376,20 @@ internal static class EffectChecks
             Check(panel.Volume.Value==0,"shared alarm volume from combat");
             Check(panel.IsVisible && panel.Pick.IsEnabled,"buff page shares overlay target");
             Check(panel.Add.IsEnabled && !panel.CaptureIcon.IsEnabled,"catalog before region selection");
+            Check(panel.Rows.Items.Count==profile.Buffs.Rules.Count && panel.Rows.Items.Count>24,"default buffs visible before capture");
+            snapshot(main,"default-buffs");
+            panel.FilterBox.Text="라데카";pump();
+            Check(panel.Rows.Items.Count==1,"shared Ladeca buff rule");
+            panel.FilterBox.Text="아르카나";pump();
+            Check(panel.Rows.Items.Count>20,"arcana filter");
+            panel.DebuffPage.IsSelected=true; pump();
+            Check(panel.Rows.Items.Count==8,"default debuffs visible before capture");
+            snapshot(main,"default-debuffs");
+            panel.FilterBox.Text="매달린남자";pump();
+            Check(panel.Rows.Items.Count==1,"find shared card in active list");
+            profile.Buffs.Rules.Clear();
+            profile.Debuffs.Rules.Clear();
+            panel.BuffPage.IsSelected=true; pump();
             FromCatalog("마나 실드",59,"buff-catalog");
             Check(profile.Buffs.Area==null && profile.Buffs.Rules.Single().Name=="마나실드" && profile.Buffs.Rules[0].When==EffectTiming.Both,"register before capture");
             FromCatalog("#676",676,null,true);
