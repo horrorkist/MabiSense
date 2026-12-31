@@ -71,7 +71,7 @@ internal sealed class EffectScan
     private readonly Dictionary<EffectRule,EffectRule[]> enlarged=[];
     private readonly RectData? gauge;
     internal bool HasWork=>bands.Count>0 || gauge!=null;
-    internal bool? ReadTuairim(byte[] pixels,int stride,Int32Rect client)=>
+    internal int? ReadTuairim(byte[] pixels,int stride,Int32Rect client)=>
         gauge==null ? null : TuairimGauge.Read(pixels,stride,client,gauge);
     internal bool NeedsBoss=>bands.Any(b=>b.Boss);
     internal EffectScan(AlertSettings settings,int width,int height)

@@ -15,6 +15,7 @@ public sealed class AlertSettings
     public EffectGroup Debuffs {get;set;}=new();
     internal EffectArea? DebuffArea=>Debuffs.Area??EffectArea.Above(Health);
     public bool ShowMissingDebuffs {get;set;}=true;
+    public int TuairimThreshold {get;set;}=90;
     public bool TuairimEnabled {get;set;}
     public EffectArea? TuairimArea {get;set;}
     public string TuairimSound {get;set;}="tone/1";
@@ -45,6 +46,7 @@ public sealed class AlertSettings
     {
         Volume = Math.Clamp(Volume, 0, 100);
         Patterns ??= new();
+        TuairimThreshold=Math.Clamp(TuairimThreshold,1,99);
         if(TuairimArea is {} gauge && !TuairimGauge.Valid(gauge))
             throw new System.IO.InvalidDataException("투아림 감지 영역을 확인하세요.");
         if(string.IsNullOrWhiteSpace(TuairimSound)) TuairimSound="tone/1";

@@ -26,8 +26,8 @@ internal sealed partial class NoticePresenter
         Show(game,hwnd,"combat",DisplaySettings.RuleKey(stage,pattern),demo,sampledAt,
             style=>NoticeVisual.ForBoss(style,stage,pattern,demo,bossName));
 
-    internal void PresentBoost(GameProfile game,nint hwnd,bool demo) =>
-        Show(game,hwnd,"boost","boost",demo,null,style=>NoticeVisual.ForBoost(style!,demo));
+    internal void PresentBoost(GameProfile game,nint hwnd,int percent,bool demo) =>
+        Show(game,hwnd,"boost","boost",demo,null,style=>NoticeVisual.ForBoost(style!,percent,demo));
 
     internal void PresentEffect(GameProfile game,nint hwnd,EffectRule rule,bool debuff,bool demo,
         string? remaining=null,long? sampledAt=null) =>

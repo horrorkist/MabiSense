@@ -35,6 +35,8 @@ public partial class EffectPanel
         loadingBoost=true;
         try
         {
+            BoostThreshold.Value=settings.TuairimThreshold;
+            BoostNumber.Text=settings.TuairimThreshold.ToString();
             var list=new List<AlertSound>{new(PatternAlert.Silent,"무음","")};
             list.AddRange(sounds);
             var selected=list.FirstOrDefault(s=>s.Id.Equals(settings.TuairimSound,StringComparison.OrdinalIgnoreCase));
@@ -54,6 +56,34 @@ public partial class EffectPanel
         BoostRegion.Text=settings.TuairimArea is {} area ? $"직접 지정  ·  {area.Box.Width} × {area.Box.Height} px":"기본 위치  ·  도르카 아래";
         BoostReading.Text=!settings.TuairimEnabled ? "알람 꺼짐" : target==null ? "대상 창 연결 대기" :
             !ready ? "게임 창 복원 대기" : !host.Running ? "감지 대기" : boostState;
+    }
+
+    private void ChangeThreshold(object sender,RoutedPropertyChangedEventArgs<double> e)
+    {
+        if(loadingBoost || settings==null) return;
+        int value=Math.Clamp((int)Math.Round(e.NewValue),1,99);
+        BoostNumber.Text=value.ToString();
+        if(settings.TuairimThreshold==value) return;
+        settings.TuairimThreshold=value;
+        boostTracker.Interrupt();
+        BoostFeedback.Text="";
+        changed();
+    }
+
+    private void CommitThreshold(object sender,RoutedEventArgs e)
+    {
+        if(settings==null) return;
+        if(int.TryParse(BoostNumber.Text,out var value))
+            BoostThreshold.Value=Math.Clamp(value,1,99);
+        BoostNumber.Text=settings.TuairimThreshold.ToString();
+    }
+
+    private void ThresholdKey(object sender,System.Windows.Input.KeyEventArgs e)
+    {
+        if(e.Key!=System.Windows.Input.Key.Enter) return;
+        CommitThreshold(sender,e);
+        BoostNumber.SelectAll();
+        e.Handled=true;
     }
 
     private void ChooseBoostSound(object sender,SelectionChangedEventArgs e)
@@ -102,26 +132,30 @@ public partial class EffectPanel
             boostTarget=target.Handle;
             boostTracker=new();
         }
-        boostState=reading.TuairimFull switch
+        var value=reading.TuairimPercent;
+        boostState=value switch
         {
-            true=>"100%  ·  충전 완료", false=>"게이지 확인  ·  충전 중", _=>"수치 확인 대기  ·  숫자와 %가 보이는지 확인하세요."
+            100=>"100%  ·  충전 완료",
+            int n=>$"{n}%  ·  충전 중",
+            _=>"수치 확인 대기  ·  숫자와 %가 보이는지 확인하세요."
         };
         if(boost && IsVisible) BoostReading.Text=boostState;
-        if(boostTracker.Observe(reading.TuairimFull,reading.SampledAt??Environment.TickCount64))
-            NotifyBoost(target.Handle,false);
+        if(boostTracker.Observe(value,settings.TuairimThreshold,reading.SampledAt??Environment.TickCount64)
+            && value is int percent)
+            NotifyBoost(target.Handle,percent,false);
     }
 
     private void TestBoost(object sender,RoutedEventArgs e)
     {
         var target=host.GameTarget;
         NotifyBoost(target!=null && DisplayGeometry.TryClient(target.Handle,out _) && NativeMethods.IsWindowVisible(target.Handle)
-            ? target.Handle : new WindowInteropHelper(Main).Handle,true);
+            ? target.Handle : new WindowInteropHelper(Main).Handle,settings.TuairimThreshold,true);
     }
 
-    private void NotifyBoost(nint hwnd,bool demo)
+    private void NotifyBoost(nint hwnd,int percent,bool demo)
     {
-        host.Notices.PresentBoost(host.DisplayProfile,hwnd,demo);
-        BoostFeedback.Text=demo?"시험 알림을 보냈습니다.":$"{DateTime.Now:HH:mm:ss}  ·  투아림 부스트";
+        host.Notices.PresentBoost(host.DisplayProfile,hwnd,percent,demo);
+        BoostFeedback.Text=demo?$"투아림 {percent}% 알림 미리보기":$"{DateTime.Now:HH:mm:ss}  ·  투아림 {percent}%";
         if(settings.Volume==0 || settings.TuairimSound==PatternAlert.Silent) return;
         try
         {

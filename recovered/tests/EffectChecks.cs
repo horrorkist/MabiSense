@@ -41,14 +41,61 @@ internal static class EffectChecks
                 Math.Abs(x-8)+Math.Abs(y-8)<8?0x159EEC:0x163658;
     }
 
+    // Draw independent anti-aliased numerals over light and dark scenes.
+    // Use a fixed outlined percent sign so this also checks digit spacing.
+    private static void GaugeDigits()
+    {
+        const int w=64,h=22;
+        var image=new byte[w*h*4];
+        using var raster=new System.Drawing.Bitmap(80,22);
+        using var dc=System.Drawing.Graphics.FromImage(raster);
+        using var font=new System.Drawing.Font("Malgun Gothic",12,System.Drawing.GraphicsUnit.Pixel);
+        dc.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        dc.Clear(System.Drawing.Color.Black);
+        using var format=System.Drawing.StringFormat.GenericTypographic;
+        for(int d=0;d<10;d++)
+            dc.DrawString(d.ToString(),font,System.Drawing.Brushes.White,d*8,0,format);
+        int top=Enumerable.Range(0,22).First(y=>Enumerable.Range(0,7).Any(x=>raster.GetPixel(x,y).G>100));
+        foreach(byte background in new byte[]{45,220})
+        for(int value=0;value<=100;value++)
+        {
+            Array.Fill(image,background);
+            void Dot(int x,int y,int light)=>Array.Fill(image,(byte)light,((y+5)*w+x)*4,3);
+            string[] suffix=["8743479733689","8479738487599","5684954594899","3773863956989","3684957833479",
+                "4489749479847","5743387594865","6886594683774","8883954594865","8856848479837","8863379843478"];
+            for(int y=0;y<11;y++) for(int x=0;x<13;x++) Dot(35+x,y,(suffix[y][x]-'0')*28);
+            int left=35;
+            foreach(char c in value.ToString().Reverse())
+            {
+                left-=7;
+                double Ink(int x,int y)=>x is <0 or >6 || y is <1 or >9 ? 0 :
+                    raster.GetPixel((c-'0')*8+x,top+y-1).G/255d;
+                for(int y=0;y<11;y++) for(int x=0;x<7;x++)
+                {
+                    double edge=0;
+                    for(int dy=-1;dy<=1;dy++) for(int dx=-1;dx<=1;dx++) edge=Math.Max(edge,Ink(x+dx,y+dy));
+                    double ink=Ink(x,y);
+                    Dot(left+x,y,(int)(255*ink+(1-ink)*(70*edge+background*(1-edge))));
+                }
+            }
+            int? read=TuairimGauge.Read(image,w,new(0,0,w,h),new(0,0,w,h));
+            if(read!=value) throw new Exception($"Boost {value}% on {background} read as {read}%");
+        }
+        Console.WriteLine("PASS boost 0–100% over light and dark backgrounds");
+    }
+
     internal static void Logic()
     {
+        GaugeDigits();
         var charge=new TuairimTracker();
-        Check(!charge.Observe(true,0) && charge.Observe(true,200) && !charge.Observe(true,400) &&
-            !charge.Observe(null,600) && !charge.Observe(true,800) && !charge.Observe(true,1000),
-            "two full frames trigger once, no duplicate after occlusion");
-        Check(!charge.Observe(false,1200) && !charge.Observe(false,1400) && !charge.Observe(false,1600) &&
-            !charge.Observe(true,1800) && charge.Observe(true,2000),"rearm after confirmed charge drop");
+        Check(!charge.Observe(89,90,0) && !charge.Observe(90,90,200) && charge.Observe(91,90,400) &&
+            !charge.Observe(null,90,600) && !charge.Observe(92,90,800) && !charge.Observe(93,90,1000),
+            "confirm threshold before full, no duplicate after occlusion");
+        Check(!charge.Observe(10,90,1200) && !charge.Observe(11,90,1400) && !charge.Observe(12,90,1600) &&
+            !charge.Observe(90,90,1800) && charge.Observe(90,90,2000),"rearm after confirmed charge drop");
+        var late=new TuairimTracker();
+        Check(!late.Observe(99,99,0) && !late.Observe(100,99,200) && !late.Observe(100,99,400) &&
+            !late.Observe(99,99,600) && !late.Observe(99,99,800),"no late alarm on full or falling gauge");
         var chargeOnly=new EffectScan(new(){TuairimEnabled=true},960,540);
         Check(chargeOnly.HasWork && !chargeOnly.NeedsBoss && chargeOnly.ReadTuairim(new byte[960*540*4],960,new(0,0,960,540))==null &&
             TuairimGauge.Region(new(new(450,240,100,32),960,540),1160,640)==new RectData(550,290,100,32),
@@ -210,8 +257,8 @@ internal static class EffectChecks
         image.CopyPixels(pixels,width*4,0);
         var settings=new AlertSettings();
         var gauge=new EffectScan(new(){TuairimEnabled=true},width,height);
-        var full=gauge.ReadTuairim(pixels,width,new(0,0,width,height));
-        Check(full==(width==3840),"Tuairim reference "+width+" result="+full);
+        var percent=gauge.ReadTuairim(pixels,width,new(0,0,width,height));
+        Check(percent==(width==3840?100:90),"Tuairim reference "+width+" result="+percent);
         var bar=BossBarDetector.Find(image,new(1500,height-265,840,200),default).First();
         RectData Box(Int32Rect r)=>new(r.X,r.Y,r.Width,r.Height);
         settings.Health=new(Box(bar.Hp),width,height,Box(bar.Label));
@@ -480,10 +527,17 @@ internal static class EffectChecks
             }
             SetBoost(true);
             Wait(()=>tabs.Boss.Running && panel.BoostReading.Text.Contains("수치 확인"),"gauge-only window capture");
+            Check(panel.BoostThreshold.Value==90 && profile.TuairimThreshold==90,"default boost alert at 90%");
+            panel.BoostNumber.Text="85";
+            panel.BoostNumber.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));
+            Check(profile.TuairimThreshold==85 && panel.BoostThreshold.Value==85,"type a custom alert threshold");
+            panel.BoostThreshold.Value=95;
+            Check(profile.TuairimThreshold==95 && panel.BoostNumber.Text=="95","slider updates boost threshold");
             snapshot(main,"tuairim");
-            panel.Receive(new(null,"",null,"",0,SampledAt:Environment.TickCount64+1000,Effects:[],TuairimFull:true),target);
-            panel.Receive(new(null,"",null,"",0,SampledAt:Environment.TickCount64+1200,Effects:[],TuairimFull:true),target);
-            Check(ActiveNotice("투아림 부스트"),"gauge event reaches its own notice");
+            panel.Receive(new(null,"",null,"",0,SampledAt:Environment.TickCount64+1000,Effects:[],TuairimPercent:95),target);
+            panel.Receive(new(null,"",null,"",0,SampledAt:Environment.TickCount64+1200,Effects:[],TuairimPercent:96),target);
+            Check(ActiveNotice("투아림 부스트") && Application.Current.Windows.OfType<BossNotice>()
+                .Any(n=>n.IsVisible && n.Hp.Text=="96%" && n.ActionText.Text.Contains("4%")),"live percent on boost preview");
             SetBoost(false);
             panel.BuffPage.IsSelected=true;pump();
             panel.FilterBox.Text="라데카";pump();

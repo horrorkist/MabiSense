@@ -253,9 +253,9 @@ internal partial class LayoutEditorWindow
             choices.First(c=>c.Key=="missing"));
     }
 
-    private static NoticeVisual Example(string key,int i,NoticeStyle? style)
+    private NoticeVisual Example(string key,int i,NoticeStyle? style)
     {
-        if(key=="boost") return NoticeVisual.ForBoost(style!);
+        if(key=="boost") return NoticeVisual.ForBoost(style!,profile.Alerts.TuairimThreshold);
         if(key=="combat")
         {
             var stage=BossPresets.Stages.First(s=>s.Id=="g-w2");

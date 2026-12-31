@@ -18,7 +18,7 @@ using Windows.Media.Ocr;
 namespace GameOverlayCapture.Services;
 
 internal sealed record BossReading(BitmapSource? Image, string Raw, decimal? Percent, string Note, long Elapsed,
-    string? BossName=null,BitmapSource? NameImage=null,long? SampledAt=null, EffectSample[]? Effects=null,bool? TuairimFull=null);
+    string? BossName=null,BitmapSource? NameImage=null,long? SampledAt=null, EffectSample[]? Effects=null,int? TuairimPercent=null);
 
 internal sealed record BossCapture(Target Target, RectData Hp, int Width, int Height, RectData? NameArea=null)
 {
@@ -124,7 +124,7 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
                 : new BossReading(null,"",null,"아이콘 감지 중",0);
             if(Scan?.HasWork==true)
                 reading=reading with {Effects=Scan.Read(pixels,size.Width,client,reading,token),
-                    TuairimFull=Scan.ReadTuairim(pixels,size.Width,client)};
+                    TuairimPercent=Scan.ReadTuairim(pixels,size.Width,client)};
             token.ThrowIfCancellationRequested();
             if (WindowReady()) await report(reading with {Elapsed=timer.ElapsedMilliseconds,SampledAt=since});
             else if (once) throw new InvalidOperationException("게임 창을 복원하세요.");

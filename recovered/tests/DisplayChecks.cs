@@ -293,12 +293,13 @@ internal static class DisplayChecks
         hud.Items["boost"]=hud.Get("boost") with {Place=new(Y:105)};
         hud.ApplyTo(hudProfile,true);
         hudProfile.Alerts.TuairimEnabled=true;
+        hudProfile.Alerts.TuairimThreshold=87;
         hudProfile.Alerts.TuairimArea=new(new(450,240,100,32),960,540);
         var hudFile=Path.Combine(folder,"hud.json");
         ProfileService.Export(hudProfile,hudFile);
         var savedHud=new ProfileService(folder,1).ReadProfile(hudFile);
         Check(savedHud.Display is {Items.Count:0,Missing.Columns:5,Missing.CellSize:44,Boost.Place.Y:105} &&
-            savedHud.Alerts.TuairimEnabled && savedHud.Alerts.TuairimArea==hudProfile.Alerts.TuairimArea,
+            savedHud.Alerts.TuairimEnabled && savedHud.Alerts.TuairimThreshold==87 && savedHud.Alerts.TuairimArea==hudProfile.Alerts.TuairimArea,
             "HUD placements and gauge crop round trip without changing classic alerts");
         var folder2=Path.Combine(folder,"draft-profile");
         var main=new MainWindow(folder2,false);

@@ -77,7 +77,7 @@
        <CheckBox Name="BoostEnable" DockPanel.Dock="Right" Style="{StaticResource Toggle}" Click="ToggleBoost" AutomationProperties.Name="투아림 알람"/>
        <TextBlock Text="투아림 부스트" Style="{StaticResource Title}"/>
       </DockPanel>
-      <TextBlock Style="{StaticResource Hint}" Margin="0,7,0,14" Text="도르카 아래에 100%가 두 번 연속 보이면 한 번 알립니다. 보스나 버프 목록이 없어도 동작합니다." TextWrapping="Wrap"/>
+      <TextBlock Style="{StaticResource Hint}" Margin="0,7,0,14" Text="도르카 아래의 게이지가 설정한 수치 이상이 되면 완충 전에 한 번 알립니다." TextWrapping="Wrap"/>
       <Border CornerRadius="9" Background="{DynamicResource PanelDark}" Padding="14">
        <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -98,8 +98,16 @@
      <StackPanel>
       <TextBlock Text="알림 설정" Style="{StaticResource Title}" Margin="0,0,0,14"/>
       <DockPanel>
-       <Button DockPanel.Dock="Right" Name="BoostTest" Content="시험" Click="TestBoost" Margin="8,0,0,0" Style="{StaticResource Primary}"/>
-       <TextBlock Text="알람음" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,20,0"/>
+       <TextBlock Text="알림 기준" FontWeight="SemiBold" VerticalAlignment="Center" Width="57" Margin="0,0,20,0"/>
+       <TextBlock DockPanel.Dock="Right" Text="%" VerticalAlignment="Center" FontWeight="Bold" Margin="4,0,2,0"/>
+       <TextBox DockPanel.Dock="Right" Name="BoostNumber" Width="52" MaxLength="3" TextAlignment="Center" Margin="12,0,0,0"
+           AutomationProperties.Name="투아림 알림 기준 퍼센트" ToolTip="1~99 사이의 수치를 입력하고 Enter로 적용하세요." LostFocus="CommitThreshold" KeyDown="ThresholdKey"/>
+       <Slider Name="BoostThreshold" Minimum="1" Maximum="99" Value="90" TickFrequency="1" IsSnapToTickEnabled="True"
+           SmallChange="1" LargeChange="5" VerticalAlignment="Center" AutomationProperties.Name="투아림 알림 기준" ValueChanged="ChangeThreshold"/>
+      </DockPanel>
+      <DockPanel Margin="0,12,0,0">
+       <Button DockPanel.Dock="Right" Name="BoostTest" Content="▶" Width="40" ToolTip="투아림 알림 미리보기" AutomationProperties.Name="투아림 알림 재생" Click="TestBoost" Margin="8,0,0,0" Style="{StaticResource Primary}"/>
+       <TextBlock Text="알람음" FontWeight="SemiBold" VerticalAlignment="Center" Width="57" Margin="0,0,20,0"/>
        <ComboBox Name="BoostSound" DisplayMemberPath="Title" SelectedValuePath="Id" SelectionChanged="ChooseBoostSound" AutomationProperties.Name="투아림 알람음"/>
       </DockPanel>
       <Separator Margin="0,14"/>
@@ -160,7 +168,7 @@
         <Border Padding="6,8" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Divider}">
          <DockPanel>
           <Button DockPanel.Dock="Right" Content="삭제" Padding="8,6" Margin="5,0,0,0" Foreground="#A53740" VerticalAlignment="Center" Click="Delete"/>
-          <Button DockPanel.Dock="Right" Content="시험" Padding="8,6" Margin="5,0,0,0" VerticalAlignment="Center" Click="Test"/>
+          <Button DockPanel.Dock="Right" Content="▶" Width="34" ToolTip="알림 미리보기" AutomationProperties.Name="{Binding Rule.Name,StringFormat={}{0} 알림 재생}" Padding="8,6" Margin="5,0,0,0" VerticalAlignment="Center" Click="Test"/>
           <Button DockPanel.Dock="Right" Content="설정" Padding="10,6" Margin="6,0,0,0" Foreground="{DynamicResource AccentText}" Background="{DynamicResource Selection}" VerticalAlignment="Center" Click="Edit"/>
           <CheckBox VerticalAlignment="Center" Style="{StaticResource Toggle}" IsChecked="{Binding Rule.Alert.Enabled,Mode=OneWay}" Click="ToggleRule" AutomationProperties.Name="{Binding Rule.Name}"/>
           <Image Source="{Binding Rule.Icon}" Width="32" Height="32" Margin="13,0,10,0" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
