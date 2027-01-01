@@ -34,7 +34,7 @@ public partial class AlertPanel : UserControl
     {
         InitializeComponent();
         Boss.DungeonDetected+=FollowDungeon;
-        Category.ItemsSource = new[] { "전체", "내 알람음", "기본 신호음", "비교 음원" };
+        Category.ItemsSource = new[] { "전체", "내 알람음", "기본 신호음", "알람음 라이브러리" };
         Category.SelectedIndex = 0;
         IsVisibleChanged += (_,_) => { if (IsVisible) RefreshSounds(); else Stop(); };
         preview.Finished += error => ShowStatus(error == null ? null : "재생 실패 · " + error.Message);

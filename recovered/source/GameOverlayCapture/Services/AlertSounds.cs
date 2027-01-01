@@ -9,11 +9,13 @@ using NAudio.Wave.SampleProviders;
 
 namespace GameOverlayCapture.Services;
 
-internal sealed record AlertSound(string Id, string Title, string Source, string? FilePath = null)
+internal sealed record AlertSound(string Id, string Title, string Source, string? FilePath = null, string? Resource = null)
 {
     public override string ToString()=>Title;
-    public string Format => FilePath == null ? "기본" : Path.GetExtension(FilePath)[1..].ToUpperInvariant();
-    public string Detail => FilePath ?? Title;
+    public string Format => Resource!=null ? "OGG" : FilePath == null ? "기본" : Path.GetExtension(FilePath)[1..].ToUpperInvariant();
+    public string Detail => FilePath ?? (Resource!=null ? "내장 · "+Id["library/".Length..] : Title);
+    internal Stream OpenResource()=>typeof(AlertSound).Assembly.GetManifestResourceStream(Resource!)
+        ?? throw new InvalidDataException("내장 알람음을 찾을 수 없습니다.");
 }
 
 internal sealed class SoundCatalog(string directory, string comparisonDirectory)
@@ -44,6 +46,19 @@ internal sealed class SoundCatalog(string directory, string comparisonDirectory)
 
     private static bool Supported(string file) => Path.GetExtension(file).ToLowerInvariant() is ".ogg" or ".wav" or ".mp3";
 
+    private const string AudioPrefix="MabiSense.Audio/";
+    internal static IReadOnlyList<AlertSound> Bundled { get; }=typeof(SoundCatalog).Assembly.GetManifestResourceNames()
+        .Where(name=>name.Replace('\\','/').StartsWith(AudioPrefix,StringComparison.Ordinal))
+        .Select(name=>Describe(name[AudioPrefix.Length..].Replace('\\','/'),"library","DBM",null,name))
+        .OrderBy(sound=>sound.Id,StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private static AlertSound Describe(string name,string key,string category,string? file,string? resource=null)
+    {
+        string? folder=Path.GetDirectoryName(name);
+        string source=string.IsNullOrEmpty(folder) ? category : category+"  /  "+Path.GetFileName(folder);
+        return new(key+"/"+name,Path.GetFileNameWithoutExtension(name),source,file,resource);
+    }
+
     public List<AlertSound> Scan()
     {
         List<AlertSound> sounds = [
@@ -52,7 +67,13 @@ internal sealed class SoundCatalog(string directory, string comparisonDirectory)
             new("tone/3", "낮은 신호", "MabiSense")
         ];
         AddFiles(Folder, "local", "내 알람음");
+        int start=sounds.Count;
         AddFiles(comparisonDirectory, "library", "DBM");
+        // Retain saved library IDs and prefer existing loose files. The v0.16.0
+        // updater accepts exactly six loose OGGs and cannot install extra paths.
+        var seen=sounds.Skip(start).Select(s=>s.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        sounds.AddRange(Bundled.Where(s=>seen.Add(s.Id)));
+        sounds.Sort(start,sounds.Count-start,Comparer<AlertSound>.Create((a,b)=>StringComparer.OrdinalIgnoreCase.Compare(a.Id,b.Id)));
         return sounds;
 
         void AddFiles(string root, string key, string category)
@@ -63,9 +84,7 @@ internal sealed class SoundCatalog(string directory, string comparisonDirectory)
             foreach (string file in Directory.EnumerateFiles(root, "*", options).Where(Supported).Order(StringComparer.OrdinalIgnoreCase))
             {
                 string name = Path.GetRelativePath(root, file).Replace('\\', '/');
-                string? folder = Path.GetDirectoryName(name);
-                string source = string.IsNullOrEmpty(folder) ? category : category + "  /  " + Path.GetFileName(folder);
-                sounds.Add(new(key + "/" + name, Path.GetFileNameWithoutExtension(file), source, file));
+                sounds.Add(Describe(name,key,category,file));
             }
         }
     }
@@ -98,6 +117,13 @@ internal sealed class AlertPreview : IDisposable
     internal static ISampleProvider Open(AlertSound sound, out WaveStream? stream)
     {
         stream = null;
+        if(sound.Resource!=null)
+        {
+            var input=sound.OpenResource();
+            try { stream=new VorbisWaveReader(input,true); }
+            catch { input.Dispose(); throw; }
+            return stream.ToSampleProvider();
+        }
         if (sound.FilePath is not string path)
         {
             var (frequency, length) = sound.Id switch {

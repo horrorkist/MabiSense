@@ -33,6 +33,8 @@
     <EmbeddedResource Include="assets/conditions.tsv" LogicalName="MabiSense.Conditions.tsv" />
     <EmbeddedResource Include="assets/conditions/*.png" LogicalName="MabiSense.Conditions.%(Filename).png" />
     <EmbeddedResource Include="../../design/boss-hp-presets.json" LogicalName="MabiSense.BossPresets.json" />
+    <EmbeddedResource Include="../../DBM_Alerts/**/*.ogg" WithCulture="false"
+                      LogicalName="MabiSense.Audio/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- Keep the display version stable while distinguishing repeated release builds. -->
   <Target Name="EmbedReleaseBuild" BeforeTargets="CoreCompile"

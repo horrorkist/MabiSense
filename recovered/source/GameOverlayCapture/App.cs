@@ -35,6 +35,13 @@ public partial class App : Application
                 test.UpdateLayout();
                 if (!test.Alerts.IsVisible || test.Alerts.Dungeons.Items.Count != 3 || test.Alerts.Sounds.Items.Count < 3)
                     throw new InvalidOperationException("Alarm controls failed to load.");
+                var library=test.Alerts.Sounds.Items.OfType<Services.AlertSound>().Where(s=>s.Id.StartsWith("library/")).ToArray();
+                if(Services.SoundCatalog.Bundled.Count!=144 || library.Length<144)
+                    throw new InvalidOperationException("Incomplete audio library.");
+                var safe=library.Single(s=>s.Id=="library/AddOns/DBM-VEM/safenow.ogg");
+                var voice=Services.AlertPreview.Open(safe,out var audio);
+                using(audio)
+                    if(voice.Read(new float[4096],0,4096)==0) throw new InvalidOperationException("Missing voice.");
                 var tone = (Services.AlertSound)test.Alerts.Sounds.Items[0];
                 var signal = Services.AlertPreview.Open(tone, out var reader);
                 using (reader)

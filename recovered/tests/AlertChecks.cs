@@ -219,7 +219,7 @@ static class AlertChecks
         var overrides=store.ReadProfile(old).Alerts;
         Require(overrides.Glenn.Sound=="tone/2" && overrides.Bri.Sound=="local/사용자.wav" &&
             overrides.Tala.Sound=="tone/3","preserve custom combat sounds including reselected legacy tone");
-        var builtins=entries.Where(s=>s.FilePath==null).ToList();
+        var builtins=entries.Where(s=>s.Id.StartsWith("tone/")).ToList();
         Require(SoundCatalog.FindCombat(SoundCatalog.CombatId,builtins)?.Id=="tone/1" &&
             SoundCatalog.FindCombat("local/missing.wav",builtins)==null,"only missing combat default falls back");
         Console.WriteLine("PASS BigWigs Alarm defaults, migration, overrides and fallback");
@@ -237,7 +237,7 @@ static class AlertChecks
             {
                 float[] data = new float[4096];
                 Require(samples.Read(data,0,data.Length)>0, "decode "+sound.Id);
-                if (sound.FilePath == null) Require(data.Any(x=>Math.Abs(x)>.02), "audible built-in tone");
+                if (sound.Id.StartsWith("tone/")) Require(data.Any(x=>Math.Abs(x)>.02), "audible built-in tone");
                 decoded++;
             }
         }

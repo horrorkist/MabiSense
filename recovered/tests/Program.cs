@@ -90,13 +90,27 @@ static class Program
                 DisplayChecks.Run(dir,Snapshot,Pump);
                 return 0;
             }
-            if(args is ["--release-sounds",var release])
+            if(args is ["--release-sounds",var release,..])
             {
                 var sounds=new SoundCatalog(Path.Combine(release,"Sounds"),Path.Combine(release,"DBM_Alerts")).Scan();
-                foreach(string id in new[]{SoundCatalog.CombatId,SoundCatalog.BuffId,SoundCatalog.DebuffId,
-                    SoundCatalog.TuairimId,"library/AddOns/BigWigs/Alert.ogg",SoundCatalog.ChargeId})
+                var library=sounds.Where(s=>s.Id.StartsWith("library/")).ToDictionary(s=>s.Id,StringComparer.OrdinalIgnoreCase);
+                var bundled=SoundCatalog.Bundled.ToDictionary(s=>s.Id,StringComparer.OrdinalIgnoreCase);
+                Check(library.Count==144 && bundled.Count==144 && library.Values.Count(s=>s.FilePath!=null)==6,
+                    "144 distinct library IDs including six loose overrides");
+                Check(library["library/AddOns/DBM-VEM/safenow.ogg"].Resource!=null,"saved safenow ID resolves to bundled audio");
+                if(args.Length==3)
                 {
-                    var sound=sounds.Single(s=>s.Id==id);
+                    var hashes=File.ReadLines(args[2]).ToDictionary(line=>"library/"+line[66..],line=>line[..64]);
+                    Check(hashes.Count==bundled.Count,"complete source catalog");
+                    foreach(var (id,sound) in bundled)
+                    {
+                        using var input=sound.OpenResource();
+                        if(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(input))!=hashes[id])
+                            throw new InvalidDataException("Bundled hash mismatch: "+id);
+                    }
+                }
+                foreach(var sound in library.Values)
+                {
                     var signal=AlertPreview.Open(sound,out var reader);
                     using(reader)
                     {
@@ -105,7 +119,7 @@ static class Program
                         bool audible=false;
                         while((read=signal.Read(buffer,0,buffer.Length))>0)
                             audible|=buffer.Take(read).Any(x=>Math.Abs(x)>.001f);
-                        Check(audible,"packaged audio "+id);
+                        Check(audible,"packaged audio "+sound.Id);
                     }
                 }
                 return 0;

@@ -1,6 +1,6 @@
 # End-to-end smoke test on a disposable Windows runner, with an isolated older
 # build and ephemeral key. Never reconfigure the app being published.
-param([Parameter(Mandatory=$true)][string]$Archive)
+param([Parameter(Mandatory=$true)][string]$Archive,[string]$PreviousSource='recovered/source')
 $ErrorActionPreference='Stop'
 if($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'){throw 'Requires a GitHub-hosted Windows runner'}
 $artifacts=Split-Path -Parent $Archive
@@ -15,7 +15,8 @@ New-Item -ItemType Directory -Path $source,"$work/design","$www/latest/download"
 Copy-Item "$artifacts/update.json" "$www/latest/download/"
 Copy-Item $Archive "$www/download/$tag/"
 Copy-Item design/boss-hp-presets.json "$work/design/"
-Get-ChildItem recovered/source | Where-Object { $_.Name -notin 'bin','obj' } | Copy-Item -Recurse -Destination $source
+Copy-Item DBM_Alerts "$work/DBM_Alerts" -Recurse
+Get-ChildItem $PreviousSource | Where-Object { $_.Name -notin 'bin','obj' } | Copy-Item -Recurse -Destination $source
 $client="$source/GameOverlayCapture/Services/UpdateRelease.cs"
 $code=[IO.File]::ReadAllText($client).Replace('https://github.com/horrorkist/MabiSense/releases/','http://127.0.0.1:18670/')
 $code=$code -replace 'private const string PublicKey="[^"]+";',('private const string PublicKey="'+$public+'";')

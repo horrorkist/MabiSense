@@ -1,4 +1,4 @@
-# Package an existing win-x64 single-file publish. Do not copy the entire sound library.
+# All OGGs are embedded. Preserve the v0.16.0 installer file list for older clients.
 param(
     [Parameter(Mandatory=$true)][string] $Executable,
     [Parameter(Mandatory=$true)][string] $Checks,
@@ -43,18 +43,25 @@ $guide=Get-Content -LiteralPath "$PSScriptRoot/README.ko.txt" -Encoding UTF8 -Ra
 $guide.Replace('@VERSION@',$version).Replace('@RUNTIME@',$runtimeVersion).Replace('@DESKTOP@',$desktopVersion).Replace('@SDK@',$sdkVersion) | Set-Content -LiteralPath "$dist/README.txt" -Encoding UTF8
 
 $catalog=Import-Csv "$root/DBM_Alerts/all-sounds.csv" -Encoding UTF8
-$audio=@('BigWigs/Alarm','BigWigs/Info','BigWigs/Long','BigWigs/Alert','NSRT/Debuff','NSRT/Charge')
-$credits=foreach($sound in $audio){
-    $file="AddOns/$sound.ogg"
-    $entry=@($catalog | Where-Object { $_.file -ceq $file })
+if($catalog.Count -ne 144 -or ($catalog.file | Sort-Object -Unique).Count -ne $catalog.Count){throw 'Incomplete or duplicate sound catalog'}
+$loose=@('AddOns/BigWigs/Alarm.ogg','AddOns/BigWigs/Info.ogg','AddOns/BigWigs/Long.ogg','AddOns/BigWigs/Alert.ogg','AddOns/NSRT/Debuff.ogg','AddOns/NSRT/Charge.ogg')
+$credits=foreach($entry in $catalog){
+    $file=$entry.file
     $src=Join-Path $root "DBM_Alerts/$file"
-    if($entry.Count -ne 1 -or (Get-FileHash -LiteralPath $src).Hash -ne $entry[0].sha256){throw "Incorrect audio: $file"}
-    $destFile=Join-Path $dist "DBM_Alerts/$file"
-    New-Item -ItemType Directory -Path (Split-Path -Parent $destFile) -Force | Out-Null
-    Copy-Item -LiteralPath $src -Destination $destFile
-    "$file   $($entry[0].source)"
+    if((Get-FileHash -LiteralPath $src).Hash -ne $entry.sha256){throw "Incorrect audio: $file"}
+    if($loose -ccontains $file){
+        $destFile=Join-Path $dist "DBM_Alerts/$file"
+        New-Item -ItemType Directory -Path (Split-Path -Parent $destFile) -Force | Out-Null
+        Copy-Item -LiteralPath $src -Destination $destFile
+    }
+    "$file   $($entry.source)   $($entry.also)"
 }
 $credits | Set-Content -LiteralPath "$notices/AUDIO-SOURCES.txt" -Encoding UTF8
+$licenses=Get-ChildItem -LiteralPath "$root/DBM_Alerts" -File -Recurse | Where-Object { $_.Extension -eq '.txt' -or $_.Name -eq 'LICENSE' }
+foreach($license in ($licenses | Sort-Object FullName)){
+    $heading=$license.FullName.Substring("$root/DBM_Alerts/".Length).Replace('\','/')
+    "`n--- $heading ---`n"+(Get-Content -LiteralPath $license.FullName -Raw -Encoding UTF8) | Add-Content -LiteralPath "$notices/AUDIO-SOURCES.txt" -Encoding UTF8
+}
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($dist,$zip,[IO.Compression.CompressionLevel]::Optimal,$true)
@@ -62,12 +69,13 @@ $proof=Join-Path $folder 'verification'
 [IO.Compression.ZipFile]::ExtractToDirectory($zip,$proof)
 $unpacked=Join-Path $proof $base
 $files=Get-ChildItem -LiteralPath $unpacked -File -Recurse -Force
-if($files.Count -ne (7+$audio.Count)){throw 'Unexpected file count'}
+if($files.Count -ne (7+$loose.Count)){throw 'Unexpected file count'}
 foreach($f in $files){
     $rel=$f.FullName.Substring($unpacked.Length+1)
     if((Get-FileHash -LiteralPath $f.FullName).Hash -ne (Get-FileHash -LiteralPath (Join-Path $dist $rel)).Hash){throw $rel}
 }
-& $check --release-sounds $unpacked
+$catalog | ForEach-Object { "$($_.sha256)  $($_.file)" } | Set-Content -LiteralPath "$folder/audio.sha256" -Encoding UTF8
+& $check --release-sounds $unpacked "$folder/audio.sha256"
 if($LASTEXITCODE -ne 0){throw 'Audio check failed'}
 $process=Start-Process -FilePath "$unpacked/MabiSense.exe" -WorkingDirectory $unpacked -WindowStyle Hidden -ArgumentList '--check-ui' -Wait -PassThru
 if($process.ExitCode -ne 0){throw 'UI check failed'}
