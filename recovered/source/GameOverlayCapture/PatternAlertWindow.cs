@@ -74,10 +74,12 @@ public partial class PatternAlertWindow : Window
     private bool ReadCustomPattern()
     {
         if(pattern?.CustomId is not string id || customStage==null || customSettings==null) return true;
-        string text=CustomHp.Text.Trim().TrimEnd('%','％').Trim().Replace(',','.');
+        string text=CustomHp.Text.Trim().Replace(',','.');
+        if(text.EndsWith('%') || text.EndsWith('％')) text=text[..^1].TrimEnd();
+        int point=text.IndexOf('.');
         string? error=null;
         if(!decimal.TryParse(text,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var hp) ||
-           !CustomPattern.ValidHp(hp))
+           !CustomPattern.ValidHp(hp) || (point>=0 && text.Length>point+3))
             error="체력은 0.01~100 사이로 소수 둘째 자리까지 입력하세요.";
         else if(customSettings.HasThreshold(customStage,hp,id))
             error=$"{hp:0.##}% 알람이 이미 있습니다. 다른 체력을 입력하세요.";

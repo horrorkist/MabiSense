@@ -34,7 +34,7 @@ internal static class CustomPatternChecks
                     dialog.CustomHp.Text=hp;
                     dialog.Apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 }
-                foreach(var invalid in new[]{"","0","100.01","1.234",stage.Events[0].Hp.ToString()})
+                foreach(var invalid in new[]{"","0","100.01","1.234","44.00001","55%%",stage.Events[0].Hp.ToString()})
                 {
                     Apply(invalid);
                     Require(dialog.IsVisible && dialog.CustomResult==null && dialog.Status.Text.Length>0,

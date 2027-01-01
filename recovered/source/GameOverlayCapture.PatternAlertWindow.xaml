@@ -17,7 +17,7 @@
      <TextBlock Name="Location" Foreground="{DynamicResource OnDark}" FontSize="12" TextWrapping="Wrap"/>
      <DockPanel Name="CustomFields" Visibility="Collapsed" Margin="0,7,0,0">
       <TextBlock Text="체력" VerticalAlignment="Center" Foreground="{DynamicResource OnDark}" Margin="0,0,7,0"/>
-      <TextBox Name="CustomHp" Width="74" MaxLength="7" AutomationProperties.Name="기준 체력" Foreground="{DynamicResource Ink}" ToolTip="0.01~100 사이의 값을 입력하세요. 소수 둘째 자리까지 지원합니다."/>
+      <TextBox Name="CustomHp" Width="74" AutomationProperties.Name="기준 체력" Foreground="{DynamicResource Ink}" ToolTip="0.01~100 사이의 값을 입력하세요. 소수 둘째 자리까지 지원합니다."/>
       <TextBlock Text="%" VerticalAlignment="Center" Foreground="{DynamicResource OnDark}" Margin="5,0,14,0"/>
       <TextBlock Text="이름" VerticalAlignment="Center" Foreground="{DynamicResource OnDark}" Margin="0,0,7,0"/>
       <TextBox Name="CustomName" MaxLength="24" AutomationProperties.Name="패턴 이름" Foreground="{DynamicResource Ink}"/>
