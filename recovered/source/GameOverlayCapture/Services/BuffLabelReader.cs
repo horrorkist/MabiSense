@@ -64,6 +64,8 @@ internal sealed class BuffLabelReader
         int left=icon.X+icon.Width, top=icon.Y+icon.Height/2-8;
         int width=Math.Min(232,area.X+area.Width-left);
         if(width<10 || top<area.Y || top+16>area.Y+area.Height) return null;
+        // Each bit in one column comes from the same X on a different BGRA row.
+        int rowBytes=stride*4;
         Span<char> mask=stackalloc char[width];
         int first=-1,last=-1;
         for(int x=0;x<width;x++)
@@ -71,7 +73,7 @@ internal sealed class BuffLabelReader
             int bits=0,at=((client.Y+top)*stride+client.X+left+x)*4;
             // Split vertical stems in 마 and 나 are only 163–181 even
             // when the rest of the name is white. Disabled rows stay below 128.
-            for(int y=0;y<16;y++,at+=4)
+            for(int y=0;y<16;y++,at+=rowBytes)
                 if(p[at]>=150 && p[at+1]>=150 && p[at+2]>=150) bits|=1<<y;
             mask[x]=(char)bits;
             if(bits!=0)
