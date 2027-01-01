@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -49,6 +48,8 @@ internal sealed class UpdateService(MainWindow window)
         Cleanup(stage);
     }
 
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("SingleFile","IL3000",
+        Justification="An empty assembly location is the intentional guard against updating unpackaged development builds.")]
     private async void Check(bool manual)
     {
         if(busy) return;

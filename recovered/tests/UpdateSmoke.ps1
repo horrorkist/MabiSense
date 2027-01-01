@@ -1,0 +1,48 @@
+# End-to-end smoke test on a disposable Windows runner, with an isolated older
+# build and ephemeral key. Never reconfigure the app being published.
+param([Parameter(Mandatory=$true)][string]$Archive)
+$ErrorActionPreference='Stop'
+if($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows'){throw 'Requires a GitHub-hosted Windows runner'}
+$artifacts=Split-Path -Parent $Archive
+$public=[Convert]::ToBase64String([IO.File]::ReadAllBytes("$artifacts/trial.pub"))
+$manifest=Get-Content "$artifacts/update.json" -Raw | ConvertFrom-Json
+$work=Join-Path $env:RUNNER_TEMP ('ms-upgrade-'+[Guid]::NewGuid().ToString('N'))
+$source="$work/recovered/source"
+$install=Join-Path $work 'portable install'
+$www="$work/fixture"
+$tag="v$($manifest.Version)-build.$($manifest.Build)"
+New-Item -ItemType Directory -Path $source,"$work/design","$www/latest/download","$www/download/$tag" -Force | Out-Null
+Copy-Item "$artifacts/update.json" "$www/latest/download/"
+Copy-Item $Archive "$www/download/$tag/"
+Copy-Item design/boss-hp-presets.json "$work/design/"
+Get-ChildItem recovered/source | Where-Object { $_.Name -notin 'bin','obj' } | Copy-Item -Recurse -Destination $source
+$client="$source/GameOverlayCapture/Services/UpdateRelease.cs"
+$code=[IO.File]::ReadAllText($client).Replace('https://github.com/horrorkist/MabiSense/releases/','http://127.0.0.1:18670/')
+$code=$code -replace 'private const string PublicKey="[^"]+";',('private const string PublicKey="'+$public+'";')
+[IO.File]::WriteAllText($client,$code)
+$env:GITHUB_RUN_NUMBER='0'
+dotnet publish "$source/GameOverlayCapture.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -o $install
+if($LASTEXITCODE -ne 0){throw 'Fixture build failed'}
+$exe="$install\MabiSense.exe"
+$expected=(Get-FileHash .dev-verify/publish/MabiSense.exe).Hash
+if((Get-FileHash $exe).Hash -eq $expected){throw 'Missing previous build'}
+$server=Start-Process python -ArgumentList '-u','-m','http.server','18670','--bind','127.0.0.1' -WindowStyle Hidden -WorkingDirectory $www -PassThru -RedirectStandardError "$work/http.log"
+try {
+    Invoke-WebRequest http://127.0.0.1:18670/latest/download/update.json -MaximumRetryCount 3 -RetryIntervalSec 1 | Out-Null
+    $old=Start-Process $exe -ArgumentList '--minimized' -WindowStyle Hidden -PassThru -WorkingDirectory $install
+    if(!$old.WaitForExit(50000)){throw 'Old application did not hand off'}
+    for($i=0;$i -lt 60;$i++){
+        Start-Sleep -Milliseconds 500
+        $new=Get-Process -Name MabiSense -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.Id -ne $old.Id }
+        if($new -and (Get-FileHash $exe).Hash -eq $expected -and !(Get-ChildItem $install -Directory -Filter '.mabisense-update-*')){
+            Write-Output 'PASS background download, same-version build update, helper handoff, restart and cleanup'
+            return
+        }
+    }
+    throw 'Updated build did not restart cleanly'
+} finally {
+    Get-Content "$work/http.log"
+    Get-ChildItem $install -Force | Select-Object Name,Length
+    if(!$server.HasExited){$server.Kill()}
+    Get-Process -Name MabiSense -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($install+'\') } | Stop-Process -Force
+}
