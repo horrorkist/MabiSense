@@ -1,6 +1,9 @@
 using System;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using GameOverlayCapture.Native;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using GameOverlayCapture;
@@ -104,41 +107,70 @@ internal static class SkillCooldownChecks
     private static void CheckHighlights()
     {
         var first=new Layer {ReadyBorder=true,WindowRect=new(-150,70,50,50)};
-        var outer=CaptureLayout.WindowBounds(first,first.WindowRect);
-        var destination=CaptureLayout.Destinations(first).Single();
-        Check(outer==new RectData(-155,65,60,60) && destination==new RectData(5,5,50,50),
-            "standalone window grows outside the original 50px icon");
+        var outer=CaptureLayout.Bounds(first);
+        var destination=CaptureLayout.Tiles(first).Single();
+        Check(outer==first.WindowRect && destination==new RectData(0,0,50,50),
+            "standalone window and thumbnail retain original dimensions");
         var group=new Layer {IsGroup=true,Columns=2,CellSize=50,Gap=0,Members=[first,new(),new()]};
-        var cells=CaptureLayout.Destinations(group);
+        var cells=CaptureLayout.Tiles(group);
         var bounds=CaptureLayout.Bounds(group);
-        Check(bounds.Width==120 && bounds.Height==120 && cells[0]==destination &&
-            cells[1]==new RectData(65,5,50,50) && cells[2]==new RectData(35,65,50,50),
-            "zero-gap group keeps icon size and centered last row with separate gutters");
+        Check(bounds.Width==100 && bounds.Height==100 && cells[0]==destination &&
+            cells[1]==new RectData(50,0,50,50) && cells[2]==new RectData(25,50,50,50),
+            "zero-gap group keeps original bounds, touching tiles and centered last row");
         var frames=new System.Collections.Generic.List<byte[]>();
         foreach(var style in Enum.GetValues<ReadyStyle>())
         {
             first.HighlightStyle=style;
             first.Highlighted=true;
-            Check(CaptureLayout.Destinations(first).Single()==destination && CaptureLayout.WindowBounds(first,first.WindowRect)==outer &&
-                CaptureLayout.Destinations(group).SequenceEqual(cells) && CaptureLayout.Bounds(group)==bounds,
+            Check(CaptureLayout.Tiles(first).Single()==destination && CaptureLayout.Bounds(first)==outer &&
+                CaptureLayout.Tiles(group).SequenceEqual(cells) && CaptureLayout.Bounds(group)==bounds,
                 style+" never changes DWM geometry");
             first.Highlighted=false;
-            var glow=new SkillGlow(style,5,true);
+            var glow=new Canvas();
+            SkillGlow.Add(glow,style,new(5,5,50,50),true,1);
             glow.Measure(new(60,60));
             glow.Arrange(new(0,0,60,60));
             var image=new RenderTargetBitmap(60,60,96,96,PixelFormats.Pbgra32);
             image.Render(glow);
             var pixels=new byte[60*60*4];
             image.CopyPixels(pixels,240,0);
-            Check(pixels[4*(30*60+30)+3]==0 && pixels.Any(b=>b!=0) && !frames.Any(f=>f.SequenceEqual(pixels)),
-                style+" renders a distinct static border with a transparent center");
+            bool inside=true;
+            for(int y=0;y<60;y++)
+            for(int x=0;x<60;x++)
+                if((x<5 || x>=55 || y<5 || y>=55) && pixels[4*(y*60+x)+3]!=0) inside=false;
+            Check(inside && pixels[4*(30*60+30)+3]==0 && pixels.Any(b=>b!=0) && !frames.Any(f=>f.SequenceEqual(pixels)),
+                style+" draws only inside the icon and keeps the center transparent");
             frames.Add(pixels);
         }
-        group.Gap=16;
-        Check(CaptureLayout.Tile(group,1).X-CaptureLayout.Tile(group,0).X==66,"larger existing gap is reused");
-        first.ReadyBorder=false;
-        Check(CaptureLayout.WindowBounds(first,first.WindowRect)==first.WindowRect &&
-            CaptureLayout.Bounds(group).Width==116,"disabled styles preserve legacy geometry");
+        foreach(int gap in new[]{0,1,3,16})
+        {
+            group.Gap=gap;
+            first.ReadyBorder=false;
+            var original=CaptureLayout.Tiles(group);
+            var originalBounds=CaptureLayout.Bounds(group);
+            first.ReadyBorder=true;
+            Check(originalBounds==CaptureLayout.Bounds(group) && CaptureLayout.Tiles(group).SequenceEqual(original)
+                && original[1].X-original[0].X==50+gap,"enabling a border keeps "+gap+" px spacing");
+        }
+        group.Gap=0;
+        first.Highlighted=true;
+        var owner=new OverlayWindow(group);
+        try
+        {
+            var surface=new SkillGlowWindow(owner);
+            surface.Render(group,bounds,true);
+            var hwnd=new WindowInteropHelper(surface).Handle;
+            long flags=NativeMethods.GetWindowLongPtr(hwnd,NativeMethods.GWL_EXSTYLE).ToInt64();
+            const int pass=NativeMethods.WS_EX_TRANSPARENT|NativeMethods.WS_EX_NOACTIVATE;
+            Check((flags&pass)==pass && surface.Owner==owner && surface.IsVisible,
+                "highlight surface belongs to overlay and passes through input");
+            surface.Place(bounds with {X=60,Y=80});
+            Check(NativeMethods.GetWindowRect(hwnd,out var frame) && frame.Left==60 && frame.Top==80 &&
+                frame.Width==100 && frame.Height==100,"highlight surface follows exact physical bounds");
+            surface.Dismiss();
+            Check(!surface.IsVisible,"highlight surface disappears on cooldown");
+        }
+        finally { owner.Destroy(); }
     }
 
     private static void CheckCapture()

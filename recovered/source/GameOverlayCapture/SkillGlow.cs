@@ -4,11 +4,10 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using GameOverlayCapture.Models;
-using GameOverlayCapture.Services;
 
 namespace GameOverlayCapture;
 
-// WPF draws only in a fixed gutter around the live DWM thumbnail.
+// Paint over the edge of the icon, clipped to its exact bounds.
 // The picker, layout editor and in-game overlay share this renderer.
 internal sealed class SkillGlow : FrameworkElement
 {
@@ -61,14 +60,14 @@ internal sealed class SkillGlow : FrameworkElement
         BeginAnimation(PhaseProperty,cycle);
     }
 
-    internal static void Add(Canvas canvas,ReadyStyle style,RectData icon,double scale,bool reduce,double opacity)
+    internal static void Add(Canvas canvas,ReadyStyle style,RectData icon,bool reduce,double opacity)
     {
-        int m=CaptureLayout.Margin(Math.Min(icon.Width,icon.Height));
-        var glow=new SkillGlow(style,m/scale,reduce) {
-            Width=(icon.Width+2*m)/scale,Height=(icon.Height+2*m)/scale,Opacity=opacity
+        int m=Math.Clamp(Math.Min(icon.Width,icon.Height)/11,2,8);
+        var glow=new SkillGlow(style,m,reduce) {
+            Width=icon.Width,Height=icon.Height,Opacity=opacity
         };
-        Canvas.SetLeft(glow,(icon.X-m)/scale);
-        Canvas.SetTop(glow,(icon.Y-m)/scale);
+        Canvas.SetLeft(glow,icon.X);
+        Canvas.SetTop(glow,icon.Y);
         canvas.Children.Add(glow);
     }
 
@@ -77,6 +76,13 @@ internal sealed class SkillGlow : FrameworkElement
         double phase=(double)GetValue(PhaseProperty);
         double w=ActualWidth,h=ActualHeight,m=edge;
         if(w<=2*m || h<=2*m) return;
+        if(sample)
+        {
+            dc.DrawRectangle(Icon,null,new(0,0,w,h));
+            dc.PushTransform(new MatrixTransform(w/40,0,0,h/40,0,0));
+            dc.DrawGeometry(Brushes.AliceBlue,null,Bolt);
+            dc.Pop();
+        }
         var path=new Rect(m/2,m/2,w-m,h-m);
         dc.DrawRectangle(null,outline,path);
         Point Along(double t)
@@ -146,13 +152,6 @@ internal sealed class SkillGlow : FrameworkElement
                 dc.Pop();
                 for(int i=0;i<4;i++) Star(i*.25,.75+pulse*.8);
                 break;
-        }
-        if(sample)
-        {
-            dc.DrawRectangle(Icon,null,new(m,m,w-2*m,h-2*m));
-            dc.PushTransform(new MatrixTransform((w-2*m)/40,0,0,(h-2*m)/40,m,m));
-            dc.DrawGeometry(Brushes.AliceBlue,null,Bolt);
-            dc.Pop();
         }
     }
 }

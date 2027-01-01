@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using GameOverlayCapture.Models;
@@ -15,6 +14,7 @@ public partial class OverlayWindow : Window
     public Layer Layer { get; }
     private readonly nint hwnd;
     private readonly ThumbnailService thumbnails;
+    private SkillGlowWindow? highlights;
     private nint target;
     internal RectData DisplayBounds { get; private set; }
     internal bool ReduceMotion { get; set; }
@@ -42,9 +42,8 @@ public partial class OverlayWindow : Window
             finally { moving = false; }
             if (!disposing && NativeMethods.GetWindowRect(hwnd,out var rect))
             {
-                int m=CaptureLayout.OuterMargin(Layer);
-                Layer.WindowRect = Layer.WindowRect with { X = rect.Left+m, Y = rect.Top+m };
-                Moved?.Invoke(rect.Left+m,rect.Top+m);
+                Layer.WindowRect = Layer.WindowRect with { X = rect.Left, Y = rect.Top };
+                Moved?.Invoke(rect.Left,rect.Top);
                 Changed?.Invoke();
             }
         };
@@ -53,6 +52,12 @@ public partial class OverlayWindow : Window
             if (!disposing) { e.Cancel = true; Dispatcher.InvokeAsync(() => RemoveRequested?.Invoke(Layer)); }
         };
         Closed += (_,_) => thumbnails.Dispose();
+        IsVisibleChanged += (_,_) => { if(!IsVisible && !disposing) highlights?.Dismiss(); };
+        LocationChanged += (_,_) =>
+        {
+            if(!disposing && highlights?.IsVisible==true && NativeMethods.GetWindowRect(hwnd,out var rect))
+                highlights.Place(new(rect.Left,rect.Top,rect.Width,rect.Height));
+        };
         DpiChanged += (_,_) => Dispatcher.InvokeAsync(() => { if (!moving && !disposing) Apply(); });
         SizeChanged += (_,_) => { if (target != 0 && !disposing) RenderTiles(); };
     }
@@ -66,16 +71,13 @@ public partial class OverlayWindow : Window
     internal void RefreshSkills()
     {
         if(disposing || !IsVisible) return;
-        Highlights.Children.Clear();
-        if(!rendered || !Layer.Tiles.Any(t=>t.Highlighted)) return;
-        var cells=CaptureLayout.Destinations(Layer);
-        double scale=CoordinateService.Scale(hwnd);
-        foreach(var (tile,cell) in Layer.Tiles.Zip(cells))
+        if(!rendered || !Layer.Tiles.Any(t=>t.Highlighted && t.ReadyBorder && !t.Hidden))
         {
-            if(!tile.Highlighted || !tile.ReadyBorder || tile.Hidden) continue;
-            SkillGlow.Add(Highlights,tile.HighlightStyle,cell,scale,ReduceMotion,
-                tile.Opacity*(Layer.IsGroup ? Layer.Opacity : 1));
+            highlights?.Dismiss();
+            return;
         }
+        highlights??=new SkillGlowWindow(this);
+        highlights.Render(Layer,DisplayBounds,ReduceMotion);
     }
 
     internal void Position(RectData bounds, bool refresh)
@@ -84,7 +86,7 @@ public partial class OverlayWindow : Window
         if (!refresh && DisplayBounds == bounds) return;
         DisplayBounds = bounds;
         if (refresh) Apply();
-        else CoordinateService.Place(hwnd,CaptureLayout.WindowBounds(Layer,DisplayBounds));
+        else CoordinateService.Place(hwnd,DisplayBounds);
     }
 
     public void Apply()
@@ -92,7 +94,7 @@ public partial class OverlayWindow : Window
         if (disposing || moving) return;
         if (Layer.Layout == null) Layer.WindowRect = DisplayBounds = CoordinateService.OnScreen(CoordinateService.Bounds(Layer));
         else if (Layer.Layout.Place.Target == "absolute") DisplayBounds = CoordinateService.OnScreen(DisplayBounds);
-        CoordinateService.Place(hwnd,CaptureLayout.WindowBounds(Layer,DisplayBounds));
+        CoordinateService.Place(hwnd,DisplayBounds);
         EditBorder.Visibility = Layer.Locked ? Visibility.Collapsed : Visibility.Visible;
         Grip.Visibility = Layer.Locked || Layer.IsGroup ? Visibility.Collapsed : Visibility.Visible;
         Empty.Visibility = Layer.Source == null ? Visibility.Visible : Visibility.Collapsed;

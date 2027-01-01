@@ -18,7 +18,7 @@ public sealed class ThumbnailService(nint destination) : IDisposable
         var tiles = layer.Tiles.ToArray();
         foreach (var id in handles.Keys.Except(tiles.Select(t => t.Id)).ToArray()) Release(id);
         if (source == 0) return tiles.Length == 0;
-        var cells = CaptureLayout.Destinations(layer);
+        var cells = CaptureLayout.Tiles(layer);
         for (int i = 0; i < tiles.Length; i++)
         {
             var item = tiles[i];

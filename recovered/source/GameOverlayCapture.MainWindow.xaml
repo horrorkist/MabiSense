@@ -108,7 +108,7 @@
            </ComboBox.ItemTemplate>
           </ComboBox>
           <Button Click="PreviewSkill" Content="&#xE768;" FontFamily="Segoe MDL2 Assets" Padding="9,6" ToolTip="완료음 미리 듣기" AutomationProperties.Name="완료음 미리 듣기"/>
-          <CheckBox Name="SkillBorder" VerticalAlignment="Center" Margin="14,0,0,0" Content="준비 시 강조" ToolTip="아이콘 바깥에 강조 여백을 확보합니다. 그룹에서는 칸 사이에 필요한 만큼 간격이 추가됩니다."/>
+          <CheckBox Name="SkillBorder" VerticalAlignment="Center" Margin="14,0,0,0" Content="준비 시 강조" ToolTip="스킬이 준비되면 아이콘 안쪽 가장자리에 효과를 표시합니다. 칸 크기와 간격은 유지됩니다."/>
          </WrapPanel>
          <ListBox Name="SkillStyles" Margin="0,5,0,0" Background="Transparent" BorderThickness="0"
                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"

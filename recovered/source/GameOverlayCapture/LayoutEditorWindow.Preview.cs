@@ -215,15 +215,13 @@ internal partial class LayoutEditorWindow
         }
         var item=Result.Get(choice.Key);
         var cells=CaptureLayout.Tiles(layer,item);
-        var panel=new Canvas{ClipToBounds=layer.IsGroup,Background=Brushes.Transparent};
+        var panel=new Canvas{ClipToBounds=true,Background=Brushes.Transparent};
         int index=0;
         foreach(var tile in layer.Tiles)
         {
             var box=cells[index++];
             if(tile.Hidden && item.Compact) continue;
             if(box.X>=client.Width || box.Y>=client.Height) continue;
-            if(tile.ReadyBorder && !tile.Hidden)
-                SkillGlow.Add(panel,tile.HighlightStyle,box,1,Result.ReduceMotion,tile.Opacity*(layer.IsGroup ? layer.Opacity : 1));
             var block=new Border
             {
                 Width=box.Width, Height=box.Height,
@@ -241,6 +239,8 @@ internal partial class LayoutEditorWindow
             Canvas.SetLeft(block,box.X);
             Canvas.SetTop(block,box.Y);
             panel.Children.Add(block);
+            if(tile.ReadyBorder && !tile.Hidden)
+                SkillGlow.Add(panel,tile.HighlightStyle,box,Result.ReduceMotion,tile.Opacity*(layer.IsGroup ? layer.Opacity : 1));
         }
         if(panel.Children.Count==0) panel.Background=Brushes.SlateGray;
         if(layer.Hidden) panel.Opacity=.6;

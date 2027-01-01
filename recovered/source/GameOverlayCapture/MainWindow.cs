@@ -633,14 +633,6 @@ public partial class MainWindow : Window
         {
             if(SkillAudio.IsChecked==true && SkillSound.SelectedItem==null)
             { Feedback.Text="스킬 완료음을 선택하세요."; return; }
-            var root=manager.Root(item);
-            if(root.IsGroup && !item.ReadyBorder && SkillBorder.IsChecked==true)
-            {
-                var trial=ProfileService.Copy(root);
-                trial.Members[root.Members.IndexOf(item)].ReadyBorder=true;
-                if(CoordinateService.Bounds(trial) is {Width:>32768} or {Height:>32768})
-                { Feedback.Text="강조 여백을 확보하려면 그룹 크기를 줄이세요."; return; }
-            }
             item.ReadySound=SkillAudio.IsChecked==true ? (string)SkillSound.SelectedValue : null;
             item.ReadyBorder=SkillBorder.IsChecked==true;
             if(SkillStyles.SelectedItem is ListBoxItem {Tag:ReadyStyle style}) item.HighlightStyle=style;
