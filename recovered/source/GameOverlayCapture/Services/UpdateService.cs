@@ -48,6 +48,30 @@ internal sealed class UpdateService(MainWindow window)
         Cleanup(stage);
     }
 
+    // Consent is scoped to a single download. Both the preflight and final
+    // handoff must honor it, while still protecting unsaved edits.
+    internal sealed class RestartGate(MainWindow main,bool manual)
+    {
+        private bool approved=manual;
+        private void Approve()
+        {
+            approved=true;
+            main.SetUpdateStatus("마비센스 재시작 준비 중…",true);
+        }
+
+        internal bool Ready(bool gameRunning)
+        {
+            if(gameRunning && !approved)
+            {
+                main.SetUpdateStatus("다운로드 완료 · 게임을 켜 둔 채 마비센스만 재시작할 수 있어요.",true,Approve);
+                return false;
+            }
+            if(main.PrepareForUpdate()) return true;
+            main.SetUpdateStatus("편집을 마치고 저장하면 업데이트할게요.",true);
+            return false;
+        }
+    }
+
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("SingleFile","IL3000",
         Justification="An empty assembly location is the intentional guard against updating unpackaged development builds.")]
     private async void Check(bool manual)
@@ -80,7 +104,7 @@ internal sealed class UpdateService(MainWindow window)
             }
             result="업데이트를 취소했어요.";
             if(Cancelled()) return;
-            if(manual && MessageBox.Show(window,$"v{release.Version} (빌드 {release.Build})로 업데이트할까요?\n마비노기가 실행 중이면 종료 후 마비센스를 재시작해요.",
+            if(manual && MessageBox.Show(window,$"v{release.Version} (빌드 {release.Build})로 업데이트하고 마비센스만 재시작할까요?\n게임은 계속 실행되고 오버레이와 알림이 잠시 멈춰요.",
                 "MabiSense",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes) return;
             window.SetUpdateStatus($"v{release.Version} 다운로드 중…",true);
             Directory.CreateDirectory(stage);
@@ -91,17 +115,16 @@ internal sealed class UpdateService(MainWindow window)
                 timeout.CancelAfter(TimeSpan.FromMinutes(4));
                 await release.Download(client,Path.Combine(stage,"update.zip"),timeout.Token);
             }
-            while(!Cancelled() && (window.GameRunningForUpdate || !window.PrepareForUpdate()))
-            {
-                window.SetUpdateStatus(window.GameRunningForUpdate ? "게임 종료 후 업데이트할게요." : "편집을 마치고 저장하면 업데이트할게요.",true);
-                await Task.Delay(2500,token);
-            }
+            var restart=new RestartGate(window,manual);
+            while(!Cancelled() && !restart.Ready(window.GameRunningForUpdate))
+                await Task.Delay(500,token);
             if(Cancelled()) return;
             window.SetUpdateStatus("업데이트 파일 확인 중…",true);
             string helper=Path.Combine(stage,Exe);
             await Task.Run(()=>File.Copy(Environment.ProcessPath!,helper),token);
             using var ready=new EventWaitHandle(false,EventResetMode.ManualReset,Signal(id,"ready"));
             using var commit=new EventWaitHandle(false,EventResetMode.ManualReset,Signal(id,"commit"));
+            using var abort=new EventWaitHandle(false,EventResetMode.ManualReset,Signal(id,"abort"));
             using var worker=Start(helper,"--install-update",Environment.ProcessId.ToString(),window.IsVisible?"--show":"--minimized");
             try
             {
@@ -111,12 +134,14 @@ internal sealed class UpdateService(MainWindow window)
                     if(worker.HasExited || timer.Elapsed>TimeSpan.FromSeconds(60)) throw new InvalidDataException();
                     await Task.Delay(100,token);
                 }
-                if(Cancelled()) return;
-                if(window.GameRunningForUpdate || !window.PrepareForUpdate())
+                // The game or a modal editor may have opened during verification.
+                while(!Cancelled() && !restart.Ready(window.GameRunningForUpdate))
                 {
-                    result="게임이나 편집을 마친 뒤 다시 확인하세요.";
-                    return;
+                    if(worker.HasExited) throw new IOException("Installer stopped");
+                    await Task.Delay(500,token);
                 }
+                if(Cancelled()) return;
+                if(worker.HasExited) throw new IOException("Installer stopped");
                 pending=null;
                 handedOff=true;
                 commit.Set();
@@ -124,7 +149,11 @@ internal sealed class UpdateService(MainWindow window)
             }
             finally
             {
-                if(!handedOff && !worker.HasExited) await worker.WaitForExitAsync();
+                if(!handedOff && !worker.HasExited)
+                {
+                    abort.Set();
+                    await worker.WaitForExitAsync();
+                }
             }
         }
         catch(UnauthorizedAccessException) { result="설치 폴더에 쓰기 권한이 없어요. 새 폴더에 압축을 풀어 주세요."; }

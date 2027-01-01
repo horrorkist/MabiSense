@@ -42,6 +42,8 @@ internal static class UpdateSettingsChecks
                 Check(!first.AutoUpdateEnabled && !new ProfileService(path,1).AutoUpdateEnabled &&
                     !first.PrepareForUpdate() && File.ReadAllText(store.FileName)==original,
                     "opt-out persists immediately while unsaved edits defer restart and stay unsaved");
+                Check(!new UpdateService.RestartGate(first,true).Ready(true) && File.ReadAllText(store.FileName)==original,
+                    "manual game-on update never discards unsaved changes");
                 first.Profiles.SelectedIndex=0;
                 Check(first.AutoUpdate.IsChecked==false && !first.AutoUpdateEnabled,
                     "switching profiles keeps the global update preference");
@@ -70,6 +72,23 @@ internal static class UpdateSettingsChecks
                 second.Profiles.SelectedIndex=1;
                 Check(second.PrepareForUpdate() && store.Load().Selected==1,
                     "restart preparation flushes pending automatic saves");
+                var gate=new UpdateService.RestartGate(second,false);
+                Check(!gate.Ready(true) && !gate.Ready(true) && second.CheckUpdates.IsEnabled &&
+                    second.RestartUpdate.Visibility==Visibility.Visible,"game stays running without a forced application restart");
+                second.RestartUpdate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(gate.Ready(true) && gate.Ready(true) && requests==1 &&
+                    second.RestartUpdate.Visibility==Visibility.Collapsed && !second.CheckUpdates.IsEnabled,
+                    "footer resumes the existing download through both restart checks");
+                gate=new(second,false);
+                Check(gate.Ready(false) && !gate.Ready(true),"game opened during verification defers handoff");
+                second.CheckUpdates.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(gate.Ready(true) && requests==1,"settings accepts application-only restart without downloading twice");
+                Check(new UpdateService.RestartGate(second,true).Ready(true),"explicit manual update accepts an open game");
+                gate=new(second,false);
+                Check(!gate.Ready(true) && gate.Ready(false),"new update requires fresh consent or game exit");
+                second.SetUpdateStatus("취소",false);
+                Check(second.RestartUpdate.Visibility==Visibility.Collapsed && (string)second.CheckUpdates.Content=="지금 확인",
+                    "cancellation clears ready action");
             }
             finally { second.Close(); }
         }

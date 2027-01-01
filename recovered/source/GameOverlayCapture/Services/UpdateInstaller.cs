@@ -119,11 +119,18 @@ internal static class UpdateInstaller
             if(!string.Equals(parent.MainModule?.FileName,exe,StringComparison.OrdinalIgnoreCase)) return 1;
             using var ready=EventWaitHandle.OpenExisting(Signal(id,"ready"));
             using var commit=EventWaitHandle.OpenExisting(Signal(id,"commit"));
+            using var abort=EventWaitHandle.OpenExisting(Signal(id,"abort"));
             var release=UpdateRelease.Parse(File.ReadAllBytes(Path.Combine(stage.FullName,"update.json")));
             if(UpdateRelease.CurrentBuild is not {} build || !release.NewerThan(UpdateRelease.CurrentVersion,build)) return 1;
             Extract(release,stage.FullName);
             ready.Set();
-            if(!commit.WaitOne(30000) || !parent.WaitForExit(30000)) return 1;
+            // A late game launch or unsaved edit can defer consent indefinitely.
+            // An explicit cancellation or a crashed parent must never install.
+            WaitHandle[] signals=[commit,abort];
+            int decision;
+            while((decision=WaitHandle.WaitAny(signals,1000))==WaitHandle.WaitTimeout)
+                if(parent.HasExited) return 1;
+            if(decision!=0 || !parent.WaitForExit(30000)) return 1;
             using var started=new EventWaitHandle(false,EventResetMode.ManualReset,Signal(id,"started"));
             bool Launch(string state)
             {

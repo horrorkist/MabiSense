@@ -22,6 +22,8 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<LayerRow> rows = new();
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(750) };
     private Forms.NotifyIcon? tray;
+    private Forms.ToolStripItem? trayUpdate;
+    private Action? restartUpdate;
     private bool loading, dirty, exiting, picking;
     private Layer? firstCapture;
     private readonly string guideFile;
@@ -140,6 +142,8 @@ public partial class MainWindow : Window
         tray = new() { Icon = new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize), Text=Title, Visible=true, ContextMenuStrip=new() };
         tray.DoubleClick += (_,_) => OpenExisting();
         tray.ContextMenuStrip.Items.Add("열기",null,(_,_) => OpenExisting());
+        trayUpdate=tray.ContextMenuStrip.Items.Add("마비센스 업데이트 후 재시작",null,(_,_) => restartUpdate?.Invoke());
+        trayUpdate.Visible=false;
         tray.ContextMenuStrip.Items.Add("현재 던전 알람 끄기",null,(_,_) => Alerts.DisableCurrent());
         tray.ContextMenuStrip.Items.Add("완전히 종료",null,(_,_) =>
         {
@@ -243,18 +247,28 @@ public partial class MainWindow : Window
         }
     }
 
-    private void CheckUpdatesClick(object sender,RoutedEventArgs e) => UpdateCheckRequested?.Invoke();
+    private void CheckUpdatesClick(object sender,RoutedEventArgs e)
+    {
+        if(restartUpdate is {} restart) restart();
+        else if(CheckUpdates.IsEnabled) UpdateCheckRequested?.Invoke();
+    }
 
-    internal void SetUpdateStatus(string message,bool busy)
+    internal void SetUpdateStatus(string message,bool busy,Action? restart=null)
     {
         if (!Dispatcher.CheckAccess())
         {
-            Dispatcher.InvokeAsync(() => SetUpdateStatus(message,busy));
+            Dispatcher.InvokeAsync(() => SetUpdateStatus(message,busy,restart));
             return;
         }
         if (exiting) return;
         UpdateStatus.Text = message;
-        CheckUpdates.IsEnabled = !busy;
+        CheckUpdates.IsEnabled = !busy || restart!=null;
+        if(restartUpdate==restart) return;
+        restartUpdate=restart;
+        RestartUpdate.Visibility=restart==null ? Visibility.Collapsed : Visibility.Visible;
+        if(trayUpdate!=null) trayUpdate.Visible=restart!=null;
+        CheckUpdates.Content=restart==null ? "지금 확인" : "마비센스만 재시작";
+        System.Windows.Automation.AutomationProperties.SetName(CheckUpdates,restart==null ? "업데이트 확인" : "업데이트 후 마비센스만 재시작");
     }
 
     private void RefreshTargets(object sender,RoutedEventArgs e)
