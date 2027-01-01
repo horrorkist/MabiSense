@@ -14,11 +14,20 @@ namespace GameOverlayCapture.Services;
 
 internal sealed record UpdateRelease(string Version,string Build,long Size,string Sha256,string Signature)
 {
+#if MABISENSE_PREVIEW
+    internal static bool Preview=>true;
+    private const string PublicKey="RUNTMSAAAAC/hYIJeccXvoaufDsaPKvhQLUKIkMXFef7cL2mV2kyngGQdYL7H2/qh8PO2lpgvHeMa1iTsrVJr15PBw6wdDC6";
+    internal const string Feed=Releases+"download/preview-latest/update.json";
+    internal string Folder=>$"MabiSense-Preview-v{Version}-win-x64";
+    internal string Url=>$"{Releases}download/preview-latest/{Folder}-build.{Build}.zip";
+#else
+    internal static bool Preview=>false;
     private const string PublicKey="RUNTMSAAAABAnMSKZg09BiRisuvOnhI8OD0ZAxf2IQ0q3s+RQbouSxgIgCxH4vbWHl/qIgUyTxbCGdLUYx/Xp/tjvXSRX2P6";
-    private const string Releases="https://github.com/horrorkist/MabiSense/releases/";
     internal const string Feed=Releases+"latest/download/update.json";
     internal string Folder=>$"MabiSense-v{Version}-win-x64";
     internal string Url=>$"{Releases}download/v{Version}-build.{Build}/{Folder}.zip";
+#endif
+    private const string Releases="https://github.com/horrorkist/MabiSense/releases/";
     internal static string CurrentVersion=>typeof(App).Assembly.GetName().Version!.ToString(3);
     internal static string? CurrentBuild=>typeof(App).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
         .FirstOrDefault(a=>a.Key=="ReleaseBuild")?.Value;

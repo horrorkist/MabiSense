@@ -45,6 +45,7 @@ static class Program
             var app = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
             if(args is ["--check-updates",var archive,var mode])
             {
+                if((mode=="preview")!=UpdateRelease.Preview) throw new InvalidOperationException("Update channel mismatch");
                 UpdateChecks.Run(archive,mode=="trial");
                 return 0;
             }

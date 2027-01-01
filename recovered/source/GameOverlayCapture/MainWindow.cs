@@ -32,15 +32,29 @@ public partial class MainWindow : Window
     private Layer[] Selected => Rows.SelectedItems.Cast<LayerRow>().Select(r => r.Item).ToArray();
     internal bool AutoUpdateEnabled { get; private set; }
     internal event Action? UpdateCheckRequested;
-    internal bool GameRunningForUpdate => manager.Targets.Windows.Any(TargetWindowService.IsMabinogi);
+    internal bool GameRunningForUpdate => manager.Targets.Windows.Any(t=>TargetWindowService.IsMabinogi(t)
+        && (!UpdateRelease.Preview || t.Handle==manager.Targets.ReadForeground()));
 
     // Keep reading existing v0.6 and v0.7 profiles after the display-name change.
-    public MainWindow() : this(ProfileService.UserDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)),true) {}
+    public MainWindow() : this(DefaultDirectory(),true) {}
+    private static string DefaultDirectory()
+    {
+        var roaming=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        return UpdateRelease.Preview ? ProfileService.PreviewDirectory(roaming) : ProfileService.UserDirectory(roaming);
+    }
 
     public MainWindow(string directory,bool useTray,Func<nint>? foregroundProvider=null)
     {
         InitializeComponent();
         VersionLabel.Text="v"+typeof(MainWindow).Assembly.GetName().Version!.ToString(3);
+        if(UpdateRelease.Preview)
+        {
+            VersionLabel.Text=$"Preview  {VersionLabel.Text}  ·  {UpdateRelease.CurrentBuild}";
+            if(useTray) Title="MabiSense Preview";
+            Startup.Visibility=Visibility.Collapsed;
+            AutoUpdate.Content="프리뷰 자동 업데이트 · 1분마다 확인";
+            AutoUpdate.ToolTip="게임에서 다른 창으로 전환하면 저장 후 프리뷰만 다시 시작해요.";
+        }
         PreviewMouseDown += PointerScroll.KeepPosition;
         Width = Math.Min(Width,SystemParameters.WorkArea.Width);
         Height = Math.Min(Height,SystemParameters.WorkArea.Height);
@@ -104,7 +118,7 @@ public partial class MainWindow : Window
         if (useTray)
         {
             Application.Current.SessionEnding += (_,_) => { placement.Flush(); if (library.AutoSave && dirty) Save(); };
-            Startup.IsChecked = AutoStartManager.IsEnabled();
+            if(!UpdateRelease.Preview) Startup.IsChecked = AutoStartManager.IsEnabled();
             SetupTray();
             StateChanged += (_,_) => { if (WindowState == WindowState.Minimized) Hide(); };
             Closing += (_,e) => { if (!exiting) { e.Cancel = true; Hide(); } };

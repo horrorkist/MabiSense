@@ -19,6 +19,13 @@ internal sealed class UpdateService(MainWindow window)
     {
         window.Closed+=(_,_)=> { stop.Cancel(); if(pending!=null) Cleanup(pending); };
         window.UpdateCheckRequested+=()=>Check(true);
+        if(UpdateRelease.Preview && args is not ["--update-failed",..])
+        {
+            var timer=new System.Windows.Threading.DispatcherTimer { Interval=TimeSpan.FromMinutes(1) };
+            timer.Tick+=(_,_)=> { if(window.AutoUpdateEnabled && !stop.IsCancellationRequested) Check(false); };
+            window.Closed+=(_,_)=>timer.Stop();
+            timer.Start();
+        }
         if(args.Length==4 && args[0] is "--updated" or "--update-failed" &&
            Guid.TryParseExact(args[1],"N",out var guid) && int.TryParse(args[2],out int pid))
         {

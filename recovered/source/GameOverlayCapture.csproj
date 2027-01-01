@@ -17,6 +17,9 @@
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
     <CheckForOverflowUnderflow>False</CheckForOverflowUnderflow>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(MabiSensePreview)'=='true'">
+    <DefineConstants>$(DefineConstants);MABISENSE_PREVIEW</DefineConstants>
+  </PropertyGroup>
   <PropertyGroup>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>assets\MabiSense.ico</ApplicationIcon>

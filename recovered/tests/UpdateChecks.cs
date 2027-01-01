@@ -37,6 +37,26 @@ internal static class UpdateChecks
         using var signer=key==null ? null : new ECDsaCng(key);
         UpdateRelease Read(byte[] data)=>signer==null ? UpdateRelease.Parse(data) : UpdateRelease.Verify(data,signer);
         var r=Read(bytes);
+        if(UpdateRelease.Preview)
+        {
+            Check(UpdateRelease.Feed.EndsWith("/download/preview-latest/update.json") &&
+                r.Url.EndsWith("/download/preview-latest/"+Path.GetFileName(archive)),"isolated preview feed and asset");
+            var roaming=Directory.CreateTempSubdirectory();
+            try
+            {
+                var stable=Directory.CreateDirectory(Path.Combine(roaming.FullName,"MabiSense")).FullName;
+                string file=Path.Combine(stable,"library-v2.json");
+                File.WriteAllText(file,"original");
+                File.WriteAllText(Path.Combine(stable,"migration.done"),"");
+                string preview=ProfileService.PreviewDirectory(roaming.FullName);
+                string copy=Path.Combine(preview,"library-v2.json");
+                Check(preview!=stable && File.ReadAllText(copy)=="original","preview starts with an independent profile");
+                File.WriteAllText(copy,"edited");
+                ProfileService.PreviewDirectory(roaming.FullName);
+                Check(File.ReadAllText(file)=="original" && File.ReadAllText(copy)=="edited","independent settings survive restarts");
+            }
+            finally { roaming.Delete(true); }
+        }
         Check(r.Version==UpdateRelease.CurrentVersion && r.Build==UpdateRelease.CurrentBuild,"signed manifest and embedded build agree");
         Check(!r.NewerThan(r.Version,r.Build) && r.NewerThan(r.Version,"0.1") &&
             !r.NewerThan("99.0.0","1.1") && r.NewerThan("0.15.9","999.1") &&

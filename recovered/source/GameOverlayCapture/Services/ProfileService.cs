@@ -30,10 +30,14 @@ public sealed class ProfileService(string directory, double legacyScale)
         }
     }
 
+    internal static string PreviewDirectory(string roaming)
+        => Migrate(Path.Combine(roaming,"MabiSense"),Path.Combine(roaming,"MabiSense-Preview"),true);
+
     internal static string UserDirectory(string roaming)
+        => Migrate(Path.Combine(roaming,"GameOverlayCapture"),Path.Combine(roaming,"MabiSense"),false);
+
+    private static string Migrate(string previous,string destination,bool preview)
     {
-        string destination=Path.Combine(roaming,"MabiSense");
-        string previous=Path.Combine(roaming,"GameOverlayCapture");
         string pending=Path.Combine(destination,"migration.pending");
         string migrated=Path.Combine(destination,"migration.done");
         if(!Directory.Exists(previous) || File.Exists(migrated) ||
@@ -47,7 +51,10 @@ public sealed class ProfileService(string directory, double legacyScale)
         File.WriteAllText(pending,"");
         foreach(string file in Directory.EnumerateFiles(previous,"*",options))
         {
-            string target=Path.Combine(destination,Path.GetRelativePath(previous,file));
+            string relative=Path.GetRelativePath(previous,file);
+            if(preview && relative is not ("library-v2.json" or "library-v2.json.bak" or "profiles.json" or "layout-guide.seen")
+               && !relative.StartsWith(@"Sounds\",StringComparison.OrdinalIgnoreCase)) continue;
+            string target=Path.Combine(destination,relative);
             if(File.Exists(target)) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             string staging=target+"."+Guid.NewGuid().ToString("N")+".tmp";
