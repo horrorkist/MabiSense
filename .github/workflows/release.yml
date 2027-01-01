@@ -1,0 +1,77 @@
+name: Publish MabiSense
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: mabisense-production
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Compile Windows checks
+        run: dotnet build recovered/tests/Checks.csproj -c Release -r win-x64 --self-contained true
+      - name: Publish self-contained Windows x64
+        run: >-
+          dotnet publish recovered/source/GameOverlayCapture.csproj
+          -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          -p:DebugType=None -o .dev-verify/publish
+      - name: Verify audio, UI and archive, then render the download page
+        id: package
+        shell: pwsh
+        run: |
+          $exe = Get-Item .dev-verify/publish/MabiSense.exe
+          $checks = Get-Item recovered/tests/bin/Release/net8.0-windows10.0.22000.0/win-x64/Checks.exe
+          ./recovered/release/Package.ps1 -Executable $exe.FullName -Checks $checks.FullName
+          $version = $exe.VersionInfo.ProductVersion
+          $build = "$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
+          $tag = "v$version-build.$build"
+          $archive = Get-Item "artifacts/MabiSense-v$version-win-x64.zip"
+          ./recovered/release/RenderPage.ps1 -Archive $archive.FullName -Version $version -Build $build -Repository $env:GITHUB_REPOSITORY
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "archive=$($archive.FullName)" >> $env:GITHUB_OUTPUT
+          "title=MabiSense v$version · 빌드 $build" >> $env:GITHUB_OUTPUT
+      - name: Stage only the download page
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: .dev-verify/site
+      - name: Publish ZIP and SHA-256 to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.package.outputs.tag }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+          TITLE: ${{ steps.package.outputs.title }}
+        shell: pwsh
+        run: |
+          $head = gh api "repos/$env:GITHUB_REPOSITORY/commits/main" --jq .sha
+          if ($head -ne $env:GITHUB_SHA) { throw "A newer commit is on main. Skipping stale release." }
+          gh release create $env:TAG $env:ARCHIVE "$env:ARCHIVE.sha256" --target $env:GITHUB_SHA --title $env:TITLE --notes-file .dev-verify/notes.md --latest
+  pages:
+    needs: release
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy download page
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
