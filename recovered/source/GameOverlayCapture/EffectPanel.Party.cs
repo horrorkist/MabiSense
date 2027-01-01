@@ -182,7 +182,7 @@ public partial class EffectPanel
             var row=new DockPanel{MinHeight=42};
             row.Children.Add(new TextBlock
             {
-                Text=member.Row+(member.IsSelf?"번 · 나":"번"),Width=68,FontSize=13,VerticalAlignment=VerticalAlignment.Center
+                Text=member.Label,Width=68,FontSize=13,VerticalAlignment=VerticalAlignment.Center
             });
             row.Children.Add(PartyWindow.Music(member,Foreground,false));
             PartyRows.Children.Add(row);

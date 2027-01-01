@@ -12,7 +12,7 @@ internal sealed class PartyWindow : HudWindow
 {
     private const int PanelWidth=264, HeaderHeight=34, RowHeight=30;
 
-    internal static string Signature(PartyNeed[] rows)=>string.Join(";",rows.Select(m=>$"{m.Row}/{m.IsSelf}/{m.Song}/{m.March}"));
+    internal static string Signature(PartyNeed[] rows)=>string.Join(";",rows.Select(m=>$"{m.Row}/{m.Song}/{m.March}"));
 
     internal static StackPanel Music(PartyNeed member,Brush foreground,bool compact)
     {
@@ -83,7 +83,7 @@ internal sealed class PartyWindow : HudWindow
             var member=rows[i];
             var grid=Row();
             if(i%2==0) grid.Background=new SolidColorBrush(Color.FromArgb(15,255,255,255));
-            Cell(grid,0,Label(member.Row+(member.IsSelf?" 나":"번"),member.IsSelf?Brushes.Aquamarine:Brushes.White));
+            Cell(grid,0,Label(member.Label,Brushes.White));
             Cell(grid,1,Music(member,Brushes.White,true));
         }
         return result;

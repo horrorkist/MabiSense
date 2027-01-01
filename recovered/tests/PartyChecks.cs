@@ -137,8 +137,8 @@ internal static class PartyChecks
         Check(alerts.Length==0 && tracker.Needs(settings.Party) is [{Row:3,March:true}],
             "no alerts for missing music, dead and excluded self absent from the HUD");
         settings.Party.IncludeSelf=true;
-        Check(tracker.Needs(settings.Party) is [{Row:1,Song:true},{Row:3,March:true}],
-            "self opt-in shows only the missing songs");
+        Check(tracker.Needs(settings.Party) is [{Row:1,Label:"1번",Song:true},{Row:3,Label:"3번",March:true}],
+            "self opt-in uses the same numbered label as other party members");
         for(int x=17;x<=118;x++) Fill(x,26+12,0);
         Check(PartyScan.Read(p,stride,client,area) is [{Life:PartyLife.Alive},{Life:PartyLife.Dead},{Life:PartyLife.Alive,Row:3}],
             "a dark scene behind the middle black bar preserves row numbers");

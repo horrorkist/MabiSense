@@ -19,7 +19,10 @@ internal sealed record PartySample(int Row,int? MusicId,bool March,bool IsSelf=f
 }
 
 internal readonly record struct PartyAlert(int Row,int CatalogId,bool IsSelf);
-internal readonly record struct PartyNeed(int Row,bool IsSelf,bool Song,bool March);
+internal readonly record struct PartyNeed(int Row,bool Song,bool March)
+{
+    internal string Label=>$"{Row}번";
+}
 
 internal static class PartyScan
 {

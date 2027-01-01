@@ -100,7 +100,7 @@ internal sealed class PartyTracker
             var member=members[row.Row];
             bool song=options.Music && member.Song.Missing;
             bool march=options.March && member.March.Missing;
-            if(song || march) needs.Add(new(row.Row,row.IsSelf,song,march));
+            if(song || march) needs.Add(new(row.Row,song,march));
         }
         return needs.ToArray();
     }

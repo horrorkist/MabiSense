@@ -283,7 +283,7 @@ internal partial class LayoutEditorWindow
 
     private void DrawParty()
     {
-        PartyNeed[] rows=[new(2,false,true,false),new(3,false,false,true),new(5,false,true,true)];
+        PartyNeed[] rows=[new(2,true,false),new(3,false,true),new(5,true,true)];
         var item=Result.Get("party");
         if(item.Place.Target=="boss" && bar==null) item=item with {Place=NoticeLayout.Fallback};
         var r=PartyWindow.Bounds(item,rows.Length,client,TargetBox(item.Place.Target),dpi);
