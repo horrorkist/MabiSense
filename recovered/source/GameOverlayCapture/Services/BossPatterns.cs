@@ -33,15 +33,34 @@ internal static class BossPresets
         .SelectMany(stage=>stage.Boss.Split('→',StringSplitOptions.TrimEntries)
             .Select(name=>(name,stage)))
         .ToLookup(pair=>pair.name,pair=>pair.stage);
+    private static readonly (string Name,string Key)[] Labels=ByName
+        .Select(group=>(group.Key,Compact(group.Key))).ToArray();
+
+    private static string Compact(string text)=>string.Concat(text.Where(c=>!char.IsWhiteSpace(c)));
 
     // Some stages share a boss. A recognized label identifies the boss, not the difficulty.
     public static string? Identify(string text)
     {
-        string key=string.Concat(text.Where(c=>!char.IsWhiteSpace(c)));
-        // Korean Windows OCR on the native label consistently reads 울 as 을.
-        // Restrict this correction to observed whole labels.
-        if(key is "겨을의찬탈자" or "져을의찬탈자") key="겨울의찬탈자";
-        return ByName.FirstOrDefault(group=>group.Key.Replace(" ","")==key)?.Key;
+        string key=Compact(text);
+        // Hamming distance on Korean syllables. Keep at least two thirds of
+        // the label intact and never shift characters to fit a shorter name.
+        int best=Math.Min(2,key.Length/3)+1;
+        string? match=null;
+        foreach(var (name,label) in Labels)
+        {
+            if(key.Length!=label.Length) continue;
+            int distance=0;
+            for(int i=0;i<key.Length;i++)
+                if(key[i]!=label[i] && ++distance>best) break;
+            if(distance==0) return name;
+            if(distance<best)
+            {
+                match=name;
+                best=distance;
+            }
+            else if(distance==best) match=null;
+        }
+        return match;
     }
 
     public static IEnumerable<BossStage> ForName(string name)=>ByName[name];

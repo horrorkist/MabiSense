@@ -144,7 +144,7 @@ static class BossChecks
         Require(route.Resolve(dream,alarms,75)==winter,"manual phase correction");
         Require(BossPresets.Identify("겨을의 찬탈자")=="겨울의 찬탈자" &&
             BossPresets.Identify("져 을의찬탈자")=="겨울의 찬탈자" &&
-            BossPresets.Identify("다른 찬탈자")==null && BossPresets.Identify("겨울의 찬")==null,"exact Winter OCR variants only");
+            BossPresets.Identify("다른 찬탈자")==null && BossPresets.Identify("겨울의 찬")==null,"Winter OCR substitutions");
         foreach(var (oldHp,newHp,returned) in new[]{(0m,97.5m,false),(3m,100m,false),(6m,79m,false),(31m,97m,true)})
         {
             var phase=new BossRoute();
@@ -158,7 +158,7 @@ static class BossChecks
         var defeated=new Encounter();
         Require(defeated.Observe(winter,0,200)==null && defeated.Observe(winter,0,400)==null,
             "defeated boss must not emit a late pattern");
-        Console.WriteLine("PASS Glenn partial bar resets, exact Winter OCR variants and silent defeat");
+        Console.WriteLine("PASS Glenn partial bar resets, Winter OCR variants and silent defeat");
         var oldGlenn=new AlertSettings{LegacyBoss=new(){Stage="g-w1"}};
         oldGlenn.Normalize();
         Require(oldGlenn.Glenn.Boss.Stage=="g-w1" && oldGlenn.SelectedDungeon=="글렌 베르나","migrate Glenn");
@@ -166,7 +166,31 @@ static class BossChecks
         Require(BossPresets.Identify(" 고목의페 타크 ")=="고목의 페타크" &&
             BossPresets.Identify("레넨의 미이르 회한")=="레넨의 미이르 회한" &&
             BossPresets.Identify("겨울의 찬탈자")=="겨울의 찬탈자" &&
-            BossPresets.Identify("고목의 페다크")==null,"resolve known names only");
+            BossPresets.Identify("고목의 페다크")=="고목의 페타크","normalize whitespace and substitutions");
+        Require(BossPresets.Identify("브론타너스")=="브론타나스" && BossPresets.Identify("브룬타너스")==null &&
+            BossPresets.Identify("불완젼한 궁상")==dream && BossPresets.Identify("져을의 간탈자")==null &&
+            BossPresets.Identify("레넨의 미이르 회") == null && BossPresets.Identify("겨울의 찬탈자들")==null,
+            "limit replacements and reject inserted or missing characters");
+        var labels=stages.SelectMany(stage=>stage.Boss.Split('→',StringSplitOptions.TrimEntries)).Distinct();
+        foreach(var label in labels)
+        {
+            string key=label.Replace(" ","");
+            Require(BossPresets.Identify(key)==label,"exact canonical name");
+            for(int i=0;i<key.Length;i++)
+            {
+                var chars=key.ToCharArray();
+                chars[i]='힣';
+                Require(BossPresets.Identify(new(chars))==label,"one replacement at any position");
+                if(key.Length<6) continue;
+                for(int j=i+1;j<key.Length;j++)
+                {
+                    chars[j]='힣';
+                    Require(BossPresets.Identify(new(chars))==label,"two replacements at any positions");
+                    chars[j]=key[j];
+                }
+            }
+        }
+        Console.WriteLine("PASS boss names use bounded equal-length substitutions across the full roster");
         Require(stages.Length==8 && stages.Sum(s=>s.Events.Length)==44,"embedded rules");
         var fight=new Encounter();
         long clock=0;
