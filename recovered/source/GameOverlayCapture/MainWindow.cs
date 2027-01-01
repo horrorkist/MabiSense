@@ -601,7 +601,7 @@ public partial class MainWindow : Window
     private void PreviewSkill(object sender,RoutedEventArgs e)
     {
         if(SkillSound.SelectedItem is AlertSound sound) Alerts.Play(sound);
-        else Feedback.Text="완료음을 선택하세요.";
+        else Feedback.Text="스킬 준비 알림음을 선택하세요.";
     }
 
     private void Edit(object sender,RoutedEventArgs e)
@@ -632,7 +632,7 @@ public partial class MainWindow : Window
         if(SkillOptions.Visibility==Visibility.Visible)
         {
             if(SkillAudio.IsChecked==true && SkillSound.SelectedItem==null)
-            { Feedback.Text="스킬 완료음을 선택하세요."; return; }
+            { Feedback.Text="스킬 준비 알림음을 선택하세요."; return; }
             item.ReadySound=SkillAudio.IsChecked==true ? (string)SkillSound.SelectedValue : null;
             item.ReadyBorder=SkillBorder.IsChecked==true;
             if(SkillStyles.SelectedItem is ListBoxItem {Tag:ReadyStyle style}) item.HighlightStyle=style;

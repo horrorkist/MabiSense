@@ -4,8 +4,7 @@ using System.Windows;
 
 namespace GameOverlayCapture.Services;
 
-// The countdown stays white with a black stroke even as the radial shade
-// retreats. Only look for its presence, never infer a duration from the number.
+// Only look for the white, outlined countdown. Do not infer a duration from it.
 internal static class SkillCooldown
 {
     // Native 42px shortcut, 11 rows per digit, low bit on the left.
@@ -98,17 +97,25 @@ internal static class SkillCooldown
 // detect capture gaps. No elapsed time can complete a cooldown on its own.
 internal sealed class SkillCooldownTracker
 {
+    private enum Reading { Clear, Shaded, Number }
+    // The dark fill retreats towards the top. Stay to the right of the
+    // shortcut label and above the countdown, even if the number disappears.
+    private static readonly int[] Rows=[1,2,4,7,10];
+    private const int Columns=16;
+    private readonly byte[] readyPeaks=new byte[Rows.Length*Columns];
+    private bool calibrated;
     private readonly byte[] previous=new byte[48*3];
     private Int32Rect source;
     private long? last;
     private long since;
-    private bool counting,armed;
+    private Reading reading;
+    private bool armed;
     internal bool IsReady {get;private set;}
 
     internal void Reset()
     {
         last=null;
-        armed=IsReady=false;
+        calibrated=armed=IsReady=false;
     }
 
     // area is absolute within the BGRA capture, stride is in pixels.
@@ -129,25 +136,69 @@ internal sealed class SkillCooldownTracker
             return false;
         }
         if(changed) Reset();
-        bool number=SkillCooldown.HasCountdown(pixels,stride,area);
-        if(last==null || number!=counting)
+        Span<byte> peaks=stackalloc byte[readyPeaks.Length];
+        var next=SkillCooldown.HasCountdown(pixels,stride,area) ? Reading.Number :
+            Shaded(pixels,stride,area,peaks) ? Reading.Shaded : Reading.Clear;
+        if(last==null || next!=reading)
         {
             since=now;
-            counting=number;
+            reading=next;
         }
         last=now;
         source=area;
         if(now-since<BossSampling.IntervalMs*3/4) return false;
-        if(counting)
+        if(reading!=Reading.Clear)
         {
             IsReady=false;
-            armed=true;
+            // Riding a pet can hide the digits. Preserve an existing cooldown
+            // through the gap, but never arm an alert from darkness alone.
+            if(reading==Reading.Number) armed=true;
             return false;
         }
+        peaks.CopyTo(readyPeaks);
+        calibrated=true;
         IsReady=true;
         bool completed=armed;
         armed=false;
         return completed;
+    }
+
+    private bool Shaded(byte[] pixels,int stride,Int32Rect area,Span<byte> peaks)
+    {
+        static int Peak(byte[] frame,int i)=>Math.Max(frame[i],Math.Max(frame[i+1],frame[i+2]));
+        int n=0;
+        foreach(int row in Rows)
+        {
+            int y=(2*row+1)*area.Height/84;
+            int top=(area.Y+y)*stride+area.X;
+            int bottom=(area.Y+area.Height-1-y)*stride+area.X;
+            int usable=0,dimmed=0,dark=0,capped=0,contrast=0;
+            for(int column=0;column<Columns;column++)
+            {
+                int x=(45+column*2)*area.Width/84;
+                int high=Peak(pixels,4*(top+x));
+                peaks[n]=(byte)high;
+                int normal=readyPeaks[n++];
+                if(calibrated)
+                {
+                    if(normal<32) continue;
+                    usable++;
+                    if(high*3<normal*2) dimmed++;
+                }
+                else if(high<=100)
+                {
+                    // A scan can begin during cooldown. In the native UI a
+                    // fully lit 255 channel becomes 94 under the top fill.
+                    dark++;
+                    if(high is >=92 and <=96) capped++;
+                    int low=Peak(pixels,4*(bottom+x));
+                    if(low>=110 && low>=2*high) contrast++;
+                }
+            }
+            if(calibrated ? usable>=5 && dimmed*3>=usable*2 :
+                dark>=14 && (capped>=3 || armed && contrast>=10)) return true;
+        }
+        return false;
     }
 
     // Compare the artwork above and below the text. A different hotbar page,

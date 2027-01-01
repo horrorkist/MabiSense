@@ -26,7 +26,8 @@ internal static class SkillCooldownChecks
     private static readonly string[] Four =
         ["......#.",".....##.",".....##.","...#.##.","..#..##.","..#..##.",".#...##.","########",".....##.",".....##.",".....##."];
 
-    private static byte[] Frame(int size,string text="",bool otherPage=false,bool stroke=true)
+    private static byte[] Frame(int size,string text="",bool otherPage=false,bool stroke=true,
+        int topShade=0,byte? maxChannel=null)
     {
         int stride=size+17;
         var pixels=new byte[4*stride*(size+12)];
@@ -46,7 +47,9 @@ internal static class SkillCooldownChecks
             int sx=(2*x+1)*42/(size*2),sy=(2*y+1)*42/(size*2);
             int i=4*((y+5)*stride+x+7);
             bool shade=stroke && text.Length>0 && sx>=21 && sy<=21;
-            byte high=(byte)((175+(sx+sy)%78)/(shade ? 3 : 1));
+            byte high=maxChannel??(byte)(175+(sx+sy)%78);
+            if(sy<topShade) high=(byte)((high*94+127)/255);
+            else if(shade) high=(byte)(high/3);
             pixels[i]=otherPage ? (byte)12 : high;
             pixels[i+1]=high;
             pixels[i+2]=otherPage ? high : (byte)12;
@@ -99,6 +102,29 @@ internal static class SkillCooldownChecks
             Check(!See(ready) && !See(ready) && tracker.IsReady,"reenabling starts silently");
             var art=Frame(size,"4",stroke:false);
             Check(!See(art) && !See(art) && tracker.IsReady,"white artwork needs a contrasting outline");
+            var mounted=Frame(size,topShade:18);
+            var sliver=Frame(size,topShade:3);
+            Check(!See(four) && !See(two) && !See(mounted) && !See(mounted) && !See(mounted)
+                && !See(sliver) && !See(sliver) && !tracker.IsReady,
+                "mounting hides digits but remaining top shade blocks readiness");
+            Check(!See(ready) && !See(one) && !See(one) && !See(ready) && See(ready) && !See(ready),
+                "mount blink and returning digits preserve exactly one completion");
+            Check(!See(four) && !See(two) && !See(mounted) && !See(mounted) &&
+                !See(ready) && See(ready) && !See(ready),
+                "cooldown can finish while riding without digits returning");
+            Check(!See(mounted) && !See(mounted) && !tracker.IsReady && !See(ready)
+                && !See(ready) && tracker.IsReady,"shade alone never arms a sound");
+            tracker.Reset();
+            Check(!See(four) && !See(two) && !See(mounted) && !See(mounted) && !tracker.IsReady &&
+                !See(ready) && See(ready),"monitoring started during cooldown waits for the shaded band to clear");
+            tracker.Reset();
+            var nativeShadow=Frame(size,topShade:40,maxChannel:255);
+            Check(!See(nativeShadow) && !See(nativeShadow) && !tracker.IsReady &&
+                !See(ready) && !See(ready) && tracker.IsReady,"native 94/255 shading is not a ready icon at startup");
+            tracker.Reset();
+            var darkArt=Frame(size,maxChannel:81);
+            Check(!See(darkArt) && !See(darkArt) && tracker.IsReady,
+                "naturally dark unshaded icons can still be ready");
         }
         CheckCapture();
         CheckHighlights();
