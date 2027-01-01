@@ -1,6 +1,6 @@
 # MabiSense 개발 안내
 
-현재 개발 버전은 v0.16.0이다. 작업 폴더의 이름에는 초기 버전명이 남아 있다. [보스 체력 감지와 자동 추천](README_v0.9.md), [알람 설정 및 정렬](README_v0.8.md), [영역 지정](README_v0.7.md), [프로필 사용법](README_v0.6.md)을 참고한다.
+현재 개발 버전은 v0.16.1이다. 작업 폴더의 이름에는 초기 버전명이 남아 있다. [보스 체력 감지와 자동 추천](README_v0.9.md), [알람 설정 및 정렬](README_v0.8.md), [영역 지정](README_v0.7.md), [프로필 사용법](README_v0.6.md)을 참고한다.
 
 ## 자동 배포
 
@@ -69,8 +69,8 @@
 - `Library.ThemeColor`는 대표 색상의 RGB 값을 저장한다. `InterfacePalette`는 마비노기 설정 화면에서 읽은 14개 견본을 표시 순서로 관리한다. 글자와 배경에 쓰는 보조색은 MabiSense에 맞춰 따로 조합하며, WPF 동적 리소스로 열린 창에 반영한다. 설정이 없거나 잘못된 색이면 아이보리로 시작한다.
 - `ProfileService.UserDirectory`는 첫 실행 시 `%APPDATA%\GameOverlayCapture`의 설정과 음원을 `%APPDATA%\MabiSense`로 복사한다. 새 폴더의 기존 프로필이 우선이다.
 - 휠은 한 칸에 한 줄로 고정하고 저장된 `WheelLines` 값은 무시한다. `PointerScroll`은 목록의 항목 단위 이동과 일반 스크롤 영역의 줄 단위 이동을 구분한다. 기존 `AutoSwitch` 값은 무시하고, 프로필의 게임 경로는 체력 감지 창을 다시 찾는 데 사용한다.
-- 알람 설정은 기존 프로필의 `Alerts`에 저장한다. 음원 키는 내장 신호음, 사용자 폴더, 실행 파일 옆 비교 음원 폴더에서 조회한다. 내보낸 프로필에는 파일이 포함되지 않는다. 재생 라이브러리 고지는 [THIRD-PARTY-NOTICES](recovered/source/THIRD-PARTY-NOTICES.txt)에 있다.
-- [알림 시뮬레이터](design/boss-hp-preview.html)와 [알림음 비교](DBM_Alerts/index.html)는 폴더 구조를 유지한 채 브라우저로 연다. DBM_Alerts 전체는 개발용 비교 자료다. 음원 포함 배포본에는 BigWigs의 Alarm, Info, Long, Alert와 NSRT의 Debuff, Charge를 기존 상대 경로로 넣는다. 음원 목록은 DBM_Alerts/all-sounds.csv의 SHA-256과 대조하고, 압축을 다시 푼 폴더에서 Checks.exe --release-sounds로 확인한다.
+- 프로필의 `Alerts`에 저장한 `library/` 경로는 실행 파일 옆 `DBM_Alerts`에서 먼저 찾고 없으면 같은 경로의 내장 음원을 사용한다. `local/`은 사용자 폴더의 개인 음원이다. 프로필을 내보낼 때 개인 음원은 포함되지 않는다.
+- [알림 시뮬레이터](design/boss-hp-preview.html)와 [알림음 비교](DBM_Alerts/index.html)는 폴더 구조를 유지한 채 브라우저로 연다. 배포본에는 `DBM_Alerts/all-sounds.csv`의 OGG 144개가 내장된다. v0.16.0 자동 업데이트와 호환되도록 BigWigs의 Alarm, Info, Long, Alert와 NSRT의 Debuff, Charge는 별도 파일로도 유지한다.
 
 ## Windows 빌드
 
@@ -103,7 +103,7 @@ Windows 이외의 환경에서는 설계 자료와 브라우저 시안을 확인
 
 ### 음원 포함 배포본
 
-단일 파일 게시와 Checks의 Release 빌드를 마친 뒤 프로젝트 루트에서 실행한다. 실행 파일, 지정한 여섯 음원, 시작 안내와 출처 고지만 포함한다. 압축 해제한 실행 파일의 UI와 여섯 음원의 디코딩을 확인하고 artifacts에 ZIP과 체크섬을 생성한다. 같은 버전의 배포본이 있으면 다른 출력 폴더를 지정한다.
+단일 파일 게시와 Checks의 Release 빌드를 마친 뒤 프로젝트 루트에서 실행한다. 음원 144개의 SHA-256과 디코딩 결과, 압축을 푼 앱의 UI 및 safenow 재생 경로를 확인하고 artifacts에 ZIP과 체크섬을 생성한다. 음원 출처와 사용 조건은 ZIP의 `Notices/AUDIO-SOURCES.txt`에 모은다. 같은 버전의 배포본이 있으면 다른 출력 폴더를 지정한다.
 
 ```powershell
 .\recovered\release\Package.ps1 -Executable .\publish\MabiSense.exe -Checks .\recovered\tests\bin\Release\net8.0-windows10.0.22000.0\win-x64\Checks.exe
