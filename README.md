@@ -15,6 +15,6 @@ Windows 10 버전 2004 이상 또는 Windows 11 · 64비트
 1. ZIP을 모두 풀고 `MabiSense.exe`를 실행하세요.
 2. 마비노기에서 버프 목록을 펼쳐 두세요. 알림은 게임 창이 활성화된 동안에만 울립니다.
 
-실행 시 자동 업데이트가 기본으로 켜져 있습니다. 이 기능이 없는 구버전은 한 번만 직접 업데이트하세요. 프로필과 개인 음원은 `%APPDATA%\MabiSense`에 유지됩니다.
+게임 중 자동 다운로드가 끝나면 창 하단에서 마비센스만 재시작하세요. 프로필과 개인 음원은 `%APPDATA%\MabiSense`에 유지됩니다.
 
 [구성 요소 및 출처](recovered/source/THIRD-PARTY-NOTICES.txt) · [음원 사용 조건](DBM_Alerts/license%20info.txt)
