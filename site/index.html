@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#081323">
+<title>MabiSense · 마비노기 전투 도우미</title>
+<meta name="description" content="마비노기 게임 화면 위에 스킬 오버레이와 보스 패턴, 버프, 디버프, 투아림 알림을 배치하세요. MabiSense Windows 버전 다운로드와 사용 안내.">
+<link rel="icon" href="icon.png">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#7bf2de;--light:#f0f7ff;--soft:#b6c8da;--line:#24364b}
+html{scroll-behavior:smooth}body{margin:0;color:var(--light);background:#081323;font:16px/1.7 "Segoe UI","Malgun Gothic",sans-serif;word-break:keep-all}
+a{color:inherit;text-decoration:none}a:hover{color:var(--mint)}a:focus-visible,summary:focus-visible{outline:3px solid white;outline-offset:5px}
+.wrap{max-width:1200px;width:86%;margin:auto}header,footer,nav,.brand,.row,.meta,.kicker{display:flex;align-items:center}header,footer{justify-content:space-between}header{height:84px}
+nav{gap:34px;font-size:14px;color:#d0dceb;font-weight:500}.brand{gap:11px;font:bold 22px Arial,sans-serif;letter-spacing:-.8px}.brand img{width:36px}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px}
+.top{position:relative;background:#0c1a30 url(sky.svg) center bottom/cover no-repeat;isolation:isolate;overflow:hidden}
+.top:before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#071221d9,transparent 67%),linear-gradient(0deg,#081323,transparent 12%)}
+.hero{display:grid;grid-template-columns:53% 47%;align-items:center;min-height:clamp(510px,42vw,650px);padding:30px 0 80px}
+.art{width:108%;max-width:595px;justify-self:center;filter:drop-shadow(0 0 24px #3bcccf22);pointer-events:none}
+.kicker{font-size:15px;letter-spacing:.045em;font-weight:600;color:var(--mint);gap:11px}.kicker:before{content:'✦';font-size:21px}.kicker:after{content:'';width:54px;height:1px;background:linear-gradient(90deg,#78e3cf99,transparent)}
+h1{font:700 clamp(62px,6.7vw,98px)/1.08 Arial,sans-serif;letter-spacing:-.066em;margin:13px 0 21px;color:#f8fbff}
+.lead{margin:0;color:#cddbef;line-height:1.8;font-size:clamp(16px,1.32vw,20px);letter-spacing:-.03em}
+.row{gap:25px;margin:35px 0 17px;flex-wrap:wrap}.primary{display:inline-flex;align-items:center;justify-content:center;gap:13px;padding:16px 26px;color:#04262a;background:linear-gradient(105deg,#87f6d8,#5fe1e2);font-size:17px;font-weight:750;border-radius:10px;box-shadow:0 5px 30px #46fbd726;transition:.2s}.primary:hover{transform:translateY(-2px);color:#032025;box-shadow:0 6px 35px #46fbd747}.primary svg{width:21px;height:21px}
+.sub{color:#deeaf4;font-size:14px}.sub svg,nav svg{margin-left:4px;width:16px}
+.meta{gap:10px;color:#a9bfd3;font-size:13px;flex-wrap:wrap}.meta b{color:var(--mint)}.meta i{width:3px;height:3px;border-radius:50%;background:#69839b}
+.features{display:grid;grid-template-columns:repeat(3,1fr);padding:45px 0 56px;border-bottom:1px solid var(--line)}
+article{padding:0 11%;border-left:1px solid var(--line)}article:first-child{padding-left:0;border:0}article:last-child{padding-right:0}
+article svg{width:34px;height:34px;color:var(--mint);stroke-width:1.45}article h2{font-size:21px;letter-spacing:-.04em;margin:16px 0 6px}article p,li p{margin:0;font-size:15px;color:var(--soft);letter-spacing:-.02em}
+.guide{display:grid;grid-template-columns:1fr 2fr;gap:30px;padding:72px 0}.guide h2{font-size:32px;letter-spacing:-.05em;margin:6px 0}.guide a,footer a{color:var(--mint);font-size:14px}
+ol{padding:0;margin:0;list-style:none;counter-reset:steps}li{position:relative;padding-left:52px;margin-bottom:28px}li:before{counter-increment:steps;content:counter(steps,decimal-leading-zero);position:absolute;left:0;color:var(--mint);font:500 16px/1.9 monospace}li b{font-size:18px;display:block;margin-bottom:4px}
+details{border-top:1px solid var(--line);padding:16px 0;color:var(--soft);font-size:14px}summary{cursor:pointer;color:#e6ecf4}code{overflow-wrap:anywhere;color:#b6f6ec}
+footer{gap:15px;flex-wrap:wrap;padding:25px 0 38px;border-top:1px solid var(--line);font-size:13px;color:#96aec1}
+@media(max-width:930px){.wrap{width:90%}.hero{grid-template-columns:59% 41%}.row{gap:16px}.primary{padding:14px 18px}.guide{grid-template-columns:1fr 2fr}.art{width:120%}article{padding:0 8%}}
+@media(max-width:740px){header{height:68px}nav{gap:16px;font-size:13px}nav a:first-child{display:none}.brand{font-size:18px;gap:7px}.brand img{width:29px}.top{background-position:68% bottom}.top:before{background:linear-gradient(0deg,#081323 1%,#071321c9 33%,transparent 83%)}
+.hero{display:flex;flex-direction:column-reverse;text-align:center;padding:0 0 40px;min-height:auto}.art{width:min(76%,310px);margin:-6px auto 0}.row,.meta,.kicker{justify-content:center}.kicker:after{display:none}.kicker{font-size:13px;gap:6px}
+h1{font-size:clamp(48px,13vw,70px);margin:4px 0 15px}.lead{font-size:15px}.row{margin:24px auto 15px;gap:18px}.primary{font-size:15px}.sub{font-size:13px}.meta{font-size:12px}
+.features,.guide{display:block;padding:30px 0}article,article:first-child,article:last-child{padding:16px 0 16px 49px;border:none;position:relative}article svg{position:absolute;left:0;top:21px;width:29px;height:29px}article h2{margin:0 0 4px;font-size:19px}.guide>div:first-child{margin-bottom:28px}li{padding-left:38px}.guide h2{font-size:26px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.primary{transition:none}}
+</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><symbol viewBox="0 0 24 24" id="out"><path d="M6 18 18 6M6 6h12v12"/></symbol></svg>
+<div class="top">
+<header class="wrap"><a class="brand" href="./"><img src="icon.png" alt="">MabiSense</a>
+<nav aria-label="메인 메뉴"><a href="#features">주요 기능</a><a href="#start">시작하기</a><a href="@REPO@">GitHub<svg aria-hidden="true"><use href="#out"/></svg></a></nav></header>
+<main class="hero wrap">
+<div><div class="kicker">마비노기 전투 도우미</div>
+<h1>MabiSense</h1>
+<p class="lead">스킬은 원하는 자리에, 알림은 필요한 순간에.<br>보스 패턴과 버프 시간을 게임 화면에서 바로 확인하세요.</p>
+<div class="row"><a class="primary" href="@ZIP@"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M1 4l9-1.2v8.3H1zm10.5-1.4L23 1v10.1H11.5zM1 12.6h9V21l-9-1.3zm10.5 0H23V23l-11.5-1.7z"/></svg>Windows용 다운로드</a>
+<a class="sub" href="@REPO@/releases">이전 버전 보기<svg aria-hidden="true"><use href="#out"/></svg></a></div>
+<div class="meta"><b>v@VERSION@</b><i></i>Windows x64<i></i>ZIP · @SIZE@ MiB<i></i>@DATE@</div></div>
+<img class="art" src="compass.svg" alt="" width="560" style="height:auto">
+</main></div>
+<section id="features" class="features wrap" aria-label="주요 기능">
+<article><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="4" width="26" height="20" rx="3"/><path d="M12 29h8m-4-5v5M8 10V9h4m12 9v1h-4"/><rect x="12" y="11" width="8" height="6" rx="1"/></svg><h2>스킬 오버레이</h2><p>게임 속 스킬 아이콘에 마우스를 올리면 캡처 영역을 추천해요. 자주 쓰는 스킬을 그룹으로 모아 보세요.</p></article>
+<article><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 23h22l-3-5v-5a8 8 0 0 0-16 0v5zM13 27q3 5 6 0M16 5V2M3 12q0-4 3-7m23 7q0-4-3-7"/></svg><h2>전투 알림</h2><p>보스 체력별 패턴과 버프·디버프 만료, 파티원 음악 버프와 투아림을 화면과 소리로 알려 줘요.</p></article>
+<article><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11V5a2 2 0 0 1 2-2h6m10 0h6a2 2 0 0 1 2 2v6m0 10v6a2 2 0 0 1-2 2h-6m-10 0H5a2 2 0 0 1-2-2v-6M16 7v18m-3-15 3-3 3 3m-6 12 3 3 3-3M7 16h18m-15-3-3 3 3 3m12-6 3 3-3 3"/></svg><h2>화면 배치 편집</h2><p>게임 위에서 알림과 오버레이를 직접 옮기고 크기를 조절하세요. 테스트 알림으로 배치도 확인할 수 있어요.</p></article>
+</section>
+<section class="guide wrap" id="start"><div><h2>시작하기</h2><a href="@REPO@/issues">문제 제보하기 ↗</a></div>
+<div><ol><li><b>ZIP 파일을 모두 풀어 주세요</b><p>Windows 10 2004 이상 또는 Windows 11의 64비트 환경에서 사용할 수 있어요. .NET 런타임과 알람음 6종이 들어 있어요.</p></li>
+<li><b>MabiSense.exe를 실행하세요</b><p>기본 알람음이 재생되도록 DBM_Alerts 폴더를 실행 파일 옆에 두세요. 마비노기 창이 열리면 자동으로 연결돼요.</p></li>
+<li><b>게임에서 버프 목록을 펼치세요</b><p>감지 영역은 자동으로 찾아요. 파티원 음악 버프는 버프·디버프 탭에서 켜 주세요. 자동 알림은 게임 창이 활성화된 동안에만 나와요.</p></li></ol>
+<details><summary>기존 설정을 유지하면서 업데이트하려면?</summary><p>트레이에서 기존 마비센스를 종료하고 새 버전을 다른 폴더에 풀어 실행하세요. 설정과 개인 음원은 <code>%APPDATA%\MabiSense</code>에 보관돼요.</p></details>
+<details><summary>다운로드 파일 확인 · 빌드 @BUILD@</summary><p><a href="@ZIP@.sha256">SHA-256 파일 다운로드 ↓</a></p><code>@HASH@</code></details>
+</div></section>
+<footer class="wrap"><div>MabiSense는 넥슨과 무관한 비공식 팬 도구입니다.</div><a href="@REPO@/blob/main/recovered/source/THIRD-PARTY-NOTICES.txt">구성 요소 및 출처 ↗</a></footer>
+</body></html>

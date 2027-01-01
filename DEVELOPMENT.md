@@ -2,6 +2,12 @@
 
 현재 개발 버전은 v0.15.8이다. 작업 폴더의 이름에는 초기 버전명이 남아 있다. [보스 체력 감지와 자동 추천](README_v0.9.md), [알람 설정 및 정렬](README_v0.8.md), [영역 지정](README_v0.7.md), [프로필 사용법](README_v0.6.md)을 참고한다.
 
+## 자동 배포
+
+`main`에 푸시하면 [Publish MabiSense](https://github.com/horrorkist/MabiSense/actions/workflows/release.yml)가 Windows에서 x64 실행 파일을 빌드하고 음원, UI, 압축 파일을 검사한다. 검사에 통과한 최신 커밋으로 GitHub Releases에 ZIP과 SHA-256 파일을 올리고 [다운로드 페이지](https://horrorkist.github.io/MabiSense/)를 갱신한다. Actions에서 같은 워크플로를 수동으로 실행할 수도 있다.
+
+릴리스 태그는 실행 파일 버전과 실행 번호, 시도 횟수로 자동 생성된다. 패키지 구성은 `recovered/release/Package.ps1`에서, 페이지와 릴리스 안내는 `site/`와 `recovered/release/RenderPage.ps1`에서 관리한다. 공개 저장소이므로 개인 프로필, 원본 스크린샷, 인증 정보는 커밋하지 않는다.
+
 ## 알람 감지 영역 자동 탐색
 
 - 브리 레흐 3·4관은 기본 글꼴에서 보스 이름과 회한 두 글자를 대조하고, 다른 크기에서는 OCR 결과의 구분 기호를 처리한다. `Checks.exe --muir-frame <204248 PNG 경로>`로 81.41% 화면의 자동 탐색과 추적, 3관에서 4관으로의 전환을 확인한다.

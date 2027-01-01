@@ -1,5 +1,7 @@
 # MabiSense
 
+[Windows 다운로드 및 설치 안내](https://horrorkist.github.io/MabiSense/) · [최신 릴리스](https://github.com/horrorkist/MabiSense/releases/latest) · [빌드 상태](https://github.com/horrorkist/MabiSense/actions/workflows/release.yml)
+
 ![MabiSense 아이콘과 로고](recovered/preview/icons.png)
 
 Windows 게임 창의 일부를 별도 오버레이로 표시하는 WPF 앱입니다. 상단 **버프·디버프** 탭에서 내 버프 134개와 보스 디버프 후보 54개를 검색해 등록할 수 있습니다. 효과별로 만료 30초 전, 적용 시, 해제 시, 적용·해제 시 중 하나를 선택합니다. 마비노기 보스 이름과 체력을 함께 읽고 감지한 보스에 맞춰 던전과 관문을 전환합니다. 보스별로 각 패턴의 알람 여부와 소리, 화면 안내 문구를 설정할 수 있습니다. 체력 영역은 프로필의 모든 던전에서 공유합니다. 원하는 던전의 알람을 켜 두면 연결된 게임 창에서 체력을 감지하고, 남은 체력이 패턴 기준에 0.1%p를 더한 값 이하로 2회 연속 확인될 때 행동 안내와 알람음을 출력합니다.
