@@ -18,6 +18,11 @@ public partial class App : Application
 	protected override void OnStartup(StartupEventArgs e)
 	{
 		base.OnStartup(e);
+        if(e.Args.FirstOrDefault()=="--install-update")
+        {
+            Shutdown(Services.UpdateInstaller.Run(e.Args));
+            return;
+        }
 		// Exercise bundled XAML, icon resources and native dependencies without reading user profiles.
         if (e.Args.Contains("--check-ui"))
         {
@@ -88,8 +93,8 @@ public partial class App : Application
             return;
         }
         MainWindow=mainWindow;
-        if(requested) { mainWindow.OpenExisting(); return; }
-		if (Enumerable.Contains(e.Args, "--minimized"))
+        if(requested) mainWindow.OpenExisting();
+		else if (Enumerable.Contains(e.Args, "--minimized"))
 		{
 			mainWindow.ShowInTaskbar = false;
 		}
@@ -97,5 +102,6 @@ public partial class App : Application
 		{
 			mainWindow.Show();
 		}
+        new Services.UpdateService(mainWindow).Attach(e.Args);
 	}
 }

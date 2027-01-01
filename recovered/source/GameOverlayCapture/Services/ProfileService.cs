@@ -13,6 +13,23 @@ public sealed class ProfileService(string directory, double legacyScale)
     public string? Notice { get; private set; }
     private bool readOnly;
 
+    // This preference takes effect immediately, without saving pending edits
+    // in the current profile. Existing installations have no opt-out marker.
+    private string UpdateOptOut => Path.Combine(directory, "auto-update.disabled");
+    internal bool AutoUpdateEnabled
+    {
+        get => !File.Exists(UpdateOptOut);
+        set
+        {
+            if (value) File.Delete(UpdateOptOut);
+            else
+            {
+                Directory.CreateDirectory(directory);
+                using var marker = File.Open(UpdateOptOut, FileMode.OpenOrCreate, FileAccess.Write);
+            }
+        }
+    }
+
     internal static string UserDirectory(string roaming)
     {
         string destination=Path.Combine(roaming,"MabiSense");

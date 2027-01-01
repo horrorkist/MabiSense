@@ -229,6 +229,16 @@
          </Style>
         </ListBox.ItemContainerStyle>
        </ListBox>
+       <Separator Margin="0,4,0,14"/>
+       <DockPanel>
+        <Button Name="CheckUpdates" DockPanel.Dock="Right" Content="지금 확인" Click="CheckUpdatesClick" AutomationProperties.Name="업데이트 확인"/>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+         <TextBlock Text="업데이트" FontWeight="SemiBold"/>
+         <TextBlock Text="{Binding Text,ElementName=VersionLabel}" Foreground="{DynamicResource Muted}" Margin="10,0,0,0" ToolTip="현재 버전"/>
+        </StackPanel>
+       </DockPanel>
+       <CheckBox Name="AutoUpdate" Content="시작 시 자동 업데이트" Click="AutoUpdateClick" ToolTip="모든 프로필에 적용됩니다. 마비노기 실행 중에는 재시작을 미룹니다."/>
+       <TextBlock Name="UpdateStatus" Style="{StaticResource OptionalHint}" AutomationProperties.LiveSetting="Polite"/>
       </StackPanel>
      </ScrollViewer>
     </Border>

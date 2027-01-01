@@ -28,6 +28,9 @@ public partial class MainWindow : Window
     private bool targetGuidePending;
     private GameProfile Active => library.Current;
     private Layer[] Selected => Rows.SelectedItems.Cast<LayerRow>().Select(r => r.Item).ToArray();
+    internal bool AutoUpdateEnabled { get; private set; }
+    internal event Action? UpdateCheckRequested;
+    internal bool GameRunningForUpdate => manager.Targets.Windows.Any(TargetWindowService.IsMabinogi);
 
     // Keep reading existing v0.6 and v0.7 profiles after the display-name change.
     public MainWindow() : this(ProfileService.UserDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)),true) {}
@@ -90,6 +93,7 @@ public partial class MainWindow : Window
         saveTimer.Tick += (_,_) => Save();
         Auto.IsChecked = library.AutoSave;
         HideInactive.IsChecked = library.HideInactive;
+        AutoUpdate.IsChecked = AutoUpdateEnabled = store.AutoUpdateEnabled;
         Storage.ToolTip = "저장 시 이전 버전을 백업합니다. 가져온 설정은 새 프로필로 추가됩니다.\n"+store.FileName;
         UpdateProfiles();
         RefreshTargets(this,new());
@@ -103,7 +107,7 @@ public partial class MainWindow : Window
             StateChanged += (_,_) => { if (WindowState == WindowState.Minimized) Hide(); };
             Closing += (_,e) => { if (!exiting) { e.Cancel = true; Hide(); } };
         }
-        Closed += (_,_) => Cleanup();
+        Closed += (_,_) => { if (!exiting) Cleanup(); };
     }
 
     internal void OpenExisting()
@@ -150,10 +154,28 @@ public partial class MainWindow : Window
                     if (MessageBox.Show(Feedback.Text + "\n저장하지 않고 종료할까요?","저장 실패",MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
                 }
             }
-            exiting = true;
-            Cleanup();
-            Application.Current.Shutdown();
+            ExitApplication();
         });
+    }
+
+    internal bool PrepareForUpdate()
+    {
+        // A download may complete while the user is typing, picking a region
+        // or editing a dialog. Never discard or implicitly commit manual edits.
+        if (exiting || picking || Effects.Editing || moving != null ||
+            System.Windows.Interop.ComponentDispatcher.IsThreadModal ||
+            System.Windows.Input.Keyboard.FocusedElement is TextBox) return false;
+        return !dirty || (library.AutoSave && Save());
+    }
+
+    internal void ExitForUpdate() => ExitApplication();
+
+    private void ExitApplication()
+    {
+        if (exiting) return;
+        exiting = true;
+        Cleanup();
+        Application.Current.Shutdown();
     }
 
     private void Cleanup()
@@ -205,6 +227,34 @@ public partial class MainWindow : Window
     {
         try { AutoStartManager.SetEnabled(Startup.IsChecked == true); }
         catch (Exception ex) { Startup.IsChecked = AutoStartManager.IsEnabled(); Feedback.Text = ex.Message; }
+    }
+
+    private void AutoUpdateClick(object sender,RoutedEventArgs e)
+    {
+        try
+        {
+            store.AutoUpdateEnabled = AutoUpdate.IsChecked == true;
+            AutoUpdateEnabled = store.AutoUpdateEnabled;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AutoUpdate.IsChecked = AutoUpdateEnabled;
+            Feedback.Text = "자동 업데이트 설정을 저장할 수 없습니다. " + ex.Message;
+        }
+    }
+
+    private void CheckUpdatesClick(object sender,RoutedEventArgs e) => UpdateCheckRequested?.Invoke();
+
+    internal void SetUpdateStatus(string message,bool busy)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.InvokeAsync(() => SetUpdateStatus(message,busy));
+            return;
+        }
+        if (exiting) return;
+        UpdateStatus.Text = message;
+        CheckUpdates.IsEnabled = !busy;
     }
 
     private void RefreshTargets(object sender,RoutedEventArgs e)

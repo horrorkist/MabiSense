@@ -43,6 +43,11 @@ static class Program
         try
         {
             var app = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+            if(args is ["--check-updates",var archive,var mode])
+            {
+                UpdateChecks.Run(archive,mode=="trial");
+                return 0;
+            }
             if(args is ["--instance-probe",var token])
             {
                 using var duplicate=SingleInstance.Start("MabiSense.Test."+Guid.Parse(token));

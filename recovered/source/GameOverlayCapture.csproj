@@ -34,4 +34,18 @@
     <EmbeddedResource Include="assets/conditions/*.png" LogicalName="MabiSense.Conditions.%(Filename).png" />
     <EmbeddedResource Include="../../design/boss-hp-presets.json" LogicalName="MabiSense.BossPresets.json" />
   </ItemGroup>
+  <!-- Keep the display version stable while distinguishing repeated release builds. -->
+  <Target Name="EmbedReleaseBuild" BeforeTargets="CoreCompile"
+          Condition="'$(GITHUB_RUN_NUMBER)' != '' and '$(GITHUB_RUN_ATTEMPT)' != ''">
+    <ItemGroup>
+      <ReleaseStamp Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>ReleaseBuild</_Parameter1>
+        <_Parameter2>$(GITHUB_RUN_NUMBER).$(GITHUB_RUN_ATTEMPT)</_Parameter2>
+      </ReleaseStamp>
+    </ItemGroup>
+    <WriteCodeFragment Language="C#" AssemblyAttributes="@(ReleaseStamp)"
+                       OutputFile="$(IntermediateOutputPath)ReleaseStamp.g.cs">
+      <Output TaskParameter="OutputFile" ItemName="Compile" />
+    </WriteCodeFragment>
+  </Target>
 </Project>
