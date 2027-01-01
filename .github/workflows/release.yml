@@ -46,6 +46,17 @@ jobs:
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "archive=$($archive.FullName)" >> $env:GITHUB_OUTPUT
           "title=MabiSense v$version · 빌드 $build" >> $env:GITHUB_OUTPUT
+      - name: Sign update manifest
+        env:
+          MABISENSE_UPDATE_KEY: ${{ secrets.MABISENSE_UPDATE_KEY }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+        shell: pwsh
+        run: ./recovered/release/SignUpdate.ps1 -Archive $env:ARCHIVE
+      - name: Test update signatures, replacement, startup and recovery
+        env:
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+        shell: pwsh
+        run: ./recovered/tests/bin/Release/net8.0-windows10.0.22000.0/win-x64/Checks.exe --check-updates $env:ARCHIVE production
       - name: Stage only the download page
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
@@ -60,7 +71,7 @@ jobs:
         run: |
           $head = gh api "repos/$env:GITHUB_REPOSITORY/commits/main" --jq .sha
           if ($head -ne $env:GITHUB_SHA) { throw "A newer commit is on main. Skipping stale release." }
-          gh release create $env:TAG $env:ARCHIVE "$env:ARCHIVE.sha256" --target $env:GITHUB_SHA --title $env:TITLE --notes-file .dev-verify/notes.md --latest
+          gh release create $env:TAG $env:ARCHIVE "$env:ARCHIVE.sha256" artifacts/update.json --target $env:GITHUB_SHA --title $env:TITLE --notes-file .dev-verify/notes.md --latest
   pages:
     needs: release
     permissions:
