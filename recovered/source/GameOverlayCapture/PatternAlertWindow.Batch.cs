@@ -11,16 +11,16 @@ namespace GameOverlayCapture;
 
 public partial class PatternAlertWindow
 {
-    internal sealed record SoundTarget(string Name,string Summary,ImageSource? Icon,Action<string?> SetSound)
+    internal sealed record SoundTarget(string Name,string Summary,ImageSource? Icon,Action<string?> SetSound,string? DefaultSound=null)
     {
-        internal static SoundTarget ForEffect(EffectGroup group,EffectRule rule,string sound) =>
+        internal static SoundTarget ForEffect(EffectGroup group,EffectRule rule,string sound,string? defaultSound=null) =>
             new(rule.Name,Describe(rule.Alert,sound),rule.Icon,id=>
             {
                 int index=group.Rules.FindIndex(r=>r.Id==rule.Id);
                 if(index<0) return;
                 var current=group.Rules[index];
                 group.Rules[index]=current with {Alert=current.Alert with {Sound=id}};
-            });
+            },defaultSound);
 
         internal static SoundTarget[] ForDungeon(AlertSettings profile,BossStage selected,Func<PatternAlert,string> soundTitle) =>
             BossPresets.Stages.Where(stage=>stage.Dungeon==selected.Dungeon &&
@@ -57,7 +57,18 @@ public partial class PatternAlertWindow
         BatchTargets.ItemsSource=batch;
         awaitingChoice=true;
         Choices.SelectedIndex=-1;
+        UpdateBatchDefault();
         Update();
+    }
+
+    private void UpdateBatchDefault()
+    {
+        if(batch[0].DefaultSound!=null)
+        {
+            IEnumerable<SoundTarget> targets=selection.Count>0 ? selection : batch;
+            var defaults=targets.Select(t=>t.DefaultSound).Distinct().Take(2).ToArray();
+            SetDefaultSound(defaults.Length==1 ? defaults[0] : null);
+        }
     }
 
     private void UpdateBatch()
@@ -92,6 +103,7 @@ public partial class PatternAlertWindow
         if(filteringBatch) return;
         foreach(SoundTarget item in e.RemovedItems) selection.Remove(item);
         foreach(SoundTarget item in e.AddedItems) selection.Add(item);
+        UpdateBatchDefault();
         UpdateBatch();
     }
 
@@ -101,6 +113,7 @@ public partial class PatternAlertWindow
     {
         selection.Clear();
         BatchTargets.UnselectAll();
+        UpdateBatchDefault();
         UpdateBatch();
     }
 

@@ -79,7 +79,14 @@ public partial class App : Application
             if(mainWindow==null) requested=true;
             else mainWindow.OpenExisting();
         };
-        mainWindow=new MainWindow();
+        try { mainWindow=new MainWindow(); }
+        catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show("설정 파일을 열 수 없습니다. 폴더 접근 권한과 여유 공간을 확인해 주세요.\n"+error.Message,
+                "MabiSense",MessageBoxButton.OK,MessageBoxImage.Error);
+            Shutdown(1);
+            return;
+        }
         MainWindow=mainWindow;
         if(requested) { mainWindow.OpenExisting(); return; }
 		if (Enumerable.Contains(e.Args, "--minimized"))

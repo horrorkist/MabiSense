@@ -30,11 +30,12 @@ public partial class MainWindow : Window
     private Layer[] Selected => Rows.SelectedItems.Cast<LayerRow>().Select(r => r.Item).ToArray();
 
     // Keep reading existing v0.6 and v0.7 profiles after the display-name change.
-    public MainWindow() : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"GameOverlayCapture"),true) {}
+    public MainWindow() : this(ProfileService.UserDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)),true) {}
 
     public MainWindow(string directory,bool useTray,Func<nint>? foregroundProvider=null)
     {
         InitializeComponent();
+        VersionLabel.Text="v"+typeof(MainWindow).Assembly.GetName().Version!.ToString(3);
         PreviewMouseDown += PointerScroll.KeepPosition;
         Width = Math.Min(Width,SystemParameters.WorkArea.Width);
         Height = Math.Min(Height,SystemParameters.WorkArea.Height);
@@ -60,17 +61,9 @@ public partial class MainWindow : Window
             MarkDirty();
         };
         ConfigureScrolling(this);
-        WheelLines.Value=library.WheelLines;
-        WheelLines.ValueChanged+=(_,e)=>
-        {
-            library.WheelLines=(int)Math.Round(e.NewValue);
-            MarkDirty();
-        };
         var catalog = new SoundCatalog(Path.Combine(directory,"Sounds"),Path.Combine(AppContext.BaseDirectory,"DBM_Alerts"));
         Alerts.Initialize(catalog, MarkDirty, PickBossArea);
         Effects.Initialize(Alerts.Boss,catalog,MarkDirty,Alerts.Stop);
-        foreach(var coach in new[]{ OverlayCoach,GroupCoach,LayoutCoach,Alerts.Boss.HealthCoach,Effects.EffectCoach,Effects.BoostCoach })
-            coach.Advance+=ShowTutorialStep;
         Effects.Volume.SetBinding(Slider.ValueProperty,new System.Windows.Data.Binding(nameof(Slider.Value))
             { Source=Alerts.Volume, Mode=System.Windows.Data.BindingMode.TwoWay });
         Alerts.SoundsChanged += Effects.SetSounds;
@@ -247,47 +240,6 @@ public partial class MainWindow : Window
     private const string IconHint="스킬 아이콘에 마우스를\n올리면 캡처 영역을\n자동으로 인식합니다.";
     private const string LayoutHint="알림과 오버레이 그룹을 게임 위에서\n원하는 위치로 옮길 수 있어요.";
 
-    private void StartTutorial(object sender,RoutedEventArgs e) => ShowTutorialStep(1);
-
-    private void ShowTutorialStep(int step)
-    {
-        switch(step)
-        {
-            case 1:
-                targetGuidePending=true;
-                LayoutCoach.HideFor(Active);
-                if(firstCapture!=null) GroupCoach.HideFor(Active);
-                Navigate(OverlayTab,new());
-                OverlayCoach.Replay(step,IconHint+"\n정방형 캡처는 그룹으로\n끌어다 놓을 수 있어요.");
-                break;
-            case 2:
-                Alerts.ShowLibrary(false);
-                Navigate(AlertTab,new());
-                Alerts.Boss.HealthCoach.Replay(step,BossPanel.HealthHint);
-                break;
-            case 3:
-                Effects.BuffPage.IsSelected=true;
-                Navigate(EffectTab,new());
-                Effects.EffectCoach.Replay(step,"내 버프 목록 창을 펼쳐 두면 위치와 남은 시간을 자동으로 읽습니다.");
-                break;
-            case 4:
-                Effects.DebuffPage.IsSelected=true;
-                Effects.EffectCoach.Replay(step,"체력바 위 디버프를 자동으로 찾습니다.\n필요하면 아이콘과 시간을 직접 지정하세요.");
-                break;
-            case 5:
-                Effects.BoostPage.IsSelected=true;
-                Effects.BoostCoach.Replay(step,"투아림 수치를 자동으로 찾습니다. 알림을 받을 충전율을 선택하세요.");
-                break;
-            case 6:
-                Navigate(OverlayTab,new());
-                LayoutCoach.Replay(step,LayoutHint);
-                break;
-            case 7:
-                Navigate(Manage,new());
-                break;
-        }
-    }
-
     private void Navigate(object sender,RoutedEventArgs e)
     {
         bool settings = sender == Manage && Settings.Visibility != Visibility.Visible;
@@ -375,9 +327,6 @@ public partial class MainWindow : Window
         OverlayCoach.ReduceMotion=reduce;
         GroupCoach.ReduceMotion=reduce;
         LayoutCoach.ReduceMotion=reduce;
-        Alerts.Boss.HealthCoach.ReduceMotion=reduce;
-        Effects.EffectCoach.ReduceMotion=reduce;
-        Effects.BoostCoach.ReduceMotion=reduce;
     }
 
     private void UpdateProfiles()
@@ -387,7 +336,7 @@ public partial class MainWindow : Window
         Profiles.ItemsSource = library.Profiles;
         Profiles.SelectedIndex = library.Selected;
         ProfileName.Text = Active.Name;
-        LayoutCoach.Update(Active,0,targetGuidePending || !Active.All.Any(l=>!l.IsGroup) ? LayoutHint : null);
+        LayoutCoach.Update(Active,targetGuidePending || !Active.All.Any(l=>!l.IsGroup) ? LayoutHint : null);
         UpdateCoachMotion();
         Alerts.Boss.DisplayProfile=Active;
         Effects.UseProfile(Active.Alerts);
@@ -499,11 +448,11 @@ public partial class MainWindow : Window
         foreach (var r in rows.Where(r => selected.Contains(r.Item) && !Rows.SelectedItems.Contains(r))) Rows.SelectedItems.Add(r);
         loading = false;
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        OverlayCoach.Update(Active,1,wanted.Any(x=>!x.IsGroup) ? null :
+        OverlayCoach.Update(Active,wanted.Any(x=>!x.IsGroup) ? null :
             IconHint+"\n직접 드래그해도 됩니다.");
         if(firstCapture!=null && (!Active.Layers.Contains(firstCapture) || wanted.Count(x=>!x.IsGroup)>1))
             firstCapture=null;
-        GroupCoach.Update(Active,1,firstCapture==null ? null :
+        GroupCoach.Update(Active,firstCapture==null ? null :
             !wanted.Any(x=>x.IsGroup) ? "‘＋ 새 그룹’으로 그룹을 만들고 정방형 오버레이를 그룹 위로 끌어 놓으세요." :
             firstCapture.SourceRect.Width!=firstCapture.SourceRect.Height ? "정방형으로 캡처한 오버레이는 그룹 위로 끌어 놓아 묶을 수 있어요." :
             "새 오버레이를 그룹 이름 위로 드래그해 놓으세요.");
@@ -609,7 +558,7 @@ public partial class MainWindow : Window
         return picker.BossResult;
     }
 
-    internal void ConfigureScrolling(Window window) => PointerScroll.AttachWheel(window,library);
+    internal void ConfigureScrolling(Window window) => PointerScroll.AttachWheel(window);
 
     private void ShowPicker(RegionPickerWindow picker)
     {

@@ -499,9 +499,8 @@ static class BossChecks
                 Keypress(Key.Enter);
                 if(picker.IsVisible) picker.Close();
             },System.Windows.Threading.DispatcherPriority.ContextIdle);
-            Require(panel.Running && !panel.HealthCoach.IsVisible,"automatic search before manual HP selection");
-            Click(panel.PickHp);
-            Require(!panel.HealthCoach.IsVisible,"selecting HP region hides coach");
+            Require(panel.Running && panel.FindName("HealthCoach")==null,"automatic search before manual HP selection");
+            Program.PickArea(panel.PickHp);
             Require(main.Rows.Items.Count==0,"region selection created an overlay");
             Wait(()=>panel.Running && panel.Percent.Text=="51%" && panel.Count.Text.Contains("3 /"),"automatic live capture after area selection");
             var other=(ListBoxItem)main.Alerts.Dungeons.ItemContainerGenerator.ContainerFromIndex(0);
@@ -520,7 +519,7 @@ static class BossChecks
             snapshot(main,"boss-small");
             main.Alerts.Dungeons.SelectedIndex=2;
             Require(panel.Running && !toast.IsVisible,"keep monitoring for enabled dungeons");
-            Require(panel.PickHp.Content.ToString()!.Contains("변경"),"shared HP area");
+            Require(panel.ResetHp.Content as string=="자동 복원","shared HP area");
             Wait(()=>panel.Readout.Text.Contains("알람 꺼짐") && panel.Percent.Text=="49%","disabled Tala stays silent");
             Require(panel.Count.Text.Contains("0 /"),"disabled dungeon consumed rules");
             main.Alerts.Dungeons.SelectedIndex=1;

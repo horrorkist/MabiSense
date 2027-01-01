@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using GameOverlayCapture.Models;
 using NAudio.Vorbis;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
@@ -20,6 +21,7 @@ internal sealed class SoundCatalog(string directory, string comparisonDirectory)
     public string Folder { get; } = directory;
 
     internal const string CombatId="library/AddOns/BigWigs/Alarm.ogg";
+    internal const string ChargeId="library/AddOns/NSRT/Charge.ogg";
     internal const string BuffId="library/AddOns/BigWigs/Info.ogg";
     internal const string DebuffId="library/AddOns/NSRT/Debuff.ogg";
     internal const string TuairimId="library/AddOns/BigWigs/Long.ogg";
@@ -28,9 +30,13 @@ internal sealed class SoundCatalog(string directory, string comparisonDirectory)
         sounds.Find(s=>s.Id.Equals(id,StringComparison.OrdinalIgnoreCase)) ??
         (CombatId.Equals(id,StringComparison.OrdinalIgnoreCase) ? sounds.Find(s=>s.Id=="tone/1") : null);
 
-    internal static string EffectDefault(bool boss,List<AlertSound> sounds) =>
-        sounds.Find(s=>s.Id.Equals(boss?DebuffId:BuffId,StringComparison.OrdinalIgnoreCase))?.Id
-        ?? (boss?"tone/3":"tone/2");
+    internal static string EffectDefault(bool boss,List<AlertSound> sounds,EffectTiming? timing=null)
+    {
+        if(timing==EffectTiming.Expiry && sounds.Exists(s=>s.Id.Equals(ChargeId,StringComparison.OrdinalIgnoreCase)))
+            return ChargeId;
+        return sounds.Find(s=>s.Id.Equals(boss?DebuffId:BuffId,StringComparison.OrdinalIgnoreCase))?.Id
+            ?? (boss?"tone/3":"tone/2");
+    }
 
     internal static string ResolveTuairim(string id,List<AlertSound> sounds) =>
         id.Equals(TuairimId,StringComparison.OrdinalIgnoreCase) &&

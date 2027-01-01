@@ -88,7 +88,7 @@ static class Program
             {
                 var sounds=new SoundCatalog(Path.Combine(release,"Sounds"),Path.Combine(release,"DBM_Alerts")).Scan();
                 foreach(string id in new[]{SoundCatalog.CombatId,SoundCatalog.BuffId,SoundCatalog.DebuffId,
-                    SoundCatalog.TuairimId,"library/AddOns/BigWigs/Alert.ogg","library/AddOns/NSRT/Charge.ogg"})
+                    SoundCatalog.TuairimId,"library/AddOns/BigWigs/Alert.ogg",SoundCatalog.ChargeId})
                 {
                     var sound=sounds.Single(s=>s.Id==id);
                     var signal=AlertPreview.Open(sound,out var reader);
@@ -220,6 +220,15 @@ static class Program
         }
         catch (Exception e) { Console.Error.WriteLine(e); return 1; }
     }
+    internal static void PickArea(Button button)
+    {
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var menu=button.ContextMenu;
+        Check(button.Content as string=="⋯" && menu?.IsOpen==true && menu.Items.Count==1,"manual selection is behind area options");
+        ((MenuItem)menu!.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Pump();
+    }
+
     static void Storage()
     {
         var svc = new ProfileService(dir,1.5);
@@ -238,8 +247,29 @@ static class Program
         """;
         File.WriteAllText(legacy,grouped);
         var library=svc.Load();
-        Check(library.WheelLines==1 && new Library{WheelLines=20}.WheelLines==5 &&
-            new Library{WheelLines=-1}.WheelLines==1,"wheel defaults and bounds");
+        var oldSettings=JsonSerializer.Deserialize<Library>("""{"WheelLines":5}""")!;
+        Check(!JsonSerializer.Serialize(oldSettings).Contains("WheelLines"),"legacy wheel settings are ignored");
+        var roaming=Path.Combine(dir,"roaming");
+        var previous=Path.Combine(roaming,"GameOverlayCapture");
+        Directory.CreateDirectory(Path.Combine(previous,"Sounds","extra"));
+        File.Copy(svc.FileName,Path.Combine(previous,"library-v2.json"));
+        File.WriteAllText(Path.Combine(previous,"Sounds","extra","a.wav"),"sample");
+        File.WriteAllText(Path.Combine(previous,"main-window.json"),"placement");
+        var current=ProfileService.UserDirectory(roaming);
+        Check(current==Path.Combine(roaming,"MabiSense") &&
+            new ProfileService(current,1).Load().Current.Layers.Single().Members.Count==2 &&
+            File.ReadAllText(Path.Combine(current,"Sounds","extra","a.wav"))=="sample" &&
+            File.ReadAllText(Path.Combine(current,"main-window.json"))=="placement","profile, window placement and sounds migrate together");
+        File.WriteAllText(Path.Combine(current,"main-window.json"),"new");
+        Check(File.ReadAllText(Path.Combine(ProfileService.UserDirectory(roaming),"main-window.json"))=="new" &&
+            File.ReadAllText(Path.Combine(previous,"main-window.json"))=="placement","migration keeps original and never replaces new settings");
+        var existing=Path.Combine(dir,"existing");
+        var target=Path.Combine(existing,"MabiSense");
+        Directory.CreateDirectory(target);
+        Directory.CreateDirectory(Path.Combine(existing,"GameOverlayCapture"));
+        File.WriteAllText(Path.Combine(existing,"GameOverlayCapture","library-v2.json"),"old");
+        File.WriteAllText(Path.Combine(target,"library-v2.json"),"new");
+        Check(File.ReadAllText(Path.Combine(ProfileService.UserDirectory(existing),"library-v2.json"))=="new","existing MabiSense profile wins");
         Check(library.Current.Layers.Single().Members.Select(x=>x.Id).SequenceEqual(new[]{"b","a"}),"ordered group migration");
         Check(File.ReadAllText(legacy)==grouped && Directory.GetFiles(dir,"*.original-*").Length==1,"original preserved and copied");
         string json=File.ReadAllText(svc.FileName);
@@ -466,7 +496,7 @@ static class Program
         palette.SelectedIndex=-1;
         Check(palette.SelectedIndex==8,"keep an active theme on deselect");
         Snapshot(main,"settings-neon-pink");
-        Field<Slider>("WheelLines").Value=2;
+        Check(main.FindName("WheelLines")==null && main.FindName("ReplayTutorial")==null,"settings omit wheel speed and replay");
         Click("DuplicateProfile");
         Check(profiles.Items.Count==3 && rows.Items.Count==4,"duplicate profile");
         Click("CreateProfile");
@@ -478,21 +508,21 @@ static class Program
             fresh.Alerts.TuairimEnabled,"new profile button enables all alert categories");
         Click("AlertTab");
         Snapshot(main,"fresh-combat");
-        Check(!main.Alerts.Boss.HealthCoach.IsVisible && main.Alerts.Boss.ResetHp.IsVisible,
+        Check(main.Alerts.Boss.FindName("HealthCoach")==null && main.Alerts.Boss.ResetHp.IsVisible,
             "automatic health without mandatory setup");
         Click("EffectTab");
         main.Effects.BuffPage.IsSelected=true;
         Snapshot(main,"fresh-buffs");
-        Check(!main.Effects.EffectCoach.IsVisible,"buffs automatic navigation");
+        Check(main.Effects.FindName("EffectCoach")==null,"buffs automatic navigation");
         Check(main.Effects.AreaText.Text=="버프 목록 자동 감지","buff discovery label");
         main.Effects.DebuffPage.IsSelected=true;
         Snapshot(main,"fresh-debuffs");
-        Check(!main.Effects.EffectCoach.IsVisible,"debuffs automatic navigation");
+        Check(main.Effects.FindName("EffectCoach")==null,"debuffs automatic navigation");
         Check(main.Effects.AreaText.Text=="체력바 위 자동 감지" && fresh.Alerts.Debuffs.Rules.Count(r=>r.Alert.Enabled)==8,
             "debuff discovery label and optional rules off");
         main.Effects.BoostPage.IsSelected=true;
         Snapshot(main,"fresh-tuairim");
-        Check(!main.Effects.BoostCoach.IsVisible,"tuairim automatic navigation");
+        Check(main.Effects.FindName("BoostCoach")==null,"tuairim automatic navigation");
         Check(main.Effects.BoostRegion.Text=="투아림 자동 감지" && main.Alerts.Boss.AutoEnabled,"ready to sample without manual areas");
         Click("OverlayTab");
         Snapshot(main,"empty");
@@ -520,15 +550,10 @@ static class Program
         Snapshot(main,"compact-onboarding");
         Check(overlayHint.Next.TranslatePoint(new Point(0,overlayHint.Next.ActualHeight),main).Y<main.ActualHeight-38,
             "next stays inside compact window without scrolling");
-        Next(main.OverlayCoach,"스킬 아이콘");
-        Next(main.Alerts.Boss.HealthCoach,"브리레흐 연습 모드");
-        Next(main.Effects.EffectCoach,"버프 목록");
-        Next(main.Effects.EffectCoach,"디버프");
-        Next(main.Effects.BoostCoach,"투아림");
-        Check(main.LayoutCoach.Next.Content as string=="완료","last tutorial step points to layout button");
-        Next(main.LayoutCoach,"오버레이 그룹");
-        Check(main.Settings.IsVisible && fresh.Alerts.Health==null,"new profile tutorial completes without requiring replay");
-        Click("OverlayTab");
+        overlayHint.Next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        main.LayoutCoach.Next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump();
+        Check(main.Workspace.IsVisible && !main.LayoutCoach.IsVisible && fresh.Alerts.Health==null,"hints close without navigating to alarms");
         Check(!overlayHint.Pulse.HasAnimatedProperties,"dismissed coach releases animation clock");
         profiles.SelectedIndex=0;
         Check(!main.OverlayCoach.IsVisible,"configured profile hides overlay coach");
@@ -538,33 +563,8 @@ static class Program
         Check(!main.OverlayCoach.IsVisible,"overlay coach stays dismissed on profile return");
         Click("Manage");
         Check(palette.ActualWidth>=14*26 && palette.IsVisible,"all swatches fit compact settings");
-        Click("ReplayTutorial");
-        void Next(AreaCoach coach,string step)
-        {
-            Check(coach.Next.IsVisible && coach.Message.Text.Contains(step),"tutorial navigation "+step);
-            Check(coach.Pulse.HasAnimatedProperties,"active tutorial pulses for "+step);
-            if(coach!=overlayHint && coach!=main.LayoutCoach)
-                Check(coach.Bubble.Background is SolidColorBrush {Color:{R:197,G:34,B:53}} &&
-                    coach.Pointer.Fill==coach.Bubble.Background && coach.Next.Foreground==coach.Bubble.Background,
-                    "red coach and pointer for "+step);
-            coach.Next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Pump();
-        }
-        Snapshot(main,"replay-overlay");
-        Check(overlayHint.Message.Text.Contains("스킬 아이콘") && overlayHint.Message.Text.Contains("자동"),"replay explains skill hover");
-        Next(main.OverlayCoach,"캡처");
-        Check(fresh.Alerts.Dungeons.All(d=>d.Enabled),"dungeon switches remain on after switching profiles");
-        Next(main.Alerts.Boss.HealthCoach,"체력바");
-        Check(main.Effects.Enable.IsChecked==true,"new buff master switch on");
-        Next(main.Effects.EffectCoach,"버프 목록");
-        Check(main.Effects.Enable.IsChecked==true,"new debuff master switch on");
-        Snapshot(main,"replay-debuffs");
-        Next(main.Effects.EffectCoach,"디버프");
-        Check(main.Effects.BoostEnable.IsChecked==true,"new Tuairim switch on");
-        Next(main.Effects.BoostCoach,"투아림");
-        Check(main.LayoutCoach.Next.Content as string=="완료","last tutorial step points to layout button");
-        Next(main.LayoutCoach,"오버레이 그룹");
-        Check(main.Settings.IsVisible && fresh.Layers.Count==1 && fresh.Alerts.Health==null,"tutorial completes without setup changes");
+        Check(fresh.Alerts.Dungeons.All(d=>d.Enabled) && fresh.Alerts.Buffs.Enabled && fresh.Alerts.Debuffs.Enabled &&
+            main.Effects.BoostEnable.IsChecked==true,"new profile keeps alarm switches enabled");
         Field<TextBox>("ProfileName").Text="기본 전투";
         Click("RenameProfile");
         Check(profiles.SelectedItem?.ToString()=="기본 전투","rename profile");
@@ -644,13 +644,12 @@ static class Program
             Snapshot(main,"first-group");
             main.GroupCoach.Next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Pump();
-            Check(main.Alerts.Boss.HealthCoach.Next.IsVisible,"group tip continues to combat");
+            Check(!main.GroupCoach.IsVisible && main.Workspace.IsVisible,"group tip closes in place");
             Click("OverlayTab");
             var end=DateTime.UtcNow.AddMilliseconds(950);
             while (DateTime.UtcNow<end) { Pump(); System.Threading.Thread.Sleep(30); }
             var saved=new ProfileService(dir,1).Load();
             Check(saved.ThemeColor=="#842559" && main.PaletteChoices.SelectedIndex==8,"theme persists across profiles");
-            Check(saved.WheelLines==2,"persist wheel speed across profile changes");
             Check(saved.Current.Name=="기본 전투" && saved.Current.Layers.Count==2,"debounced auto save");
             WithPicker(picker=>
             {

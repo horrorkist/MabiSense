@@ -13,6 +13,38 @@ public sealed class ProfileService(string directory, double legacyScale)
     public string? Notice { get; private set; }
     private bool readOnly;
 
+    internal static string UserDirectory(string roaming)
+    {
+        string destination=Path.Combine(roaming,"MabiSense");
+        string previous=Path.Combine(roaming,"GameOverlayCapture");
+        string pending=Path.Combine(destination,"migration.pending");
+        string migrated=Path.Combine(destination,"migration.done");
+        if(!Directory.Exists(previous) || File.Exists(migrated) ||
+            !File.Exists(pending) && new[]{"library-v2.json","library-v2.json.bak","profiles.json"}.Any(name=>File.Exists(Path.Combine(destination,name))))
+            return destination;
+
+        // An interrupted migration resumes before Load can read a partial library.
+        var options=new EnumerationOptions { RecurseSubdirectories=true,
+            AttributesToSkip=FileAttributes.ReparsePoint, IgnoreInaccessible=false };
+        Directory.CreateDirectory(destination);
+        File.WriteAllText(pending,"");
+        foreach(string file in Directory.EnumerateFiles(previous,"*",options))
+        {
+            string target=Path.Combine(destination,Path.GetRelativePath(previous,file));
+            if(File.Exists(target)) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            string staging=target+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try
+            {
+                File.Copy(file,staging);
+                File.Move(staging,target);
+            }
+            finally { if(File.Exists(staging)) File.Delete(staging); }
+        }
+        File.Move(pending,migrated);
+        return destination;
+    }
+
     public Library Load()
     {
         string legacy = Path.Combine(directory, "profiles.json");

@@ -162,15 +162,13 @@ static class AlertChecks
             if(viewer.VerticalOffset!=0) throw new Exception("Premature partial wheel step");
             Wheel(viewer,-60,pump);
             if(viewer.VerticalOffset!=1) throw new Exception("Expected one row in "+list.Name+", got "+viewer.VerticalOffset);
-            var main=Window.GetWindow(list) as MainWindow ?? (MainWindow)Window.GetWindow(list).Owner;
-            main.WheelLines.Value=3;
             Wheel(viewer,120,pump);
+            if(viewer.VerticalOffset!=0) throw new Exception("Expected one row up");
             Wheel(viewer,-120,pump);
-            if(viewer.VerticalOffset!=3) throw new Exception("Expected three rows in "+list.Name+", got "+viewer.VerticalOffset);
-            main.WheelLines.Value=1;
+            if(viewer.VerticalOffset!=1) throw new Exception("Expected one row down");
             viewer.ScrollToTop();
             pump();
-            Console.WriteLine("PASS partial row click and adjustable wheel in "+list.Name);
+            Console.WriteLine("PASS partial row click and single-line wheel in "+list.Name);
         }
         finally { list.ClearValue(FrameworkElement.HeightProperty); pump(); }
     }

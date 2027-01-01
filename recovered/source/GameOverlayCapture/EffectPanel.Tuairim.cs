@@ -58,8 +58,6 @@ public partial class EffectPanel
             TuairimGauge.Region(settings.TuairimArea,bounds.Width,bounds.Height)==null;
         BoostClear.Content=settings.TuairimArea==null ? "다시 탐색" : "자동 복원";
         BoostClear.IsEnabled=settings.TuairimArea!=null || ready;
-        BoostPick.Content=settings.TuairimArea==null?"직접 지정":"영역 변경";
-        BoostCoach.Update(settings,5,null);
         BoostRegion.Text=automatic ? "투아림 자동 감지" :
             $"직접 지정  ·  {area!.Box.Width} × {area.Box.Height} px";
         BoostReading.Visibility=Visibility.Visible;

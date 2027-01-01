@@ -50,7 +50,6 @@ public partial class EffectPanel
         PartyPick.IsEnabled=connected;
         PartyAuto.Content=options.Area==null?"다시 탐색":"자동 복원";
         PartyAuto.IsEnabled=options.Area!=null || connected;
-        PartyPick.Content=options.Area==null?"직접 지정":"영역 변경";
         PartyAreaLabel.Text=options.Area is {} area ? $"직접 지정  ·  {area.Box.Width} × {area.Box.Height} px" : "파티 목록 자동 감지";
         PartyReading.Text=!options.Enabled?"알림 꺼짐":target==null?"마비노기 연결 대기":!connected?"게임 창 복원 대기":
             NativeMethods.GetClientRect(target.Handle,out var bounds) && !options.Fits(bounds.Width,bounds.Height)?"자동 탐색으로 전환":

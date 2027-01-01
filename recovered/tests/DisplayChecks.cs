@@ -534,9 +534,6 @@ internal static class DisplayChecks
         var secondMain=new MainWindow(folder2,false,()=>0);
         Open(secondMain,pump);
         Check(!secondMain.TakeTargetGuide(),"live entry guide stays completed after restart");
-        Click(secondMain.Manage);
-        Click(secondMain.ReplayTutorial);
-        Check(secondMain.TakeTargetGuide(),"tutorial replay re-enables target guide");
         secondMain.Close();
         var follower=new Layer{Layout=new LayoutItem{Place=new(group.Id)}};
         profile.Layers.Add(follower);

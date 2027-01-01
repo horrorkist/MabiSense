@@ -10,7 +10,7 @@
   <Border Style="{StaticResource Card}" Padding="18,15">
    <StackPanel>
     <DockPanel>
-     <Button DockPanel.Dock="Right" Name="PickHp" Background="{DynamicResource Selection}" Foreground="{DynamicResource AccentText}" Click="PickArea"/>
+     <Button DockPanel.Dock="Right" Name="PickHp" Background="{DynamicResource Selection}" Foreground="{DynamicResource AccentText}"/>
      <Button DockPanel.Dock="Right" Name="ResetHp" Content="다시 탐색" Click="ResetHealth" Margin="0,0,8,0" ToolTip="직접 지정한 체력 영역을 해제하고 게임 창에서 보스 체력바를 찾습니다."/>
      <Button DockPanel.Dock="Right" Name="ReadOnce" Content="판독 테스트" Click="ReadClick" Margin="0,0,8,0"/>
      <TextBlock DockPanel.Dock="Left" Text="보스 체력 감지" Style="{StaticResource Title}" Margin="0,0,12,0"/>
@@ -19,7 +19,6 @@
       <TextBlock Name="WindowTitle" Visibility="Collapsed" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
      </Grid>
     </DockPanel>
-    <local:AreaCoach x:Name="HealthCoach"/>
     <Border CornerRadius="9" Background="{DynamicResource PanelDark}" Padding="15,10" Margin="0,12,0,0">
      <DockPanel>
       <Border DockPanel.Dock="Right" Background="{DynamicResource Inset}" CornerRadius="6" Height="50" Width="144" Padding="4" Margin="14,0,0,0">

@@ -49,6 +49,9 @@ public partial class EffectPanel : UserControl
     public EffectPanel()
     {
         InitializeComponent();
+        AreaMenu.Attach(Pick,PickArea);
+        AreaMenu.Attach(PartyPick,PickPartyArea);
+        AreaMenu.Attach(BoostPick,PickBoost);
         BoostWindow.Click+=(_,_)=>SelectWindow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         foreach(string label in EffectCatalog.Arcanas.Prepend(""))
         {
@@ -100,7 +103,7 @@ public partial class EffectPanel : UserControl
 
     private AlertSound? ResolveSound(EffectRule rule,bool debuff)
     {
-        var id=rule.Alert.Sound??SoundCatalog.EffectDefault(debuff,sounds);
+        var id=rule.Alert.Sound??SoundCatalog.EffectDefault(debuff,sounds,rule.When);
         return sounds.Find(s=>s.Id.Equals(id,StringComparison.OrdinalIgnoreCase));
     }
 
@@ -205,7 +208,6 @@ public partial class EffectPanel : UserControl
         SelectWindow.Visibility=target==null?Visibility.Visible:Visibility.Collapsed;
         AutoArea.Content=Group.Area==null ? "다시 탐색" : "자동 복원";
         AutoArea.IsEnabled=Group.Area!=null || target!=null;
-        Pick.Content=Group.Area==null?"직접 지정":"영역 변경";
         Pick.IsEnabled=target!=null && !minimized;
         AreaText.Text=ready && area!=null ?
             $"{(Group.Area==area?"직접 지정":"자동 감지")}   ·   {area.Box.Width} × {area.Box.Height} px" :
@@ -213,7 +215,6 @@ public partial class EffectPanel : UserControl
         AreaText.ToolTip=ready && area!=null ? $"X {area.Box.X}   Y {area.Box.Y}" : null;
         Add.IsEnabled=Group.Rules.Count<EffectGroup.MaxRules;
         CaptureIcon.IsEnabled=ready && Group.Rules.Count<EffectGroup.MaxRules;
-        EffectCoach.Update(Group,boss?4:3,null);
         Monitor.Text=target==null?"대상 창 연결 대기":minimized?"창 복원 대기":
             !Group.Enabled?"알람 꺼짐":!Group.Active?"켜진 아이콘 없음":
             !host.Running?"감지 대기":ready?"아이콘 감지 중":"자동 탐색 중";
@@ -310,7 +311,7 @@ public partial class EffectPanel : UserControl
         {
             sounds=catalog.Scan();
             var targets=Rows.Items.Cast<Row>().Select(r=>
-                PatternAlertWindow.SoundTarget.ForEffect(group,r.Rule,SoundName(r.Rule))).ToArray();
+                PatternAlertWindow.SoundTarget.ForEffect(group,r.Rule,SoundName(r.Rule),SoundCatalog.EffectDefault(boss,sounds,r.Rule.When))).ToArray();
             if(targets.Length==0) return;
             var dialog=new PatternAlertWindow(Heading.Text,targets,settings.Volume,sounds,
                 SoundCatalog.EffectDefault(boss,sounds),"기본 알람음"){Owner=Main};

@@ -51,9 +51,10 @@ public partial class PatternAlertWindow : Window
     }
 
     internal PatternAlertWindow(EffectRule rule,bool boss,int volume,List<AlertSound> sounds)
-        : this(volume,sounds,SoundCatalog.EffectDefault(boss,sounds),"기본 알람음",rule.Alert,null,rule)
+        : this(volume,sounds,SoundCatalog.EffectDefault(boss,sounds,rule.When),"기본 알람음",rule.Alert,null,rule)
     {
         debuff=boss;
+        Condition.SelectionChanged+=(_,_)=>SetDefaultSound(SoundCatalog.EffectDefault(boss,sounds,(EffectTiming)Condition.SelectedIndex));
         Title=boss?"보스 디버프 설정":"내 버프 설정";
         Location.Text=Title+"  ·  이름과 알림 조건";
         EffectIcon.Source=rule.Icon;
@@ -93,6 +94,18 @@ public partial class PatternAlertWindow : Window
         player.Finished+=error=>Update(error?.Message);
         Closed+=(_,_)=>player.Dispose();
         LoadOptions(options);
+    }
+
+    private void SetDefaultSound(string? id)
+    {
+        var old=choices[0];
+        var sound=id==null ? null : choices.Find(c=>string.Equals(c.Id,id,StringComparison.OrdinalIgnoreCase))?.Sound;
+        string source=id==null ? "조건별 기본음" : sound?.Title??"파일 없음";
+        if(old.Sound==sound && old.Source==source) return;
+        if(previewing==old) player.Stop();
+        choices[0]=new(null,old.Title,source,sound,volume);
+        if(selected==old) selected=choices[0];
+        Filter(this,new RoutedEventArgs());
     }
 
     private void LoadOptions(PatternAlert options)
@@ -143,6 +156,7 @@ public partial class PatternAlertWindow : Window
             Choices.Items.Count==0 ? "검색 결과가 없습니다." :
             awaitingChoice ? "" :
             selected.Id==PatternAlert.Silent ? "화면 알림만 표시합니다." :
+            selected.Id==null && batch.Length>0 && selected.Sound==null ? "항목별 알림 조건에 맞춰 기본음을 적용합니다." :
             selected.Sound==null ? "파일을 찾지 못했습니다. 다른 알람음을 선택하세요." :
             volume==0 ? "전체 음량이 0%입니다." : "");
     }

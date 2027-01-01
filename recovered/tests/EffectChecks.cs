@@ -781,7 +781,8 @@ internal static class EffectChecks
                 catch(Exception ex) {error=ex;}
                 finally {if(picker.IsVisible) picker.Close();}
             },DispatcherPriority.ContextIdle);
-            Click(button);
+            if(button==panel.Pick || button==panel.BoostPick || button==panel.PartyPick) Program.PickArea(button);
+            else Click(button);
             if(error!=null) throw error;
         }
         void FromCatalog(string query,int id,string? picture,bool duplicate=false)
@@ -852,15 +853,24 @@ internal static class EffectChecks
             var sounds=new SoundCatalog(Path.Combine(work,"Sounds"),Path.GetFullPath("../../DBM_Alerts")).Scan();
             panel.SetSounds(sounds);
             pump();
+            bool CorrectSound(object row,string other)
+            {
+                var summary=(string)row.GetType().GetProperty("Summary")!.GetValue(row)!;
+                return summary.Contains(summary.Contains("만료 30초 전") ? "Charge" : other);
+            }
+            var withoutCharge=sounds.Where(s=>s.Id!=SoundCatalog.ChargeId).ToList();
+            Check(SoundCatalog.EffectDefault(false,withoutCharge,EffectTiming.Expiry)==SoundCatalog.BuffId &&
+                SoundCatalog.EffectDefault(true,withoutCharge,EffectTiming.Expiry)==SoundCatalog.DebuffId &&
+                SoundCatalog.EffectDefault(true,[],EffectTiming.Expiry)=="tone/3","Charge falls back to category defaults");
             Check(SoundCatalog.EffectDefault(false,sounds)==SoundCatalog.BuffId &&
-                panel.Rows.Items.Cast<object>().All(row=>row.GetType().GetProperty("Summary")?.GetValue(row)?.ToString()?.Contains("Info")==true),
-                "all default buffs resolve BigWigs Info");
+                panel.Rows.Items.Cast<object>().All(row=>CorrectSound(row,"Info")),
+                "default buffs resolve by timing");
             snapshot(main,"default-buffs");
-            Check(!panel.EffectCoach.IsVisible && panel.AreaText.Text.Contains("자동 감지"),"buff discovery without setup");
+            Check(panel.FindName("EffectCoach")==null && panel.AreaText.Text.Contains("자동 감지"),"buff discovery without setup");
             panel.BoostPage.IsSelected=true;pump();
             profile.TuairimArea=new(new(40,40,80,32),bounds.Width,bounds.Height);
             panel.UpdateTarget();
-            Check(!panel.BoostCoach.IsVisible,"manual gauge region hides coach");
+            Check(panel.FindName("BoostCoach")==null,"manual gauge region hides coach");
             profile.TuairimArea=null;
             panel.UpdateTarget();
             Check(panel.BoostPanel.IsVisible && !panel.EffectBody.IsVisible && !profile.TuairimEnabled &&
@@ -877,7 +887,7 @@ internal static class EffectChecks
                 panel.BoostEnable.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             }
             SetBoost(true);
-            Check(tabs.Boss.Running && panel.BoostRegion.Text=="투아림 자동 감지" && !panel.BoostCoach.IsVisible &&
+            Check(tabs.Boss.Running && panel.BoostRegion.Text=="투아림 자동 감지" && panel.FindName("BoostCoach")==null &&
                 panel.BoostReading.IsVisible && panel.BoostClear.IsVisible,"gauge starts without manual selection");
             CompletePick(panel.BoostPick,new(40,40,80,32),false);
             Wait(()=>tabs.Boss.Running && panel.BoostReading.Text.Contains("수치 확인"),"gauge-only window capture");
@@ -889,7 +899,7 @@ internal static class EffectChecks
             panel.BoostThreshold.Value=95;
             Check(profile.TuairimThreshold==95 && panel.BoostNumber.Text=="95","slider updates boost threshold");
             snapshot(main,"tuairim");
-            Check(!panel.BoostCoach.IsVisible && panel.BoostClear.IsVisible,"manual gauge selection enables clearing");
+            Check(panel.FindName("BoostCoach")==null && panel.BoostClear.IsVisible,"manual gauge selection enables clearing");
             panel.Receive(new(null,"",null,"",0,SampledAt:Environment.TickCount64+1000,Effects:[],TuairimPercent:95),target);
             panel.Receive(new(null,"",null,"",0,SampledAt:Environment.TickCount64+1200,Effects:[],TuairimPercent:96),target);
             panel.UpdateTarget();
@@ -907,7 +917,7 @@ internal static class EffectChecks
             Gauge(20); Gauge(21); Gauge(22); Gauge(95,false); Gauge(96,false);
             Check(!ActiveNotice("투아림 부스트"),"background frames finishing after return stay silent");
             Click(panel.BoostClear);
-            Check(tabs.Boss.Running && profile.TuairimArea==null && !panel.BoostCoach.IsVisible &&
+            Check(tabs.Boss.Running && profile.TuairimArea==null && panel.FindName("BoostCoach")==null &&
                 panel.BoostRegion.Text.Contains("자동 감지"),"clearing the gauge resumes discovery");
             SetBoost(false);
             panel.BuffPage.IsSelected=true;pump();
@@ -940,35 +950,43 @@ internal static class EffectChecks
             panel.SetSounds(sounds);
             pump();
             Check(panel.Rows.Items.Count==10 && SoundCatalog.EffectDefault(true,sounds)==SoundCatalog.DebuffId &&
-                panel.Rows.Items.Cast<object>().All(row=>row.GetType().GetProperty("Summary")?.GetValue(row)?.ToString()?.Contains("Debuff")==true),
-                "all default debuffs resolve NSRT Debuff");
+                panel.Rows.Items.Cast<object>().All(row=>CorrectSound(row,"Debuff")),
+                "default debuffs resolve by timing");
             var dissonance=profile.Debuffs.Rules.Single(r=>r.CatalogId==1176);
             var editor=new PatternAlertWindow(dissonance,true,0,sounds){Owner=main,ShowActivated=false,Left=-3000,Top=0,WindowStartupLocation=WindowStartupLocation.Manual};
             editor.Show();pump();
-            Check(editor.Condition.SelectedIndex==(int)EffectTiming.Expiry && editor.Choices.SelectedItem?.GetType().GetProperty("Source")?.GetValue(editor.Choices.SelectedItem)?.ToString()=="Debuff",
-                "Dissonance editor uses Debuff as default preview");
+            string? Source()=>editor.Choices.SelectedItem?.GetType().GetProperty("Source")?.GetValue(editor.Choices.SelectedItem)?.ToString();
+            Check(editor.Condition.SelectedIndex==(int)EffectTiming.Expiry && Source()=="Charge","expiry previews Charge");
+            editor.Condition.SelectedIndex=(int)EffectTiming.Loss;
+            Check(Source()=="Debuff","changing condition updates default preview");
+            editor.Choices.SelectedValue=PatternAlert.Silent;
+            editor.Condition.SelectedIndex=(int)EffectTiming.Expiry;
+            Check(editor.Choices.SelectedValue as string==PatternAlert.Silent,"timing change preserves explicit silence");
+            editor.Choices.SelectedValue=SoundCatalog.BuffId;
+            editor.Condition.SelectedIndex=(int)EffectTiming.Loss;
+            Check(editor.Choices.SelectedValue as string==SoundCatalog.BuffId,"timing change preserves explicit sound");
             Check(editor.EnabledBox.IsChecked==false,"Dissonance editor initially disabled");
             editor.EnabledBox.IsChecked=true;
             Click(editor.Defaults);
-            Check(editor.EnabledBox.IsChecked==false,"restore disables optional debuff");
+            Check(editor.EnabledBox.IsChecked==false && Source()=="Charge","restore disables optional debuff");
             snapshot(editor,"dissonance");
             editor.Close();
             snapshot(main,"default-debuffs");
-            Check(!panel.EffectCoach.IsVisible && panel.AreaText.Text.Contains("자동 감지"),"automatic debuff mode");
+            Check(panel.FindName("EffectCoach")==null && panel.AreaText.Text.Contains("자동 감지"),"automatic debuff mode");
             profile.Health=new(new(270,145,82,20),bounds.Width,bounds.Height,new(30,145,100,20));
             panel.UpdateTarget();
-            Check(profile.DebuffArea!=null && !panel.EffectCoach.IsVisible,"automatic debuff area hides coach");
+            Check(profile.DebuffArea!=null && panel.FindName("EffectCoach")==null,"automatic debuff area hides coach");
             profile.Health=profile.Health with {NameArea=null};
             panel.UpdateTarget();
-            Check(!panel.EffectCoach.IsVisible && panel.Pick.IsEnabled,"debuff manual override remains available");
+            Check(panel.FindName("EffectCoach")==null && panel.Pick.IsEnabled,"debuff manual override remains available");
             profile.Debuffs.Area=new(new(30,90,150,35),bounds.Width,bounds.Height);
             panel.UpdateTarget();
-            Check(!panel.EffectCoach.IsVisible,"manual debuff area hides coach");
+            Check(panel.FindName("EffectCoach")==null,"manual debuff area hides coach");
             profile.Debuffs.Area=null;
             profile.Health=null;
             panel.UpdateTarget();
             panel.UpdateTarget();
-            Check(!panel.EffectCoach.IsVisible,"automatic debuff detection needs no setup prompt");
+            Check(panel.FindName("EffectCoach")==null,"automatic debuff detection needs no setup prompt");
             panel.FilterBox.Text="카트 물풍선";pump();
             Check(panel.Rows.Items.Count==1,"find Kart defense in active list");
             snapshot(main,"kart-debuff");
@@ -995,9 +1013,9 @@ internal static class EffectChecks
                 EffectCatalog.All.Single(e=>e.Id==1164).Rule.Pixels),"export and restore embedded icon");
             profile.Debuffs.Rules.Clear();profile.Debuffs.Enabled=false;
             panel.BuffPage.IsSelected=true; pump();
-            Check(!panel.EffectCoach.IsVisible && panel.Pick.IsEnabled,"manual buff override available");
+            Check(panel.FindName("EffectCoach")==null && panel.Pick.IsEnabled,"manual buff override available");
             CompletePick(panel.Pick,new(14,130,224,40),false);
-            Check(!panel.EffectCoach.IsVisible,"buff capture hides coach");
+            Check(panel.FindName("EffectCoach")==null,"buff capture hides coach");
             Check(profile.Buffs.Area?.Box.Width==224 && panel.CaptureIcon.IsEnabled,"select movable buff area");
             CompletePick(panel.CaptureIcon,new(9,9,16,16),true);
             Check(profile.Buffs.Enabled && profile.Buffs.Rules.Count==1 && profile.Health==null,"register icon in zoomed picker without HP");

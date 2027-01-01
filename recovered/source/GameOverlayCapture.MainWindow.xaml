@@ -24,7 +24,7 @@
    </Grid>
   </Grid>
   <DockPanel DockPanel.Dock="Bottom" Margin="24,0,24,14">
-   <TextBlock Text="v0.14.25" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
+   <TextBlock Name="VersionLabel" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"/>
    <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" Margin="0,0,8,0"/>
    <TextBlock Name="Feedback" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
   </DockPanel>
@@ -184,9 +184,6 @@
         <Button Content="가져오기" Tag="import" Click="ProfileAction"/>
         <Button Content="현재 프로필 내보내기" Tag="export" Click="ProfileAction" Margin="6,0"/>
        </WrapPanel>
-       <Separator Margin="0,10"/>
-       <Button Name="ReplayTutorial" Content="튜토리얼 다시보기" HorizontalAlignment="Left" Margin="0,8,0,0"
-               Click="StartTutorial" ToolTip="오버레이, 보스 체력, 내 버프, 보스 디버프, 투아림과 화면 배치 편집 방법을 차례로 봅니다."/>
       </StackPanel>
      </ScrollViewer>
     </Border>
@@ -232,17 +229,6 @@
          </Style>
         </ListBox.ItemContainerStyle>
        </ListBox>
-       <DockPanel Margin="0,8,0,0">
-        <TextBlock DockPanel.Dock="Right" Foreground="{DynamicResource Accent}" FontWeight="Bold" Text="{Binding ElementName=WheelLines,Path=Value,StringFormat={}{0:0}줄}"/>
-        <TextBlock Text="마우스 휠 스크롤" FontWeight="SemiBold"/>
-       </DockPanel>
-       <Slider Name="WheelLines" Margin="0,8,0,0" ToolTip="휠 한 칸당 이동할 줄 수" Minimum="1" Maximum="5" TickFrequency="1" TickPlacement="BottomRight"
-               IsSnapToTickEnabled="True" SmallChange="1" LargeChange="1" IsMoveToPointEnabled="True"
-               AutomationProperties.Name="마우스 휠 한 칸당 스크롤 줄 수"/>
-       <DockPanel Margin="2,0">
-        <TextBlock DockPanel.Dock="Left" Text="1줄" Style="{StaticResource Hint}"/>
-        <TextBlock Text="5줄" Style="{StaticResource Hint}" HorizontalAlignment="Right"/>
-       </DockPanel>
       </StackPanel>
      </ScrollViewer>
     </Border>

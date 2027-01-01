@@ -93,7 +93,7 @@ internal partial class LayoutEditorWindow
             LiveControls.Children.Remove(PlaybackControls);
             PreviewControls.Children.Add(PlaybackControls);
             LiveGuides.Visibility=Visibility.Collapsed;
-            TargetCoach.Update(profile,0,null);
+            TargetCoach.Update(profile,null);
             LiveButton.Content="게임 위에서 편집";
             HideMiddle.IsChecked=previousHide;
             RaiseBar.IsChecked=previousRaise;
@@ -203,7 +203,7 @@ internal partial class LayoutEditorWindow
         {
             checkedTargetGuide=true;
             if((Owner as MainWindow)?.TakeTargetGuide()!=false)
-                TargetCoach.Update(profile,0,"여기서 편집할 알림이나\n오버레이 그룹을 선택하세요.");
+                TargetCoach.Update(profile,"여기서 편집할 알림이나\n오버레이 그룹을 선택하세요.");
         }
         if(!live.IsVisible)
         {

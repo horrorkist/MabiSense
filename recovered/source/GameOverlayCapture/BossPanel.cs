@@ -70,6 +70,7 @@ public partial class BossPanel : UserControl
     public BossPanel()
     {
         InitializeComponent();
+        AreaMenu.Attach(PickHp,PickArea);
         audio=new(error=>{ if(error!=null) Last.Text="알람음 재생 실패 · "+error.Message; },
             ()=>GameTarget is {} target && Notices.IsForeground(target.Handle));
     }
@@ -113,6 +114,7 @@ public partial class BossPanel : UserControl
             if(different) ShowReady();
         }
         TryMonitor();
+        PickHp.IsEnabled=target!=null;
         ResetHp.IsEnabled=settings?.Health!=null || target!=null;
         Effects?.UpdateTarget();
         // Static loading screens may produce no new frames while the gap elapses.
@@ -193,16 +195,13 @@ public partial class BossPanel : UserControl
     private void UpdateAreas()
     {
         static string Describe(RectData area) => $"{area.X}, {area.Y}  ·  {area.Width} × {area.Height}";
-        HealthCoach.Update(settings,2,null);
         ResetHp.Content=settings.Health==null ? "다시 탐색" : "자동 복원";
         ResetHp.IsEnabled=settings.Health!=null || GameTarget!=null;
-        PickHp.Content=settings.Health==null ? "직접 지정" : "영역 변경";
         PickHp.ToolTip=settings.Health is {} hp ? "보스 체력  ·  "+Describe(hp.Area)+
             (hp.NameArea is {} name ? "\n보스 이름  ·  "+Describe(name) : "") :
-            "보스 체력바 전체를 드래그하면 이름과 체력을 함께 찾습니다.";
+            "감지 영역 옵션";
     }
 
-    internal const string HealthHint="보스 체력바가 보이면 이름과 체력을 자동으로 찾습니다.\n브리레흐 연습 모드에서 확인해 보세요.";
 
     private void ResetHealth(object sender,RoutedEventArgs e)
     {

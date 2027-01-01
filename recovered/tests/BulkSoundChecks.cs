@@ -52,7 +52,7 @@ static class BulkSoundChecks
                     e.Rule with {Name=$"효과 {i}",Alert=new(i!=0,"tone/1","유지")}).ToList()
             };
             var before=group.Rules.ToArray();
-            var targets=before.Select(rule=>SoundTarget.ForEffect(group,rule,"첫째")).ToArray();
+            var targets=before.Select((rule,i)=>SoundTarget.ForEffect(group,rule,"첫째",i==0?"tone/1":"tone/2")).ToArray();
             int count=Edit(targets,d=>
             {
                 Click(d.BatchAll);
@@ -72,6 +72,19 @@ static class BulkSoundChecks
             Require(count==2 && group.Rules[1]==before[1] && new[]{0,2}.All(i=>
                 group.Rules[i]==(before[i] with {Alert=before[i].Alert with {Sound="tone/2"}})),
                 "preserve toggles, timing, icon, name and message during batch sound change");
+            count=Edit(targets,d=>
+            {
+                string? Preview()=>d.Choices.SelectedItem?.GetType().GetProperty("Source")?.GetValue(d.Choices.SelectedItem)?.ToString();
+                d.BatchTargets.SelectedItems.Add(targets[0]);
+                d.Choices.SelectedIndex=0;
+                Require(Preview()=="첫째","one selection previews its own default");
+                d.BatchTargets.SelectedItems.Add(targets[1]);
+                Require(Preview()=="조건별 기본음" && d.Apply.IsEnabled,"mixed selection restores by condition");
+                Click(d.Apply);
+            });
+            Require(count==2 && group.Rules[0].Alert.Sound==null && group.Rules[1].Alert.Sound==null &&
+                group.Rules[2].Alert.Sound=="tone/2","reset only selected sounds");
+            Console.WriteLine("PASS condition-specific batch defaults");
             Console.WriteLine("PASS filtered multiselect changes only selected sounds in "+(boss?"debuffs":"buffs"));
         }
         var settings=new AlertSettings();

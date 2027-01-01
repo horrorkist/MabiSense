@@ -1,6 +1,6 @@
 # MabiSense 개발 안내
 
-현재 배포 버전은 v0.15.1이다. 작업 폴더의 이름에는 초기 버전명이 남아 있다. [보스 체력 감지와 자동 추천](README_v0.9.md), [알람 설정 및 정렬](README_v0.8.md), [영역 지정](README_v0.7.md), [프로필 사용법](README_v0.6.md)을 참고한다.
+현재 배포 버전은 v0.15.2이다. 작업 폴더의 이름에는 초기 버전명이 남아 있다. [보스 체력 감지와 자동 추천](README_v0.9.md), [알람 설정 및 정렬](README_v0.8.md), [영역 지정](README_v0.7.md), [프로필 사용법](README_v0.6.md)을 참고한다.
 
 ## 알람 감지 영역 자동 탐색
 
@@ -45,7 +45,8 @@
 - `EffectTime`은 감지된 아이콘의 위치를 기준으로 버프 행 오른쪽 끝이나 보스 아이콘 바로 아래의 숫자와 단위를 비교한다. `EffectTracker`는 28~30초 구간에서 같은 값 또는 1초 감소를 연속 확인하면 한 번 알린다. 같은 보스의 UI가 돌아오면 아직 알리지 않은 디버프는 남은 시간이 30초 이하여도 두 번 연속 확인해 한 번 알린다. 30초 초과 두 번, 미검출 세 번 또는 보스 변경 시 복귀 판정을 종료하고 다음 만료에 다시 알릴 수 있다. 보스 아이콘 아래의 흰색 숫자는 초로, M이 붙은 숫자는 분으로 읽는다. 분 단위 표시나 빈 칸에서 초를 추정하지 않는다.
 - `Checks.exe --effects`로 테스트 창에서 효과 추가, 이동, 해제, 목록 가림, 보스 전환, 양방향 토글 및 흰색 30 및 빨간 30s 모의 만료 알림을 검사한다. 전체 검사에도 포함된다. `Checks.exe --effect-frame <경로>`는 개발 중 제공된 세 원본 화면 전용이며, 해당 이미지는 저장소에 포함하지 않는다.
 - `Library.ThemeColor`는 대표 색상의 RGB 값을 저장한다. `InterfacePalette`는 마비노기 설정 화면에서 읽은 14개 견본을 표시 순서로 관리한다. 글자와 배경에 쓰는 보조색은 MabiSense에 맞춰 따로 조합하며, WPF 동적 리소스로 열린 창에 반영한다. 설정이 없거나 잘못된 색이면 아이보리로 시작한다.
-- `Library.WheelLines`는 모든 프로필에 공통으로 적용하는 휠 이동량이다. `PointerScroll`은 목록의 항목 단위 이동과 일반 스크롤 영역의 줄 단위 이동을 구분한다. 기존 `AutoSwitch` 값은 무시하고, 프로필의 게임 경로는 체력 감지 창을 다시 찾는 데 사용한다.
+- `ProfileService.UserDirectory`는 첫 실행 시 `%APPDATA%\GameOverlayCapture`의 설정과 음원을 `%APPDATA%\MabiSense`로 복사한다. 새 폴더의 기존 프로필이 우선이다.
+- 휠은 한 칸에 한 줄로 고정하고 저장된 `WheelLines` 값은 무시한다. `PointerScroll`은 목록의 항목 단위 이동과 일반 스크롤 영역의 줄 단위 이동을 구분한다. 기존 `AutoSwitch` 값은 무시하고, 프로필의 게임 경로는 체력 감지 창을 다시 찾는 데 사용한다.
 - 알람 설정은 기존 프로필의 `Alerts`에 저장한다. 음원 키는 내장 신호음, 사용자 폴더, 실행 파일 옆 비교 음원 폴더에서 조회한다. 내보낸 프로필에는 파일이 포함되지 않는다. 재생 라이브러리 고지는 [THIRD-PARTY-NOTICES](recovered/source/THIRD-PARTY-NOTICES.txt)에 있다.
 - [알림 시뮬레이터](design/boss-hp-preview.html)와 [알림음 비교](DBM_Alerts/index.html)는 폴더 구조를 유지한 채 브라우저로 연다. DBM_Alerts 전체는 개발용 비교 자료다. 음원 포함 배포본에는 BigWigs의 Alarm, Info, Long, Alert와 NSRT의 Debuff, Charge를 기존 상대 경로로 넣는다. 음원 목록은 DBM_Alerts/all-sounds.csv의 SHA-256과 대조하고, 압축을 다시 푼 폴더에서 Checks.exe --release-sounds로 확인한다.
 

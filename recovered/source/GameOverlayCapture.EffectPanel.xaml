@@ -87,7 +87,7 @@
       <DockPanel>
        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
         <Button Name="PartyAuto" Click="UseAutomaticPartyArea" Content="자동 복원" Margin="0,0,6,0"/>
-        <Button Name="PartyPick" Click="PickPartyArea" Content="영역 지정" Background="{DynamicResource Glow}"/>
+        <Button Name="PartyPick" Background="{DynamicResource Glow}"/>
        </StackPanel>
        <StackPanel VerticalAlignment="Center">
         <TextBlock Name="PartyAreaLabel" Foreground="White" FontWeight="SemiBold"/>
@@ -141,7 +141,7 @@
        <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
          <Button Name="BoostClear" Click="ClearBoost" Content="영역 해제" Margin="0,0,6,0"/>
-         <Button Name="BoostPick" Click="PickBoost" Content="영역 지정" Background="{DynamicResource Glow}"/>
+         <Button Name="BoostPick" Background="{DynamicResource Glow}"/>
         </StackPanel>
         <StackPanel VerticalAlignment="Center">
          <TextBlock Name="BoostRegion" Foreground="White" FontWeight="SemiBold"/>
@@ -149,7 +149,6 @@
         </StackPanel>
        </DockPanel>
       </Border>
-      <local:AreaCoach x:Name="BoostCoach" Margin="0,0,12,0"/>
       <Button Name="BoostWindow" Content="오버레이에서 대상 창 선택 ↗" HorizontalAlignment="Left" Background="Transparent" Padding="0,8" Foreground="{DynamicResource Accent}"/>
      </StackPanel>
     </Border>
@@ -187,7 +186,7 @@
     </DockPanel>
     <Border CornerRadius="9" Background="{DynamicResource PanelDark}" Padding="14,10" Margin="0,12,0,0">
      <DockPanel>
-      <Button Name="Pick" Click="PickArea" DockPanel.Dock="Right" Content="영역 지정" Margin="8,0,0,0" VerticalAlignment="Center" Background="{DynamicResource Glow}"/>
+      <Button Name="Pick" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" Background="{DynamicResource Glow}"/>
       <Button Name="AutoArea" Click="ResetArea" DockPanel.Dock="Right" Content="자동 복원" ToolTip="게임 창에서 목록을 다시 찾습니다." VerticalAlignment="Center"/>
       <StackPanel VerticalAlignment="Center">
        <TextBlock Name="AreaText" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
@@ -195,7 +194,6 @@
       </StackPanel>
      </DockPanel>
     </Border>
-    <local:AreaCoach x:Name="EffectCoach" Margin="0,0,12,0"/>
     <Button Name="SelectWindow" Content="오버레이에서 대상 창 선택 ↗" HorizontalAlignment="Left" Padding="0,5,0,0" Margin="0,5,0,0" Foreground="{DynamicResource Accent}" Background="Transparent"/>
     <DockPanel Name="MissingOptions" Margin="0,10,0,0" Visibility="Collapsed">
      <Button DockPanel.Dock="Right" Content="위치 편집" Padding="10,5" Click="EditHud"/>
