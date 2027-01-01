@@ -48,11 +48,12 @@ public partial class EffectPanel
         var options=settings.Party;
         bool connected=target!=null && NativeMethods.IsWindowVisible(target.Handle) && !NativeMethods.IsIconic(target.Handle);
         PartyPick.IsEnabled=connected;
-        PartyAuto.Visibility=options.Area==null?Visibility.Collapsed:Visibility.Visible;
-        PartyPick.Content=options.Area==null?"영역 지정":"영역 변경";
-        PartyAreaLabel.Text=options.Area is {} area ? $"직접 지정  ·  {area.Box.Width} × {area.Box.Height} px" : "좌측 상단 파티 목록 자동 감지";
+        PartyAuto.Content=options.Area==null?"다시 탐색":"자동 복원";
+        PartyAuto.IsEnabled=options.Area!=null || connected;
+        PartyPick.Content=options.Area==null?"직접 지정":"영역 변경";
+        PartyAreaLabel.Text=options.Area is {} area ? $"직접 지정  ·  {area.Box.Width} × {area.Box.Height} px" : "파티 목록 자동 감지";
         PartyReading.Text=!options.Enabled?"알림 꺼짐":target==null?"마비노기 연결 대기":!connected?"게임 창 복원 대기":
-            NativeMethods.GetClientRect(target.Handle,out var bounds) && !options.Fits(bounds.Width,bounds.Height)?"파티 목록이 창 밖에 있습니다. 영역을 다시 지정하세요.":
+            NativeMethods.GetClientRect(target.Handle,out var bounds) && !options.Fits(bounds.Width,bounds.Height)?"자동 탐색으로 전환":
             partyTracker.Rows.Length==0?"파티 목록 확인 대기":"음악이 곧 만료될 때만 알림";
     }
 

@@ -246,7 +246,7 @@ static class AlertChecks
             toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             Require(rules.Glenn.Enabled && !rules.Bri.Enabled && !rules.Tala.Enabled,"independent switches");
             var boss=panel.Boss;
-            Require(boss.IsVisible && boss.FindName("Run")==null && boss.AutoEnabled && !boss.Running && boss.Stages.Items.Count==2 &&
+            Require(boss.IsVisible && boss.FindName("Run")==null && boss.AutoEnabled && boss.Running==(boss.GameTarget!=null) && boss.Stages.Items.Count==2 &&
                 !boss.SingleBoss.IsVisible && boss.Stages.IsVisible && boss.Stages.SelectedIndex==0,"Glenn phases");
             var games=main.Targets.Items.OfType<Target>().Where(TargetWindowService.IsMabinogi).ToArray();
             Require(games.Length==1 ? Equals(main.Targets.SelectedItem,games[0]) && boss.GameTarget==games[0] :

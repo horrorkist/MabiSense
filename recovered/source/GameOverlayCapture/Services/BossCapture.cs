@@ -19,7 +19,7 @@ namespace GameOverlayCapture.Services;
 
 internal sealed record BossReading(BitmapSource? Image, string Raw, decimal? Percent, string Note, long Elapsed,
     string? BossName=null,BitmapSource? NameImage=null,long? SampledAt=null, EffectSample[]? Effects=null,int? TuairimPercent=null,
-    PartySample[]? Party=null);
+    PartySample[]? Party=null,HudRegions? Regions=null);
 
 internal sealed record BossCapture(Target Target, RectData Hp, int Width, int Height, RectData? NameArea=null)
 {
@@ -32,7 +32,7 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
             throw new InvalidOperationException("게임 창이 닫혔습니다. 다시 연결되면 자동으로 감지합니다.");
         if (NativeMethods.IsIconic(Target.Handle) || !NativeMethods.IsWindowVisible(Target.Handle)) return false;
         if (!NativeMethods.GetClientRect(Target.Handle,out var bounds) || bounds.Width!=Width || bounds.Height!=Height)
-            throw new InvalidOperationException("창 크기가 바뀌었습니다. 영역을 다시 지정하세요.");
+            throw new InvalidOperationException("창 크기가 바뀌어 감지 영역을 다시 찾습니다.");
         return true;
     }
 
@@ -44,10 +44,9 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
     public async Task RunAsync(Func<BossReading,Task> report,bool once, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (ReadHealth && !Valid(Hp)) throw new InvalidOperationException("체력 숫자 영역을 다시 지정하세요.");
         if (!GraphicsCaptureSession.IsSupported()) throw new NotSupportedException("이 PC는 창 캡처를 지원하지 않습니다.");
         if (!WindowReady()) throw new InvalidOperationException("게임 창을 복원하세요.");
-        var engine=ReadHealth ? BossOcr.CreateEngine() : null;
+        var engine=ReadHealth ? BossOcr.TryCreateEngine() : null;
         using var device=WindowSnapshot.CreateDevice();
         do
         {
@@ -121,12 +120,7 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
                     throw new InvalidOperationException("창 크기를 확인하세요.");
                 bitmap.CopyToBuffer(buffer);
             }
-            var reading=engine!=null ? await ReadFrameAsync(engine,pixels,size.Width,client,token)
-                : new BossReading(null,"",null,"아이콘 감지 중",0);
-            if(Scan?.HasWork==true)
-                reading=reading with {Effects=Scan.Read(pixels,size.Width,client,reading,token),
-                    TuairimPercent=Scan.ReadTuairim(pixels,size.Width,client),
-                    Party=Scan.ReadParty(pixels,size.Width,client)};
+            var reading=await ReadHudAsync(engine,pixels,size.Width,client,since,token);
             token.ThrowIfCancellationRequested();
             if (WindowReady()) await report(reading with {Elapsed=timer.ElapsedMilliseconds,SampledAt=since});
             else if (once) throw new InvalidOperationException("게임 창을 복원하세요.");
@@ -135,7 +129,61 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
         }
     }
 
-    internal async Task<BossReading> ReadFrameAsync(OcrEngine engine,byte[] pixels,int width,Int32Rect client,CancellationToken token)
+    private HealthRegion? tracked;
+    private long nextSearch;
+    private int misses;
+
+    internal async Task<BossReading> ReadHudAsync(OcrEngine? engine,byte[] pixels,int width,Int32Rect client,long now,CancellationToken token)
+    {
+        var reading=new BossReading(null,"",null,ReadHealth ? "Windows 한국어 OCR을 확인하세요." : "아이콘 감지 중",0);
+        if(ReadHealth && engine!=null)
+            reading=await ReadFrameAsync(engine,pixels,width,client,token,now);
+        var regions=Scan?.Locate(pixels,width,client,tracked,now,token)??new(tracked,null,null,null,null);
+        if(Scan?.HasWork==true)
+            reading=reading with {Effects=Scan.Read(pixels,width,client,reading,token),
+                TuairimPercent=Scan.ReadTuairim(pixels,width,client),Party=Scan.ReadParty(pixels,width,client)};
+        return reading with {Regions=regions};
+    }
+
+    internal async Task<BossReading> ReadFrameAsync(OcrEngine engine,byte[] pixels,int width,Int32Rect client,CancellationToken token,long now=0)
+    {
+        if(Valid(Hp))
+        {
+            tracked??=new(Hp,Width,Height,NameArea);
+            return await ReadAtAsync(engine,pixels,width,client,token,Hp,tracked.NameArea);
+        }
+        if(tracked!=null)
+        {
+            var reading=await ReadAtAsync(engine,pixels,width,client,token,tracked.Area,tracked.NameArea);
+            if(reading.Percent!=null && reading.BossName!=null) { misses=0;return reading; }
+            if(++misses<2) return reading;
+            tracked=null;
+            nextSearch=0;
+        }
+        if(now>=nextSearch)
+        {
+            nextSearch=now+1000;
+            int attempts=0;
+            foreach(var bar in BossBarDetector.Discover(pixels,width,client,token))
+            {
+                if(++attempts>6) break;
+                static RectData Box(Int32Rect r)=>new(r.X,r.Y,r.Width,r.Height);
+                var area=Box(bar.Hp);
+                var name=Box(bar.Label);
+                if(!Valid(area) || !Valid(name)) continue;
+                var hit=await ReadAtAsync(engine,pixels,width,client,token,area,name);
+                if(hit.Percent==null || hit.BossName==null) continue;
+                // Only known bosses can acquire an automatic lock. Encounter
+                // and debuff trackers still require consecutive live readings.
+                tracked=new(area,Width,Height,name);
+                misses=0;
+                return hit;
+            }
+        }
+        return new(null,"",null,"보스 체력바 자동 탐색 중",0);
+    }
+
+    private async Task<BossReading> ReadAtAsync(OcrEngine engine,byte[] pixels,int width,Int32Rect client,CancellationToken token,RectData Hp,RectData? NameArea)
     {
         BitmapSource Crop(RectData rect)
         {
@@ -165,6 +213,7 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
                 if(x<0 || x>=bar.Hp.Width || y<0 || y>=bar.Hp.Height) continue;
                 var r=bar.Label;
                 label=new(left+r.X,top+r.Y,r.Width,r.Height);
+                if(tracked!=null) tracked=tracked with {NameArea=label};
                 break;
             }
         }
@@ -176,8 +225,10 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
 
 internal static class BossOcr
 {
-    public static OcrEngine CreateEngine() =>
-        OcrEngine.TryCreateFromLanguage(new Language("ko-KR")) ?? OcrEngine.TryCreateFromUserProfileLanguages()
+    internal static OcrEngine? TryCreateEngine() =>
+        OcrEngine.TryCreateFromLanguage(new Language("ko-KR")) ?? OcrEngine.TryCreateFromUserProfileLanguages();
+
+    public static OcrEngine CreateEngine() => TryCreateEngine()
         ?? throw new InvalidOperationException("Windows 언어 설정에서 OCR을 설치하세요.");
 
     public static async Task<string?> ReadNameAsync(OcrEngine engine,BitmapSource image,CancellationToken token)

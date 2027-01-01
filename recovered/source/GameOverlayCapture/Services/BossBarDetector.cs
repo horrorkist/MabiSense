@@ -13,6 +13,47 @@ internal static class BossBarDetector
 {
     internal readonly record struct Bar(Int32Rect Hp,Int32Rect Label);
 
+    // Search the client for long horizontal bevels. Sample every 32nd
+    // column first, then run the picker's exact detector on narrow strips.
+    internal static IEnumerable<Bar> Discover(byte[] pixels,int stride,Int32Rect client,CancellationToken token)
+    {
+        int pitch=stride*4, width=client.Width;
+        int Luma(int i)=>(pixels[i]+pixels[i+1]*2+pixels[i+2])/4;
+        int skipUntil=client.Height, strips=0;
+        byte[]? data=null;
+        for(int y=client.Height-15;y>=1;y--)
+        {
+            token.ThrowIfCancellationRequested();
+            int run=0;
+            for(int x=0;x<width;x+=32)
+            {
+                int i=((client.Y+y)*stride+client.X+x)*4;
+                int before=Luma(i-pitch),top=Luma(i);
+                bool bevel=top-before>=36 && top-Luma(i+2*pitch)>=22;
+                bool track=before<=22 && top is >=18 and <=48 && Luma(i+pitch)-top>=9 && Luma(i+2*pitch)-top>=20;
+                if(!bevel && !track) {run=0;continue;}
+                if(++run<5) continue;
+                int first=y-1,h=Math.Min(client.Height-first,184);
+                if(++strips>24) yield break;
+                data??=new byte[width*Math.Min(client.Height,184)*4];
+                for(int j=0;j<h;j++)
+                    Buffer.BlockCopy(pixels,((client.Y+first+j)*stride+client.X)*4,data,j*width*4,width*4);
+                var strip=BitmapSource.Create(width,h,96,96,PixelFormats.Bgr32,null,data,width*4);
+                foreach(var bar in Find(strip,new(0,0,width,h),token))
+                {
+                    var hp=bar.Hp;
+                    var label=bar.Label;
+                    if(hp.Y+first>=skipUntil || hp.Height<10) continue;
+                    hp.Y+=first;
+                    label.Y+=first;
+                    yield return new(hp,label);
+                }
+                skipUntil=first;
+                break;
+            }
+        }
+    }
+
     public static IEnumerable<Bar> Find(BitmapSource image,Int32Rect area,CancellationToken token)
     {
         int w=area.Width,h=area.Height;

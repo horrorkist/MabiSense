@@ -20,6 +20,7 @@ internal partial class LayoutEditorWindow
     private Rect normalBounds;
     private WindowState formerState;
     private bool previousHide,previousRaise,checkedTargetGuide;
+    private HudRegions? renderedRegions;
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(nint hwnd,nint after,int x,int y,int width,int height,uint flags);
@@ -195,6 +196,8 @@ internal partial class LayoutEditorWindow
             if(UseLegacy){LegacyEntries();ShowValues();}
             Render();
         }
+        if(!changed && drag==null && !replay.IsEnabled && playing.Count==0 && renderedRegions!=profile.Alerts.Live)
+            Render();
         SetPanelVisible(true);
         if(!checkedTargetGuide)
         {

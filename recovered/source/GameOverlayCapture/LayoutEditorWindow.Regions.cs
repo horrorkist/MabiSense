@@ -28,7 +28,7 @@ internal partial class LayoutEditorWindow
             if(Changed(width,height))
             {
                 estimated=true;
-                if(onBar && bar!=null && settings.Health is {NameArea:{} name} hp)
+                if(onBar && bar!=null && settings.CurrentHealth is {NameArea:{} name} hp)
                 {
                     x=bar.X+box.X-name.X;
                     y=bar.Y+box.Y-Math.Min(name.Y,hp.Area.Y);
@@ -44,33 +44,33 @@ internal partial class LayoutEditorWindow
             return DisplayGeometry.Clamp(new(x,y,Math.Min(client.Width,box.Width),Math.Min(client.Height,box.Height)),client);
         }
 
-        if(settings.Health is {Area:{} hp,ClientWidth:>0,ClientHeight:>0} health)
+        if(settings.CurrentHealth is {Area:{} hp,ClientWidth:>0,ClientHeight:>0} health)
         {
             bool moved=Changed(health.ClientWidth,health.ClientHeight);
             if(health.NameArea is {} name)
                 Guide("보스 이름",Project(name,health.ClientWidth,health.ClientHeight,true),Brushes.LightSkyBlue,moved,true);
             Guide("보스 체력",Project(hp,health.ClientWidth,health.ClientHeight,true),Brushes.Gold,moved,true,true);
         }
-        else hints.Add("보스 체력 미지정");
-        if(settings.Buffs.Area is {Valid:true} buffs)
+        else hints.Add("보스 체력 자동 탐색");
+        if(settings.CurrentBuffs is {Valid:true} buffs)
             Guide("내 버프",Project(buffs.Box,buffs.Width,buffs.Height,false),Brushes.Aquamarine,Changed(buffs.Width,buffs.Height));
-        else hints.Add("내 버프 미지정");
-        if(settings.Party.Enabled && settings.Party.Area is {Valid:true} party)
+        else hints.Add("버프 목록 자동 탐색");
+        if(settings.Party.Enabled && (settings.Live?.Party??settings.Party.Area) is {Valid:true} party)
         {
-            if(settings.Party.Fits(client.Width,client.Height))
+            if(party.Box.X+party.Box.Width<=client.Width && party.Box.Y+party.Box.Height<=client.Height)
                 Guide("파티원 버프",party.Box with {X=client.X+party.Box.X,Y=client.Y+party.Box.Y},Brushes.PeachPuff,false);
-            else hints.Add("파티원 목록 영역 재지정 필요");
+            else hints.Add("파티원 목록 자동 탐색");
         }
         if(settings.DebuffArea is {Valid:true} debuffs)
             Guide("보스 디버프",Project(debuffs.Box,debuffs.Width,debuffs.Height,settings.Debuffs.Area==null),
                 Brushes.Plum,Changed(debuffs.Width,debuffs.Height));
-        else hints.Add("디버프 영역 미지정");
+        else hints.Add("디버프 자동 탐색");
 
-        if(Services.TuairimGauge.Region(settings.TuairimArea,client.Width,client.Height) is {} gauge)
+        if(Services.TuairimGauge.Region(settings.CurrentGauge,client.Width,client.Height) is {} gauge)
             // The scan rectangle is already resized in client pixels. Guide takes screen pixels.
             Guide("투아림",gauge with {X=client.X+gauge.X,Y=client.Y+gauge.Y},Brushes.Orchid,false);
-        else hints.Add(settings.TuairimArea==null?"투아림 영역 미지정":"투아림 영역 재지정 필요");
-        if(estimated) hints.Add("점선 영역은 창 크기에 맞춰 다시 지정하세요.");
+        else hints.Add("투아림 자동 탐색");
+        if(estimated) hints.Add("점선은 이전 위치이며 새 영역을 자동으로 찾습니다.");
         RegionHint.Text=string.Join("  ·  ",hints);
         if(hints.Count>0)RegionHint.Visibility=Visibility.Visible;
     }

@@ -35,7 +35,42 @@ internal static class PartyScan
     // numbered list with 100px health strips and 16px icons at an 18px pitch.
     private static readonly int[] Title=[129,255,129,255,129,128,2047,16,16,0,255,137,137,137,137,128,0,2047];
 
-    internal static PartySample[] Read(byte[] pixels,int stride,Int32Rect client,RectData? area=null)
+    private static bool IsTitle(byte[] pixels,int pitch,int i)
+    {
+        bool White(int at)=>pixels[at]>=165 && pixels[at+1]>=165 && pixels[at+2]>=165;
+        if(!White(i) || !White(i+4) || White(i+20) || !White(i+24) ||
+            !White(i+68) || !White(i+68+10*pitch) || !White(i+4+7*pitch)) return false;
+        int missed=0;
+        for(int col=0;col<Title.Length;col++)
+            for(int row=0;row<11;row++)
+                if((row<8 || (Title[col]&(1<<row))!=0) &&
+                    White(i+col*4+row*pitch)!=((Title[col]&(1<<row))!=0) && ++missed>5) return false;
+        return true;
+    }
+
+    internal static RectData? Locate(byte[] pixels,int stride,Int32Rect client,RectData? prior,System.Threading.CancellationToken token)
+    {
+        int top=prior?.Y??0,left=prior?.X??0;
+        int lastY=prior==null ? client.Height-45 : top+4;
+        int lastX=prior==null ? client.Width-239 : left+4;
+        for(int y=top;y<=Math.Min(lastY,client.Height-45);y++)
+        {
+            token.ThrowIfCancellationRequested();
+            for(int x=left+1;x<=Math.Min(lastX,client.Width-239);x++)
+            {
+                int at=((client.Y+y)*stride+client.X+x)*4;
+                if(pixels[at]<165 || pixels[at+4]<165 || (pixels[at+20]>=165 && pixels[at+21]>=165 && pixels[at+22]>=165) ||
+                   !IsTitle(pixels,stride*4,at)) continue;
+                int l=Math.Max(0,x-4),t=Math.Max(0,y-4);
+                var box=new RectData(l,t,Math.Min(320,client.Width-l),Math.Min(600,client.Height-t));
+                int count=Read(pixels,stride,client,box,true).Length;
+                if(count>0) return box with {Height=Math.Min(box.Height,54+34*(count-1))};
+            }
+        }
+        return null;
+    }
+
+    internal static PartySample[] Read(byte[] pixels,int stride,Int32Rect client,RectData? area=null,bool requireTitle=false)
     {
         if(client.X<0 || client.Y<0 || client.Width<160 || client.Height<16 ||
             stride<client.X+client.Width || (long)(client.Y+client.Height)*stride*4>pixels.Length) return [];
@@ -46,20 +81,8 @@ internal static class PartyScan
         if(width<240 || height<16) return [];
         int right=left+width,bottom=top+height,pitch=stride*4;
         int At(int x,int y)=>((y+client.Y)*stride+x+client.X)*4;
-        bool White(int i)=>pixels[i]>=165 && pixels[i+1]>=165 && pixels[i+2]>=165;
         bool Dark(int i)=>pixels[i]<62 && pixels[i+1]<62 && pixels[i+2]<62;
-        bool Header(int x,int y)
-        {
-            int i=At(x,y);
-            if(!White(i) || !White(i+4) || White(i+20) || !White(i+24) ||
-                !White(i+68) || !White(i+68+10*pitch) || !White(i+4+7*pitch)) return false;
-            int missed=0;
-            for(int col=0;col<Title.Length;col++)
-                for(int row=0;row<11;row++)
-                    if((row<8 || (Title[col]&(1<<row))!=0) &&
-                        White(i+col*4+row*pitch)!=((Title[col]&(1<<row))!=0) && ++missed>5) return false;
-            return true;
-        }
+        bool Header(int x,int y)=>IsTitle(pixels,pitch,At(x,y));
         bool Health(int x,int y)
         {
             int i=At(x,y+13);
@@ -117,7 +140,7 @@ internal static class PartyScan
                 }
         // A manually selected rectangle may omit the header. In that case
         // locate the first numbered row using the left edge of its HP strip.
-        if(origin<0 && area!=null)
+        if(origin<0 && area!=null && !requireTitle)
             for(int y=top;y<=bottom-16 && origin<0;y++)
                 for(int x=left+10;x<=right-230;x++)
                     if((Health(x,y) && !Health(x-1,y) || BlackStart(x,y)) && Label(x,y,out _,out _))

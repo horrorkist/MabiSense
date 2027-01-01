@@ -97,7 +97,7 @@ internal sealed partial class NoticePresenter
         {
             if(boss!=null) occupied.Add(boss);
             Reserve(profile.Alerts.DebuffArea);
-            Reserve(profile.Alerts.Buffs.Area);
+            Reserve(profile.Alerts.CurrentBuffs);
             if(profile.Alerts.Party is {Enabled:true,Area:{} party} options && options.Fits(client.Width,client.Height))
                 occupied.Add(party.Box with {X=client.X+party.Box.X,Y=client.Y+party.Box.Y});
         }

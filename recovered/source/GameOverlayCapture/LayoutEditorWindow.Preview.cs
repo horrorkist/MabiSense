@@ -101,6 +101,7 @@ internal partial class LayoutEditorWindow
 
     private void Render(string? play=null)
     {
+        renderedRegions=profile.Alerts.Live;
         StopPlayback();
         playback=play;
         foreach(var visual in samples) visual.Stop();
@@ -137,7 +138,7 @@ internal partial class LayoutEditorWindow
                 occupied.Add(area.Box with {X=client.X+area.Box.X,Y=client.Y+area.Box.Y});
         }
         Reserve(profile.Alerts.DebuffArea);
-        Reserve(profile.Alerts.Buffs.Area);
+        Reserve(profile.Alerts.CurrentBuffs);
         captures=CaptureLayout.Project(profile,client,dpi,bar,Result.Items);
         bool isolate=live==null && Only.IsChecked==true && play==null;
         foreach(var choice in choices.Where(c=>c.Layer!=null))
@@ -352,7 +353,7 @@ internal partial class LayoutEditorWindow
         Status.Text=$"{reason}   ·   X {p.X:0.#}   Y {p.Y:0.#}";
         HintText.Text=current.Label+"  ·  "+(Item.Place.Target switch
         {
-            "boss"=>bar==null ? "체력바 미지정" : "체력바에 연결",
+            "boss"=>bar==null ? "체력바 탐색 중" : "체력바에 연결",
             "client"=>"게임 창 기준",
             "absolute"=>"바탕 화면 기준",
             _=>choices.FirstOrDefault(c=>c.Key==Item.Place.Target)?.Label+"에 연결"

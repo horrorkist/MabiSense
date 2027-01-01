@@ -298,9 +298,9 @@ internal sealed class LayoutInspector : StackPanel
         tip.FontWeight=FontWeights.Normal;
         tip.Margin=new(0,8,0,0);
         reset.ToolTip="가로와 세로 위치를 0으로 초기화합니다.";
-        readers.Add(()=>tip.Visibility=Location.Target=="boss" && profile.Alerts.Health?.NameArea==null
+        readers.Add(()=>tip.Visibility=Location.Target=="boss" && profile.Alerts.CurrentHealth?.NameArea==null
             ? Visibility.Visible : Visibility.Collapsed);
-        tip.Text="임시 위치 사용 중  ·  전투 알람에서 보스 체력바 전체를 지정하세요.";
+        tip.Text="보스 체력바를 찾을 때까지 임시 위치에 표시합니다.";
         parent.Children.Add(tip);
     }
 }

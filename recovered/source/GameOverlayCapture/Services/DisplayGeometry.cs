@@ -33,7 +33,7 @@ internal static class DisplayGeometry
 
     internal static RectData? Boss(GameProfile profile,RectData client)
     {
-        if(profile.Alerts.Health is not {NameArea:{} name,Area:{} hp,ClientWidth:>0,ClientHeight:>0} area ||
+        if(profile.Alerts.CurrentHealth is not {NameArea:{} name,Area:{} hp,ClientWidth:>0,ClientHeight:>0} area ||
             hp.X<name.X || name.X<0 || name.Y<0 || hp.Y<0 ||
             (long)hp.X+hp.Width>area.ClientWidth || (long)hp.Y+hp.Height>area.ClientHeight) return null;
         // The bar is a fixed-size HUD element. Keep its centre and bottom offsets

@@ -135,7 +135,7 @@
       <DockPanel>
        <CheckBox Name="BoostEnable" DockPanel.Dock="Right" Style="{StaticResource Toggle}" Click="ToggleBoost" AutomationProperties.Name="투아림 알람"/>
        <TextBlock Text="투아림 부스트" Style="{StaticResource Title}" DockPanel.Dock="Left"/>
-       <TextBlock Style="{StaticResource HelpIcon}" ToolTip="게이지의 숫자 세 자리와 %가 모두 들어가도록 영역을 지정하세요.&#10;충전 중 설정한 수치에 도달하면 한 번 알립니다."/>
+       <TextBlock Style="{StaticResource HelpIcon}" ToolTip="도르카 아래 투아림 수치를 자동으로 찾습니다.&#10;충전 중 설정한 수치에 도달하면 한 번 알립니다."/>
       </DockPanel>
       <Border CornerRadius="9" Background="{DynamicResource PanelDark}" Margin="0,12,0,0" Padding="14">
        <DockPanel>
@@ -188,7 +188,7 @@
     <Border CornerRadius="9" Background="{DynamicResource PanelDark}" Padding="14,10" Margin="0,12,0,0">
      <DockPanel>
       <Button Name="Pick" Click="PickArea" DockPanel.Dock="Right" Content="영역 지정" Margin="8,0,0,0" VerticalAlignment="Center" Background="{DynamicResource Glow}"/>
-      <Button Name="AutoArea" Click="ResetArea" DockPanel.Dock="Right" Content="자동 복원" ToolTip="보스 체력바 위의 자동 영역으로 되돌립니다." VerticalAlignment="Center"/>
+      <Button Name="AutoArea" Click="ResetArea" DockPanel.Dock="Right" Content="자동 복원" ToolTip="게임 창에서 목록을 다시 찾습니다." VerticalAlignment="Center"/>
       <StackPanel VerticalAlignment="Center">
        <TextBlock Name="AreaText" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
        <TextBlock Name="Monitor" Foreground="{DynamicResource Glow}" FontSize="12" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>

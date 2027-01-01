@@ -268,7 +268,7 @@ public partial class MainWindow : Window
             case 3:
                 Effects.BuffPage.IsSelected=true;
                 Navigate(EffectTab,new());
-                Effects.EffectCoach.Replay(step,"남은 시간까지 보이도록 내 버프 목록 전체를 지정하세요.");
+                Effects.EffectCoach.Replay(step,"내 버프 목록 창을 펼쳐 두면 위치와 남은 시간을 자동으로 읽습니다.");
                 break;
             case 4:
                 Effects.DebuffPage.IsSelected=true;
@@ -276,7 +276,7 @@ public partial class MainWindow : Window
                 break;
             case 5:
                 Effects.BoostPage.IsSelected=true;
-                Effects.BoostCoach.Replay(step,"투아림 게이지의 숫자 세 자리와 %가 들어가도록 영역을 지정하세요.");
+                Effects.BoostCoach.Replay(step,"투아림 수치를 자동으로 찾습니다. 알림을 받을 충전율을 선택하세요.");
                 break;
             case 6:
                 Navigate(OverlayTab,new());

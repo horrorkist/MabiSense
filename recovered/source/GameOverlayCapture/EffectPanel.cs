@@ -44,7 +44,7 @@ public partial class EffectPanel : UserControl
     private bool boss=>Groups.SelectedItem==DebuffPage;
     private MainWindow Main=>(MainWindow)Window.GetWindow(this);
     private EffectGroup Group=>boss ? settings.Debuffs : settings.Buffs;
-    private EffectArea? Area=>boss ? settings.DebuffArea : settings.Buffs.Area;
+    private EffectArea? Area=>boss ? settings.DebuffArea : settings.CurrentBuffs;
 
     public EffectPanel()
     {
@@ -93,7 +93,7 @@ public partial class EffectPanel : UserControl
         Add.Content=boss?"＋ 디버프 추가":"＋ 버프 추가";
         Heading.Text=boss?"보스 디버프":"내 버프";
         Help.ToolTip=boss?"보스 이름과 체력이 보이면 체력바 위의 디버프를 감지합니다.\n던전 패턴 알람을 꺼도 동작합니다.":
-            "버프 목록 창의 테두리에 맞춰 영역을 지정하세요.\n목록을 옮기면 영역도 다시 지정하세요.";
+            "버프 목록 창을 펼쳐 두면 위치를 자동으로 찾습니다.\n필요하면 남은 시간까지 포함해 직접 지정하세요.";
         Feedback.Text="";
         RefreshRows();
     }
@@ -192,10 +192,6 @@ public partial class EffectPanel : UserControl
         if(IsVisible && settings!=null) RefreshRows();
     }
 
-    private bool NeedsHealth(Target? target)=>boss && (settings.Health is not {} hp ||
-        target!=null && NativeMethods.GetClientRect(target.Handle,out var bounds) &&
-        (hp.ClientWidth!=bounds.Width || hp.ClientHeight!=bounds.Height));
-
     internal void UpdateTarget()
     {
         if(settings==null || Visibility!=Visibility.Visible) return;
@@ -203,32 +199,25 @@ public partial class EffectPanel : UserControl
         if(boost) { UpdateBoostTarget(target);return; }
         if(party) { UpdatePartyTarget(target);return; }
         var area=Area;
-        bool automatic=boss && Group.Area==null;
-        bool needHealth=NeedsHealth(target);
         bool minimized=target!=null && NativeMethods.IsIconic(target.Handle);
-        SelectWindow.Visibility=target==null?Visibility.Visible:Visibility.Collapsed;
-        AutoArea.Visibility=boss && !automatic && EffectArea.Above(settings.Health)!=null ? Visibility.Visible:Visibility.Collapsed;
-        Pick.Content=needHealth?"체력 영역 지정":area==null?"영역 지정":"영역 변경";
-        Pick.IsEnabled=target!=null && !minimized;
-        AreaText.Text=area==null ? boss?"디버프 영역 미지정":"버프 영역 미지정":
-            needHealth ? settings.Health==null?"보스 체력 영역 미지정":"보스 체력 영역 재지정 필요" :
-            $"{(automatic?"체력바 위 자동":"직접 지정")}   ·   {area.Box.Width} × {area.Box.Height} px";
-        AreaText.ToolTip=area==null?null:$"X {area.Box.X}   Y {area.Box.Y}";
         bool ready=target!=null && !minimized && NativeMethods.GetClientRect(target.Handle,out var client) &&
             area!=null && area.Width==client.Width && area.Height==client.Height;
+        SelectWindow.Visibility=target==null?Visibility.Visible:Visibility.Collapsed;
+        AutoArea.Content=Group.Area==null ? "다시 탐색" : "자동 복원";
+        AutoArea.IsEnabled=Group.Area!=null || target!=null;
+        Pick.Content=Group.Area==null?"직접 지정":"영역 변경";
+        Pick.IsEnabled=target!=null && !minimized;
+        AreaText.Text=ready && area!=null ?
+            $"{(Group.Area==area?"직접 지정":"자동 감지")}   ·   {area.Box.Width} × {area.Box.Height} px" :
+            boss ? "체력바 위 자동 감지" : "버프 목록 자동 감지";
+        AreaText.ToolTip=ready && area!=null ? $"X {area.Box.X}   Y {area.Box.Y}" : null;
         Add.IsEnabled=Group.Rules.Count<EffectGroup.MaxRules;
-        CaptureIcon.IsEnabled=ready && !needHealth && Group.Rules.Count<EffectGroup.MaxRules;
-        EffectCoach.Update(Group,boss?4:3,needHealth ?
-            automatic ? "보스 체력바를 지정하면 디버프도 자동으로 찾습니다." :
-                "디버프 감지를 위해 보스 체력바 전체를 지정하세요." :
-            area==null ? boss ? "체력바 위 디버프 아이콘과 남은 시간을 함께 지정하세요." :
-                "남은 시간이 보이도록 버프 목록 전체를 드래그하세요." :
-            Pick.IsEnabled && !ready ? "창 크기가 바뀌었어요. 감지 영역을 다시 지정하세요." : null);
+        CaptureIcon.IsEnabled=ready && Group.Rules.Count<EffectGroup.MaxRules;
+        EffectCoach.Update(Group,boss?4:3,null);
         Monitor.Text=target==null?"대상 창 연결 대기":minimized?"창 복원 대기":
-            needHealth || area==null ? "" : !ready?"창 크기 불일치":
             !Group.Enabled?"알람 꺼짐":!Group.Active?"켜진 아이콘 없음":
-            host.Running?"아이콘 감지 중":"감지 대기";
-        Monitor.Visibility=Monitor.Text.Length==0 ? Visibility.Collapsed : Visibility.Visible;
+            !host.Running?"감지 대기":ready?"아이콘 감지 중":"자동 탐색 중";
+        Monitor.Visibility=Visibility.Visible;
     }
 
     private void SaveChanges()
@@ -254,12 +243,6 @@ public partial class EffectPanel : UserControl
     private void PickArea(object sender,RoutedEventArgs e)
     {
         if(host.GameTarget is not {} target) return;
-        if(NeedsHealth(target))
-        {
-            host.PickHp.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            RefreshRows();
-            return;
-        }
         var picker=Main.PickEffect(target,Heading.Text,null);
         if(picker.SelectedArea is not {} area) return;
         if(!area.Valid) { Feedback.Text="목록의 테두리에 맞춰 더 작은 영역을 선택하세요.";return; }
@@ -365,7 +348,7 @@ public partial class EffectPanel : UserControl
             }
             else group.Rules[group.Rules.IndexOf(rule)]=edited;
             Feedback.Text=!group.Includes(edited) ? $"저장했습니다. 왼쪽에서 {edited.Arcana??EffectCatalog.Common} 항목을 선택하면 감지합니다." :
-                Area==null ? "감지를 시작하려면 상단에서 영역을 지정하세요." : group.Enabled ? "" : "상단 스위치로 감지를 켜세요.";
+                group.Enabled ? "" : "상단 스위치로 감지를 켜세요.";
             SaveChanges();
         }
         catch(Exception ex) { Feedback.Text="아이콘 설정 실패 · "+ex.Message; }

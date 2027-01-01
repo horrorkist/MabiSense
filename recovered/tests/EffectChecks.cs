@@ -89,6 +89,16 @@ internal static class EffectChecks
             }
             int? read=TuairimGauge.Read(image,w,new(0,0,w,h),new(0,0,w,h));
             if(read!=value) throw new Exception($"Boost {value}% on {background} read as {read}%");
+            // Place the same percentage below a 25px arrow button. Random percentages
+            // in chat or on a boss bar must not acquire the gauge.
+            var hud=new byte[64*42*4];
+            Buffer.BlockCopy(image,3*64*4,hud,17*64*4,(h-3)*64*4);
+            var client=new Int32Rect(0,0,64,42);
+            if(HudDiscovery.Gauge(hud,64,client,null,default)!=null) throw new Exception("bare percentage");
+            for(int x=23;x<46;x++) Array.Fill(hud,(byte)221,(4*64+x)*4,3);
+            var found=HudDiscovery.Gauge(hud,64,client,null,default);
+            if(found==null || TuairimGauge.Read(hud,64,client,found)!=value)
+                throw new Exception($"Auto gauge {value}% on {background}");
         }
         Console.WriteLine("PASS boost 0–100% over light and dark backgrounds");
     }
@@ -96,6 +106,25 @@ internal static class EffectChecks
     internal static void Logic()
     {
         GaugeDigits();
+        var discovery=new HudSearch(1400);
+        var anchor=new RectData(60,80,300,264);
+        int searches=0;
+        RectData? visible=null;
+        RectData? Probe(RectData? prior)
+        {
+            if(prior==null) { searches++;return visible; }
+            return prior==visible ? prior : null;
+        }
+        Check(discovery.Track(0,Probe)==null && discovery.Track(1200,Probe)==null && searches==1,
+            "missing list retries at a bounded rate");
+        visible=anchor;
+        Check(discovery.Track(1400,Probe)==null && discovery.Track(1600,Probe)==anchor &&
+            discovery.Track(1800,Probe)==anchor && searches==2,"verify twice then only inspect cached list");
+        visible=anchor with {X=250};
+        Check(discovery.Track(2000,Probe)==null && discovery.Track(2200,Probe)==visible && searches==3,
+            "discard old coordinates and verify a moved list again");
+        visible=null;
+        Check(discovery.Track(2400,Probe)==null,"hide stale list on the first missing frame");
         var charge=new TuairimTracker();
         Check(!charge.Observe(89,90,0) && !charge.Observe(90,90,200) && charge.Observe(91,90,400) &&
             !charge.Observe(null,90,600) && !charge.Observe(92,90,800) && !charge.Observe(93,90,1000),
@@ -105,8 +134,8 @@ internal static class EffectChecks
         var late=new TuairimTracker();
         Check(!late.Observe(99,99,0) && !late.Observe(100,99,200) && !late.Observe(100,99,400) &&
             !late.Observe(99,99,600) && !late.Observe(99,99,800),"no late alarm on full or falling gauge");
-        Check(!new EffectScan(new(){TuairimEnabled=true},960,540).HasWork && TuairimGauge.Region(null,960,540)==null,
-            "no Tuairim sampling without a user-selected region");
+        Check(new EffectScan(new(){TuairimEnabled=true},960,540).HasWork && TuairimGauge.Region(null,960,540)==null,
+            "auto Tuairim sampling without assumed coordinates");
         var chargeOnly=new EffectScan(new(){TuairimEnabled=true,TuairimArea=new(new(450,240,100,32),960,540)},960,540);
         Check(chargeOnly.HasWork && !chargeOnly.NeedsBoss && chargeOnly.ReadTuairim(new byte[960*540*4],960,new(0,0,960,540))==null &&
             TuairimGauge.Region(new(new(450,240,100,32),960,540),1160,640)==new RectData(550,290,100,32),
@@ -445,6 +474,77 @@ internal static class EffectChecks
         }
     }
 
+    private static void CheckDiscovery(byte[] pixels,int width,int height,bool brontanas,int? percent)
+    {
+        var automatic=GameProfile.Create().Alerts;
+        automatic.Party.Enabled=true;
+        var live=new BossCapture(new Target(0,0,"","","",""),new(),width,height)
+            { Scan=new EffectScan(automatic,width,height) };
+        var engine=BossOcr.CreateEngine();
+        var client=new Int32Rect(0,0,width,height);
+        BossReading Frame(long now)=>live.ReadHudAsync(engine,pixels,width,client,now,default).GetAwaiter().GetResult();
+        var clock=Stopwatch.StartNew();
+        var pending=Frame(0);
+        var first=clock.ElapsedMilliseconds;
+        var result=Frame(200);
+        Console.WriteLine($"Auto HUD {first}/{clock.ElapsedMilliseconds-first} ms {result.BossName} {result.Percent}% {result.Regions} gauge={result.TuairimPercent}");
+        Check(pending.TuairimPercent==null && pending.Party?.Length==0 && pending.Regions?.Buffs==null,"wait for stable HUD anchors");
+        Check(result.BossName==(brontanas?"브론타나스":"고목의 페타크") && result.Percent==(brontanas?12:100) &&
+            result.Regions?.Debuffs!=null,"automatic HP and debuff strip without saved regions");
+        Check(result.TuairimPercent==percent && result.Party is [{IsSelf:true,Life:PartyLife.Alive}],"automatic gauge and party");
+        Check(result.Regions?.Buffs?.Box is {} list && list.X==(brontanas?441:445) && list.Y==(brontanas?785:778) &&
+            result.Effects!.Any(e=>!e.Boss && e.Present==true),"automatic movable buff list");
+        Check(automatic.Health==null && automatic.Buffs.Area==null && automatic.TuairimArea==null && automatic.Party.Area==null,
+            "discovery never overwrites saved areas");
+        if(!brontanas) return;
+        Check(result.Effects!.Any(s=>s.Boss && s.Present==true && s.Seconds==45),
+            "automatic strip reads white seconds under a boss icon");
+
+        // Exercise loss, translation and reacquisition using only the supplied UI in memory.
+        var original=(byte[])pixels.Clone();
+        void Move(int x,int y,int w,int h,int dx,int dy)
+        {
+            for(int j=0;j<h;j++)
+                Buffer.BlockCopy(original,((y+j)*width+x)*4,pixels,((dy+j)*width+dx)*4,w*4);
+        }
+        Array.Clear(pixels);
+        // Keep party and overhead icons, but no buff list or gauge button.
+        Move(0,110,340,110,0,110);
+        Move(3250,470,250,120,3250,470);
+        Move(2088,1092,48,18,2088,1092);
+        var hidden=Frame(400);
+        hidden=Frame(600);
+        Check(hidden.Percent==null && hidden.TuairimPercent==null && hidden.Regions?.Buffs==null &&
+            hidden.Effects!.All(e=>e.Present==null),"hidden panels are unknown, unrelated icons and bare percent ignored");
+        Array.Clear(pixels);
+        Move(0,110,340,110,2720,1120);
+        Move(425,770,340,310,3000,200);
+        Move(2060,1035,110,86,400,1520);
+        Move(1620,1750,590,130,120,75);
+        var reacquiring=Frame(2900);
+        var moved=Frame(3100);
+        Console.WriteLine($"Moved {moved.BossName} {moved.Percent} {moved.Regions} gauge {reacquiring.TuairimPercent}/{moved.TuairimPercent} party {moved.Party?.Length}");
+        Check(reacquiring.TuairimPercent==null && moved.TuairimPercent==64 && moved.BossName=="브론타나스" &&
+            moved.Percent==12 && moved.Regions?.Buffs?.Box.X==3016 && moved.Regions.Debuffs?.Box.X==147 &&
+            moved.Party is [{March:true,IsSelf:true}] && moved.Effects!.Any(s=>!s.Boss && s.Present==true),
+            "full client reacquisition after moving all four panels");
+        automatic.Buffs.Area=result.Regions!.Buffs;
+        var manual=new EffectScan(automatic,width,height);
+        Check(manual.Locate(pixels,width,client,null,0,default).Buffs==automatic.Buffs.Area,
+            "matching manual area has priority even after the list moves");
+        var alt=new EffectScan(new(){Buffs=automatic.Buffs,TuairimEnabled=true,Party=automatic.Party},width-10,height-10);
+        var inset=new Int32Rect(3,5,width-10,height-10);
+        alt.Locate(pixels,width,inset,null,0,default);
+        var located=alt.Locate(pixels,width,inset,null,200,default);
+        Check(located.Buffs?.Box.X==3013 && located.Gauge?.Box.Y==1571 && alt.ReadParty(pixels,width,inset)?.Length==1 &&
+            alt.ReadTuairim(pixels,width,inset)==64,"client-local coordinates after resize with window borders");
+        automatic.Live=located;
+        var saved=ProfileService.Copy(automatic);
+        Check(saved.Live==null && saved.Buffs.Area==result.Regions.Buffs && saved.TuairimArea==null,
+            "resize fallback and live discovery do not overwrite manual areas on save");
+        original.CopyTo(pixels,0);
+    }
+
     // Optional local reference frame, never copied into the repository.
     internal static void Reference(string path)
     {
@@ -457,6 +557,7 @@ internal static class EffectChecks
         var percent=gauge.ReadTuairim(pixels,width,new(0,0,width,height));
         bool brontanas=Path.GetFileName(path).EndsWith("_204842.png",StringComparison.OrdinalIgnoreCase);
         Check(percent==(width==3840?100:brontanas?64:90),"Tuairim reference "+width+" result="+percent);
+        CheckDiscovery(pixels,width,height,brontanas,percent);
         var bar=BossBarDetector.Find(image,new(1500,height-265,840,200),default).First();
         RectData Box(Int32Rect r)=>new(r.X,r.Y,r.Width,r.Height);
         settings.Health=new(Box(bar.Hp),width,height,Box(bar.Label));
@@ -754,7 +855,7 @@ internal static class EffectChecks
                 panel.Rows.Items.Cast<object>().All(row=>row.GetType().GetProperty("Summary")?.GetValue(row)?.ToString()?.Contains("Info")==true),
                 "all default buffs resolve BigWigs Info");
             snapshot(main,"default-buffs");
-            Check(panel.EffectCoach.IsVisible && panel.EffectCoach.Message.Text.Contains("버프 목록"),"buff list coach");
+            Check(!panel.EffectCoach.IsVisible && panel.AreaText.Text.Contains("자동 감지"),"buff discovery without setup");
             panel.BoostPage.IsSelected=true;pump();
             profile.TuairimArea=new(new(40,40,80,32),bounds.Width,bounds.Height);
             panel.UpdateTarget();
@@ -775,11 +876,11 @@ internal static class EffectChecks
                 panel.BoostEnable.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             }
             SetBoost(true);
-            Check(!tabs.Boss.Running && panel.BoostRegion.Text=="투아림 영역 미지정" && panel.BoostCoach.IsVisible &&
-                !panel.BoostReading.IsVisible && !panel.BoostClear.IsVisible,"enabled gauge waits for a selected region");
+            Check(tabs.Boss.Running && panel.BoostRegion.Text=="투아림 자동 감지" && !panel.BoostCoach.IsVisible &&
+                panel.BoostReading.IsVisible && panel.BoostClear.IsVisible,"gauge starts without manual selection");
             CompletePick(panel.BoostPick,new(40,40,80,32),false);
             Wait(()=>tabs.Boss.Running && panel.BoostReading.Text.Contains("수치 확인"),"gauge-only window capture");
-            Check(tabs.Boss.Readout.Text=="체력 영역 미지정","gauge-only capture preserves missing HP prompt");
+            Check(tabs.Boss.Readout.Text=="보스 체력바 자동 감지","gauge-only capture preserves automatic HP mode");
             Check(panel.BoostThreshold.Value==90 && profile.TuairimThreshold==90,"default boost alert at 90%");
             panel.BoostNumber.Text="85";
             panel.BoostNumber.RaiseEvent(new RoutedEventArgs(UIElement.LostFocusEvent));
@@ -794,8 +895,8 @@ internal static class EffectChecks
             Check(ActiveNotice("투아림 부스트") && Application.Current.Windows.OfType<BossNotice>()
                 .Any(n=>n.IsVisible && n.Hp.Text=="96%" && n.ActionText.Text.Contains("4%")),"live percent on boost preview");
             Click(panel.BoostClear);
-            Check(!tabs.Boss.Running && profile.TuairimArea==null && panel.BoostCoach.IsVisible &&
-                panel.BoostRegion.Text.Contains("미지정"),"clearing the gauge stops sampling and restores missing prompt");
+            Check(tabs.Boss.Running && profile.TuairimArea==null && !panel.BoostCoach.IsVisible &&
+                panel.BoostRegion.Text.Contains("자동 감지"),"clearing the gauge resumes discovery");
             SetBoost(false);
             panel.BuffPage.IsSelected=true;pump();
             panel.FilterBox.Text="라데카";pump();
@@ -841,22 +942,21 @@ internal static class EffectChecks
             snapshot(editor,"dissonance");
             editor.Close();
             snapshot(main,"default-debuffs");
-            Check(panel.EffectCoach.IsVisible && panel.EffectCoach.Message.Text.Contains("체력바"),"debuff coach first requests HP bar");
+            Check(!panel.EffectCoach.IsVisible && panel.AreaText.Text.Contains("자동 감지"),"automatic debuff mode");
             profile.Health=new(new(270,145,82,20),bounds.Width,bounds.Height,new(30,145,100,20));
             panel.UpdateTarget();
             Check(profile.DebuffArea!=null && !panel.EffectCoach.IsVisible,"automatic debuff area hides coach");
             profile.Health=profile.Health with {NameArea=null};
             panel.UpdateTarget();
-            Check(panel.EffectCoach.IsVisible && panel.EffectCoach.Message.Text.Contains("아이콘"),"HP digits alone need manual debuff coach");
+            Check(!panel.EffectCoach.IsVisible && panel.Pick.IsEnabled,"debuff manual override remains available");
             profile.Debuffs.Area=new(new(30,90,150,35),bounds.Width,bounds.Height);
             panel.UpdateTarget();
             Check(!panel.EffectCoach.IsVisible,"manual debuff area hides coach");
             profile.Debuffs.Area=null;
             profile.Health=null;
             panel.UpdateTarget();
-            Click(panel.EffectCoach.Dismiss);
             panel.UpdateTarget();
-            Check(!panel.EffectCoach.IsVisible,"debuff coach stays dismissed on refresh");
+            Check(!panel.EffectCoach.IsVisible,"automatic debuff detection needs no setup prompt");
             panel.FilterBox.Text="카트 물풍선";pump();
             Check(panel.Rows.Items.Count==1,"find Kart defense in active list");
             snapshot(main,"kart-debuff");
@@ -883,7 +983,7 @@ internal static class EffectChecks
                 EffectCatalog.All.Single(e=>e.Id==1164).Rule.Pixels),"export and restore embedded icon");
             profile.Debuffs.Rules.Clear();profile.Debuffs.Enabled=false;
             panel.BuffPage.IsSelected=true; pump();
-            Check(panel.EffectCoach.IsVisible,"buff coach independent of dismissed debuff coach");
+            Check(!panel.EffectCoach.IsVisible && panel.Pick.IsEnabled,"manual buff override available");
             CompletePick(panel.Pick,new(14,130,224,40),false);
             Check(!panel.EffectCoach.IsVisible,"buff capture hides coach");
             Check(profile.Buffs.Area?.Box.Width==224 && panel.CaptureIcon.IsEnabled,"select movable buff area");

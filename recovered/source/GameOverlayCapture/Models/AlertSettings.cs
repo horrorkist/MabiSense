@@ -14,12 +14,17 @@ public sealed class AlertSettings
     public EffectGroup Buffs {get;set;}=new();
     public EffectGroup Debuffs {get;set;}=new();
     public PartyBuffSettings Party {get;set;}=new();
-    internal EffectArea? DebuffArea=>Debuffs.Area??EffectArea.Above(Health);
+    // Session-only coordinates. Never turn an automatic match into a saved manual override.
+    internal HudRegions? Live {get;set;}
+    internal HealthRegion? CurrentHealth=>Live?.Health??Health;
+    internal EffectArea? CurrentBuffs=>Live?.Buffs??Buffs.Area;
+    internal EffectArea? CurrentGauge=>Live?.Gauge??TuairimArea;
+    internal EffectArea? DebuffArea=>Live?.Debuffs??Debuffs.Area??EffectArea.Above(CurrentHealth);
     public bool ShowMissingDebuffs {get;set;}=true;
     public int TuairimThreshold {get;set;}=90;
     public bool TuairimEnabled {get;set;}
     public EffectArea? TuairimArea {get;set;}
-    internal bool ScanTuairim=>TuairimEnabled && TuairimArea!=null;
+    internal bool ScanTuairim=>TuairimEnabled;
     public string TuairimSound {get;set;}=SoundCatalog.TuairimId;
     public bool TuairimSoundChosen {get;set;}
     public HealthRegion? Health { get; set; }

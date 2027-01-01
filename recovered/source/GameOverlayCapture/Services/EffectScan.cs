@@ -80,47 +80,73 @@ internal sealed class EffectTracker
 
 internal sealed class EffectScan
 {
-    private sealed record Band(bool Boss,EffectArea Area,EffectRule[] Rules);
+    private sealed class Band(bool boss,EffectArea? manual,EffectRule[] rules)
+    {
+        internal readonly bool Boss=boss;
+        internal readonly EffectRule[] Rules=rules;
+        internal readonly EffectArea? Manual=manual;
+        internal EffectArea? Area=manual;
+    }
     private readonly List<Band> bands=[];
     private readonly HashSet<EffectRule> framedBuffs=[];
     private readonly Dictionary<EffectRule,EffectRule[]> enlarged=[];
     private readonly Dictionary<EffectRule,(Int32Rect Icon,bool LeftEdge)> buffRows=[];
-    private readonly RectData? gauge;
-    private readonly bool automaticStrip;
-    private readonly bool scanParty;
-    private readonly RectData? partyArea;
-    internal bool HasWork=>bands.Count>0 || gauge!=null || scanParty;
+    private readonly HudSearch buffSearch=new(1400),gaugeSearch=new(1600),partySearch=new(2000);
+    private readonly bool scanGauge,scanParty,automaticStrip;
+    private readonly RectData? fixedGauge,fixedParty;
+    private RectData? gauge,partyArea;
+    internal bool HasWork=>bands.Count>0 || scanGauge || scanParty;
     internal PartySample[]? ReadParty(byte[] pixels,int stride,Int32Rect client)=>
-        scanParty ? PartyScan.Read(pixels,stride,client,partyArea) : null;
+        !scanParty ? null : partyArea==null ? [] : PartyScan.Read(pixels,stride,client,partyArea,fixedParty==null);
     internal int? ReadTuairim(byte[] pixels,int stride,Int32Rect client)=>
         gauge==null ? null : TuairimGauge.Read(pixels,stride,client,gauge);
     internal bool NeedsBoss=>bands.Any(b=>b.Boss);
     internal EffectScan(AlertSettings settings,int width,int height)
     {
-        void Add(EffectGroup group,EffectArea? area,bool boss)
+        EffectArea? Fits(EffectArea? a)=>a is {Valid:true} && a.Width==width && a.Height==height ? a : null;
+        void Add(EffectGroup group,bool boss)
         {
-            if(group.Active && area is {Valid:true} && area.Width==width && area.Height==height)
+            if(!group.Active) return;
+            var rules=group.SelectedRules.Where(r=>r.Alert.Enabled).ToArray();
+            var band=new Band(boss,Fits(group.Area),rules);
+            if(boss) band.Area??=Fits(EffectArea.Above(settings.Health));
+            bands.Add(band);
+            foreach(var rule in rules.Where(r=>r.Width==16 && r.Height==16))
             {
-                var rules=group.SelectedRules.Where(r=>r.Alert.Enabled).ToArray();
-                bands.Add(new(boss,area,rules));
-                if(!boss)
-                    foreach(var rule in rules)
-                        if(rule.When==EffectTiming.Expiry && rule.Width==16 && rule.Height==16 &&
-                           HasFrame(rule.Pixels,0)) framedBuffs.Add(rule);
-                // Only the compact boss strip may show enlarged versions of the 16px icons.
-                if(boss && area.Box.Height<=80)
-                    foreach(var rule in rules.Where(r=>r.Width==16 && r.Height==16))
-                        enlarged[rule]=new[]{24,32}.Where(n=>n<=area.Box.Height && n<=area.Box.Width)
-                            .SelectMany(n=>new[]{Scale(rule,n,false),Scale(rule,n,true)}).ToArray();
+                if(!boss && rule.When==EffectTiming.Expiry && HasFrame(rule.Pixels,0)) framedBuffs.Add(rule);
+                if(boss && (band.Area==null || band.Area.Box.Height<=80))
+                    enlarged[rule]=[Scale(rule,24,false),Scale(rule,24,true),Scale(rule,32,false),Scale(rule,32,true)];
             }
         }
-        automaticStrip=settings.Debuffs.Area==null;
-        if(settings.ScanTuairim) gauge=TuairimGauge.Region(settings.TuairimArea,width,height);
-        scanParty=settings.Party.Enabled && settings.Party.Fits(width,height);
-        partyArea=settings.Party.Area?.Box;
-        Add(settings.Buffs,settings.Buffs.Area,false);
-        if(settings.Health is {} hp && hp.ClientWidth==width && hp.ClientHeight==height)
-            Add(settings.Debuffs,settings.DebuffArea,true);
+        automaticStrip=Fits(settings.Debuffs.Area)==null;
+        scanGauge=settings.ScanTuairim;
+        if(scanGauge) fixedGauge=gauge=TuairimGauge.Region(settings.TuairimArea,width,height);
+        scanParty=settings.Party.Enabled;
+        if(scanParty && settings.Party.Fits(width,height)) fixedParty=partyArea=settings.Party.Area?.Box;
+        Add(settings.Buffs,false);
+        Add(settings.Debuffs,true);
+    }
+
+    internal HudRegions Locate(byte[] pixels,int stride,Int32Rect client,HealthRegion? health,long now,CancellationToken token)
+    {
+        EffectArea? Area(RectData? box)=>box==null ? null : new(box,client.Width,client.Height);
+        EffectArea? buffs=null,debuffs=null;
+        foreach(var band in bands)
+        {
+            if(band.Boss)
+                debuffs=band.Area=band.Manual??EffectArea.Above(health);
+            else
+            {
+                buffs=band.Manual??Area(buffSearch.Track(now,prior=>HudDiscovery.Buffs(pixels,stride,client,prior,token)));
+                if(band.Area?.Box.X!=buffs?.Box.X || band.Area?.Box.Y!=buffs?.Box.Y) buffRows.Clear();
+                band.Area=buffs;
+            }
+        }
+        if(scanGauge && fixedGauge==null)
+            gauge=gaugeSearch.Track(now,prior=>HudDiscovery.Gauge(pixels,stride,client,prior,token));
+        if(scanParty && fixedParty==null)
+            partyArea=partySearch.Track(now,prior=>PartyScan.Locate(pixels,stride,client,prior,token));
+        return new(health,buffs,debuffs,Area(gauge),Area(partyArea));
     }
 
     internal EffectSample[] Read(byte[] pixels,int stride,Int32Rect client,BossReading hp,CancellationToken token)
@@ -128,6 +154,12 @@ internal sealed class EffectScan
         var results=new List<EffectSample>();
         foreach(var band in bands)
         {
+            if(band.Area==null)
+            {
+                foreach(var rule in band.Rules)
+                    results.Add(new(rule,band.Boss,band.Boss ? null : "self",null,0,"자동 탐색 중"));
+                continue;
+            }
             var area=band.Area.Box;
             string? identity=band.Boss ? hp.BossName : "self";
             bool waiting=band.Boss && (hp.Percent is null or <=0 || string.IsNullOrWhiteSpace(identity));
@@ -177,6 +209,7 @@ internal sealed class EffectScan
                 {
                     foreach(var variant in variants)
                     {
+                        if(variant.Width>area.Width || variant.Height>area.Height) continue;
                         int other=Match(area,variant,pixels,stride,client,token,out var location);
                         if(other>score) {score=other;position=location;}
                         if(score>=PresentScore) break;
@@ -346,7 +379,7 @@ internal sealed class EffectScan
 
     // Both game panels darken the scene behind them. Look for long edges in
     // the expected positions, tolerating a few pixels of drag imprecision.
-    private static bool Visible(RectData box,byte[] p,int stride,Int32Rect client)
+    internal static bool Visible(RectData box,byte[] p,int stride,Int32Rect client)
     {
         int Light(int x,int y)
         {

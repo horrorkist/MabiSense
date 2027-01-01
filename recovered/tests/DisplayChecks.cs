@@ -179,7 +179,7 @@ internal static class DisplayChecks
                 "resizing party HUD keeps its right anchor and independent buff settings");
             editor.Targets.SelectedIndex=4;
             pump();
-            Check(client.Y!=0 && !Has("투아림") && editor.RegionHint.Text.Contains("투아림 영역 미지정") &&
+            Check(client.Y!=0 && !Has("투아림") && editor.RegionHint.Text.Contains("투아림 자동 탐색") &&
                 editor.PlayOne.IsEnabled,"unconfigured gauge has no fabricated region, preview remains available");
             var custom=new RectData(390,300,80,32);
             profile.Alerts.TuairimArea=new(custom,client.Width+100,client.Height+60);
@@ -223,7 +223,7 @@ internal static class DisplayChecks
         Check(alerts.Buffs.Active && alerts.Debuffs.Active && alerts.TuairimEnabled &&
             alerts.Buffs.Rules.Concat(alerts.Debuffs.Rules).All(r=>r.Alert==EffectCatalog.Lookup(r)!.Rule.Alert) &&
             alerts.Debuffs.Rules.Count(r=>!r.Alert.Enabled)==2,"master switches on, individual catalog defaults preserved");
-        Check(!new EffectScan(alerts,1920,1080).HasWork,"new profile has no implicit capture regions");
+        Check(new EffectScan(alerts,1920,1080).HasWork,"new profile auto-detects HUD without saved regions");
         int optional=alerts.Debuffs.Rules.FindIndex(r=>r.CatalogId==1176);
         alerts.Debuffs.Rules[optional]=alerts.Debuffs.Rules[optional] with {Alert=PatternAlert.Default};
         alerts.Bri.Enabled=alerts.Buffs.Enabled=alerts.Debuffs.Enabled=alerts.TuairimEnabled=false;

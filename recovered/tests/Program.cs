@@ -478,22 +478,22 @@ static class Program
             fresh.Alerts.TuairimEnabled,"new profile button enables all alert categories");
         Click("AlertTab");
         Snapshot(main,"fresh-combat");
-        Check(main.Alerts.Boss.HealthCoach.Next.IsVisible && main.Alerts.Boss.HealthCoach.Message.Text.Contains("브리레흐 연습 모드"),
-            "new combat guide recommends practice and offers next");
+        Check(!main.Alerts.Boss.HealthCoach.IsVisible && main.Alerts.Boss.ResetHp.IsVisible,
+            "automatic health without mandatory setup");
         Click("EffectTab");
         main.Effects.BuffPage.IsSelected=true;
         Snapshot(main,"fresh-buffs");
-        Check(main.Effects.EffectCoach.Next is { IsVisible:true, Content:"다음  3/6" },"buffs automatic navigation");
-        Check(main.Effects.AreaText.Text=="버프 영역 미지정","buff area missing label");
+        Check(!main.Effects.EffectCoach.IsVisible,"buffs automatic navigation");
+        Check(main.Effects.AreaText.Text=="버프 목록 자동 감지","buff discovery label");
         main.Effects.DebuffPage.IsSelected=true;
         Snapshot(main,"fresh-debuffs");
-        Check(main.Effects.EffectCoach.Next is { IsVisible:true, Content:"다음  4/6" },"debuffs automatic navigation");
-        Check(main.Effects.AreaText.Text=="디버프 영역 미지정" && fresh.Alerts.Debuffs.Rules.Count(r=>r.Alert.Enabled)==8,
-            "debuff area missing label and optional rules off");
+        Check(!main.Effects.EffectCoach.IsVisible,"debuffs automatic navigation");
+        Check(main.Effects.AreaText.Text=="체력바 위 자동 감지" && fresh.Alerts.Debuffs.Rules.Count(r=>r.Alert.Enabled)==8,
+            "debuff discovery label and optional rules off");
         main.Effects.BoostPage.IsSelected=true;
         Snapshot(main,"fresh-tuairim");
-        Check(main.Effects.BoostCoach.Next is { IsVisible:true, Content:"다음  5/6" },"tuairim automatic navigation");
-        Check(!main.Alerts.Boss.Running && main.Effects.BoostRegion.Text=="투아림 영역 미지정","no scan when all regions are unset");
+        Check(!main.Effects.BoostCoach.IsVisible,"tuairim automatic navigation");
+        Check(main.Effects.BoostRegion.Text=="투아림 자동 감지" && main.Alerts.Boss.AutoEnabled,"ready to sample without manual areas");
         Click("OverlayTab");
         Snapshot(main,"empty");
         Check(main.OverlayCoach.IsVisible,"empty profile shows first overlay coach");

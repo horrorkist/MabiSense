@@ -45,9 +45,9 @@ public partial class BossPanel : UserControl
     internal bool Running {get; private set;}
     internal EffectPanel? Effects {get;set;}
     private bool PatternsEnabled=>settings!=null && settings.Dungeons.Any(d=>d.Enabled);
-    private bool WantHealth=>settings?.Health!=null && (PatternsEnabled || settings.Debuffs.Active && settings.DebuffArea!=null);
-    internal bool AutoEnabled=>PatternsEnabled || settings!=null &&
-        (settings.Party.Enabled || settings.ScanTuairim || (settings.Buffs.Active && settings.Buffs.Area!=null) || (settings.Debuffs.Active && settings.DebuffArea!=null && settings.Health!=null));
+    private bool WantHealth=>PatternsEnabled || settings?.Debuffs.Active==true;
+    internal bool AutoEnabled=>WantHealth || settings!=null &&
+        (settings.Party.Enabled || settings.ScanTuairim || settings.Buffs.Active);
     private bool captureHealth;
     internal void PlayBoost(AlertSound sound)=>audio.Boost.Play(sound,settings.Volume);
     internal void PlayParty(AlertSound sound)=>audio.Party.Play(sound,settings.Volume);
@@ -111,8 +111,8 @@ public partial class BossPanel : UserControl
             WindowTitle.ToolTip=target?.ToString();
             if(different) ShowReady();
         }
-        UpdateHealthCoach();
         TryMonitor();
+        ResetHp.IsEnabled=settings?.Health!=null || target!=null;
         Effects?.UpdateTarget();
         // Static loading screens may produce no new frames while the gap elapses.
         if(Running && reentry.Waiting(Environment.TickCount64)) Readout.Text=WaitingForEntry;
@@ -122,12 +122,12 @@ public partial class BossPanel : UserControl
     private void TryMonitor()
     {
         if(loading || !AutoEnabled || current!=null || GameTarget==null ||
-           (!WantHealth && !(settings.Buffs.Active && settings.Buffs.Area!=null) && !settings.ScanTuairim && !settings.Party.Enabled) || Environment.TickCount64<retryAfter) return;
+           Environment.TickCount64<retryAfter) return;
         Start(false);
     }
 
     private void ShowReady() => ClearReadout(GameTarget==null ? "오버레이에서 대상 창을 연결하세요." :
-        settings.Health==null ? "체력 영역 미지정" : "판독 테스트로 체력을 확인하세요.");
+        settings.Health==null ? "보스 체력바 자동 감지" : "판독 테스트로 체력을 확인하세요.");
 
     private void ChooseStage(object sender,SelectionChangedEventArgs e)
     {
@@ -191,25 +191,29 @@ public partial class BossPanel : UserControl
 
     private void UpdateAreas()
     {
-        UpdateHealthCoach();
         static string Describe(RectData area) => $"{area.X}, {area.Y}  ·  {area.Width} × {area.Height}";
-        PickHp.Content=settings.Health==null ? "체력 영역 지정" : "✓  체력 영역 변경";
+        HealthCoach.Update(settings,2,null);
+        ResetHp.Content=settings.Health==null ? "다시 탐색" : "자동 복원";
+        ResetHp.IsEnabled=settings.Health!=null || GameTarget!=null;
+        PickHp.Content=settings.Health==null ? "직접 지정" : "영역 변경";
         PickHp.ToolTip=settings.Health is {} hp ? "보스 체력  ·  "+Describe(hp.Area)+
             (hp.NameArea is {} name ? "\n보스 이름  ·  "+Describe(name) : "") :
             "보스 체력바 전체를 드래그하면 이름과 체력을 함께 찾습니다.";
     }
 
-    private const string PracticeHint="브리레흐 연습 모드에서 설정하는 걸 추천합니다.";
-    internal const string HealthHint="보스 이름과 체력이 보이게 체력바를 드래그하세요.\n"+PracticeHint;
+    internal const string HealthHint="보스 체력바가 보이면 이름과 체력을 자동으로 찾습니다.\n브리레흐 연습 모드에서 확인해 보세요.";
 
-    private void UpdateHealthCoach()
+    private void ResetHealth(object sender,RoutedEventArgs e)
     {
-        if(settings==null) return;
-        bool resized=settings.Health is {} hp && GameTarget is {} target &&
-            !NativeMethods.IsIconic(target.Handle) && NativeMethods.GetClientRect(target.Handle,out var size) &&
-            (hp.ClientWidth!=size.Width || hp.ClientHeight!=size.Height);
-        HealthCoach.Update(settings,2,settings.Health==null ? HealthHint :
-            resized ? "창 크기가 바뀌었어요. 체력바를 다시 지정하세요.\n"+PracticeHint : null);
+        Stop();
+        if(settings.Health!=null)
+        {
+            settings.Health=null;
+            changed();
+        }
+        UpdateAreas();
+        ShowReady();
+        TryMonitor();
     }
 
     private void PickArea(object sender,RoutedEventArgs e)
@@ -362,18 +366,12 @@ public partial class BossPanel : UserControl
     {
         if(current!=null) return;
         if(GameTarget is not Target target) { ClearReadout("오버레이에서 대상 창을 선택하세요."); return; }
+        if(!NativeMethods.GetClientRect(target.Handle,out var size) || size.Width<1 || size.Height<1) return;
         var hp=settings.Health;
-        if(once && hp==null) { ClearReadout("보스 체력 영역을 먼저 지정하세요.");return; }
-        if(!NativeMethods.GetClientRect(target.Handle,out var size)) return;
+        if(hp!=null && (hp.ClientWidth!=size.Width || hp.ClientHeight!=size.Height)) hp=null;
         var scan=once?null:new EffectScan(settings,size.Width,size.Height);
-        bool fits=hp!=null && hp.ClientWidth==size.Width && hp.ClientHeight==size.Height;
-        if(once && !fits) {ClearReadout("창 크기가 바뀌었습니다. 체력 영역을 다시 지정하세요.");return;}
-        captureHealth=once || WantHealth && fits;
-        if(!captureHealth && scan?.HasWork!=true)
-        {
-            ClearReadout("창 크기와 감지 영역을 확인하세요.");
-            return;
-        }
+        captureHealth=once || WantHealth;
+        if(!captureHealth && scan?.HasWork!=true) return;
         var capture=new BossCapture(target,hp?.Area??new(),size.Width,size.Height,hp?.NameArea)
             {Scan=scan,ReadHealth=captureHealth};
         using var request=new CancellationTokenSource();
@@ -385,13 +383,12 @@ public partial class BossPanel : UserControl
         lastSample=null;
         Fight.Interrupt();
         route=new();
-        // Tuairim can already be running before the first HP region is selected.
+        // Independent status monitors also run when all dungeons are muted.
         if(captureHealth)
         {
             ClearReadout("게임 창에서 숫자를 읽고 있습니다.");
             State.Text=once ? "테스트 중" : "체력 대기";
         }
-        else if(hp!=null && !fits) ClearReadout("체력 영역과 창 크기를 확인하세요.");
         else ShowReady();
         Effects?.UpdateTarget();
         try
@@ -400,6 +397,11 @@ public partial class BossPanel : UserControl
             {
                 if(current==request && !request.IsCancellationRequested && (reading.Image==null || capture.WindowReady()))
                 {
+                    if(!once && settings.Live!=reading.Regions)
+                    {
+                        settings.Live=reading.Regions;
+                        Effects?.UpdateTarget();
+                    }
                     if(captureHealth) Receive(reading,once,target);
                     if(!once && scan?.HasWork==true) Effects?.Receive(reading,target);
                 }
@@ -464,8 +466,9 @@ public partial class BossPanel : UserControl
         }
         if(reading.Image==null)
         {
-            // A minimized window is not evidence of leaving combat.
-            reentry.Interrupt();
+            // A sampled client without a bar is a gap. Minimization is not.
+            if(reading.Regions!=null) reentry.Observe(null,now);
+            else reentry.Interrupt();
             return;
         }
         if(reading.Percent is not decimal hp)
@@ -554,6 +557,7 @@ public partial class BossPanel : UserControl
     {
         current=null;
         Running=false;
+        settings.Live=null;
         ReadOnce.IsEnabled=true;
         Effects?.Pause();
     }

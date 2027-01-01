@@ -498,7 +498,7 @@ static class BossChecks
                 Keypress(Key.Enter);
                 if(picker.IsVisible) picker.Close();
             },System.Windows.Threading.DispatcherPriority.ContextIdle);
-            Require(panel.HealthCoach.IsVisible,"missing HP region shows coach");
+            Require(panel.Running && !panel.HealthCoach.IsVisible,"automatic search before manual HP selection");
             Click(panel.PickHp);
             Require(!panel.HealthCoach.IsVisible,"selecting HP region hides coach");
             Require(main.Rows.Items.Count==0,"region selection created an overlay");
