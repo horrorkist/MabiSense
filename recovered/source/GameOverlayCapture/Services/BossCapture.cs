@@ -235,14 +235,24 @@ internal static class BossOcr
 
     public static async Task<string?> ReadNameAsync(OcrEngine engine,BitmapSource image,CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         // Keep the full label width. Trimming alters Korean word segmentation.
         var mask=WhiteText(image,out _);
+        bool hasSuffix=false;
+        string? Identify(string text)
+        {
+            var name=BossPresets.Identify(text);
+            return hasSuffix && name==BossPresets.Muir ? null : name;
+        }
         if(mask!=null)
+        {
+            if(BossHudMuir.Read(mask,out hasSuffix) is string native) return native;
             foreach(double zoom in new[]{3.5,4})
-                if(BossPresets.Identify(await ReadAsync(engine,mask,token,zoom)) is string name)
+                if(Identify(await ReadAsync(engine,mask,token,zoom)) is string name)
                     return name;
+        }
         foreach(double zoom in new[]{3.5,3.0})
-            if(BossPresets.Identify(await ReadAsync(engine,image,token,zoom)) is string known)
+            if(Identify(await ReadAsync(engine,image,token,zoom)) is string known)
                 return known;
         return null;
     }

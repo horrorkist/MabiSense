@@ -94,7 +94,7 @@ internal sealed class EffectScan
     private readonly HashSet<EffectRule> framedBuffs=[];
     private readonly Dictionary<EffectRule,EffectRule[]> enlarged=[];
     private readonly Dictionary<EffectRule,(Int32Rect Icon,bool LeftEdge)> buffRows=[];
-    private readonly HudSearch buffSearch=new(1400),gaugeSearch=new(1600),partySearch=new(2000);
+    private readonly HudSearch buffSearch=new(1400,shrinkDelayMs:800),gaugeSearch=new(1600),partySearch=new(2000);
     private readonly bool scanGauge,scanParty,automaticStrip;
     private readonly RectData? fixedGauge,fixedParty;
     private RectData? gauge,partyArea;

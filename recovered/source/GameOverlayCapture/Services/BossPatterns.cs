@@ -28,6 +28,8 @@ internal sealed record BossStage(string Id, string Dungeon, string Stage, string
 
 internal static class BossPresets
 {
+    internal const string Muir="레넨의 미이르";
+    internal const string MuirRegret=Muir+" 회한";
     public static readonly BossStage[] Stages = Load();
     private static readonly ILookup<string,BossStage> ByName=Stages
         .SelectMany(stage=>stage.Boss.Split('→',StringSplitOptions.TrimEntries)
@@ -60,6 +62,13 @@ internal static class BossPresets
     public static string? Identify(string text)
     {
         string key=Compact(text);
+        // The fourth gate prints "레넨의 미이르 : 회한". Only allow the
+        // separator in this position and still require both suffix syllables.
+        if(key.Length==9 && key[6] is ':' or '：' or '∶' or '·')
+        {
+            string joined=key.Remove(6,1);
+            return JamoDistance(joined,Compact(MuirRegret))<=2 ? MuirRegret : null;
+        }
         // The substitution budget applies to the entire name, not each syllable.
         int best=Math.Min(2,key.Length/3)+1;
         string? match=null;

@@ -17,6 +17,26 @@ using GameOverlayCapture.Models;
 
 static class BossChecks
 {
+    internal static void MuirFrame(string path)
+    {
+        var bitmap=new FormatConvertedBitmap(new BitmapImage(new Uri(Path.GetFullPath(path))),PixelFormats.Bgr32,null,0);
+        int w=bitmap.PixelWidth,h=bitmap.PixelHeight;
+        var pixels=new byte[w*h*4];
+        bitmap.CopyPixels(pixels,w*4,0);
+        var capture=new BossCapture(new Target(0,0,"","","",""),new(),w,h);
+        var engine=BossOcr.CreateEngine();
+        var route=new BossRoute();
+        var settings=new AlertSettings();
+        Require(route.Resolve(BossPresets.Muir,settings)?.Id=="b3","third gate before transition");
+        for(int frame=0;frame<2;frame++)
+        {
+            var reading=capture.ReadFrameAsync(engine,pixels,w,new(0,0,w,h),default,frame*200).GetAwaiter().GetResult();
+            Require(reading.Percent==81.41m && reading.BossName==BossPresets.MuirRegret &&
+                route.Resolve(reading.BossName,settings,reading.Percent)?.Id=="b4","discover and track Muir Regret at 81.41%");
+        }
+        Console.WriteLine("PASS native Muir Regret discovery and tracking");
+    }
+
     internal static void WinterFrame(string path)
     {
         var bitmap=new FormatConvertedBitmap(new BitmapImage(new Uri(Path.GetFullPath(path))),PixelFormats.Bgr32,null,0);
@@ -167,6 +187,14 @@ static class BossChecks
             BossPresets.Identify("레넨의 미이르 회한")=="레넨의 미이르 회한" &&
             BossPresets.Identify("겨울의 찬탈자")=="겨울의 찬탈자" &&
             BossPresets.Identify("고목의 페다크")=="고목의 페타크","normalize whitespace and substitutions");
+        Require(BossPresets.Identify("레넨의 미이르 : 회한")==BossPresets.MuirRegret &&
+            BossPresets.Identify("레넨의미이르：회한")==BossPresets.MuirRegret &&
+            BossPresets.Identify("레넨의 미이르 · 회한")==BossPresets.MuirRegret &&
+            BossPresets.Identify("레넨의 미이르")==BossPresets.Muir &&
+            BossPresets.Identify("레넨의 미이르 :")==null &&
+            BossPresets.Identify("레넨의 미이르 : 회")==null &&
+            BossPresets.Identify("레넨의 미이르 : 분신")==null &&
+            BossPresets.Identify("레넨의 : 미이르 회한")==null,"only the fourth gate accepts a separator before the complete qualifier");
         Require(BossPresets.Identify("브론타너스")=="브론타나스" && BossPresets.Identify("브룬타너스")==null &&
             BossPresets.Identify("불완젼한 궁상")==dream && BossPresets.Identify("져을의 간탈자")==null &&
             BossPresets.Identify("레넨의 미이르 회") == null && BossPresets.Identify("겨울의 찬탈자들")==null,

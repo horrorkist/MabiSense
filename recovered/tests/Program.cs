@@ -104,9 +104,19 @@ static class Program
                 }
                 return 0;
             }
+            if(args is ["--muir-frame",var muirPath])
+            {
+                BossChecks.MuirFrame(muirPath);
+                return 0;
+            }
             if(args is ["--winter-frame",var winterPath])
             {
                 BossChecks.WinterFrame(winterPath);
+                return 0;
+            }
+            if(args is ["--party-frame",var partyPath])
+            {
+                PartyChecks.Reference(partyPath);
                 return 0;
             }
             if(args is ["--effect-frame",var path])

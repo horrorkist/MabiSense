@@ -103,10 +103,53 @@ internal static class EffectChecks
         Console.WriteLine("PASS boost 0–100% over light and dark backgrounds");
     }
 
+    private static void BlinkingBuffList()
+    {
+        const int stride=374;
+        var client=new Int32Rect(9,7,350,336);
+        var pixels=new byte[stride*350*4];
+        int At(int x,int y)=>((client.Y+y)*stride+client.X+x)*4;
+        var song=EffectCatalog.All.Single(e=>e.Id==192).Rule;
+        var march=EffectCatalog.All.Single(e=>e.Id==193).Rule;
+        var settings=new AlertSettings();
+        settings.Buffs.Enabled=true;
+        settings.Buffs.Rules=[march];
+        var scan=new EffectScan(settings,client.Width,client.Height);
+        var expected=new RectData(20,18,300,288);
+        RectData? Frame(int ms,int hidden=0,int count=11,bool divider=true)
+        {
+            Array.Fill(pixels,(byte)24);
+            if(divider)
+                for(int j=0;j<2;j++) Array.Fill(pixels,(byte)9,At(33,18+230+j),275*4);
+            for(int row=0;row<count;row++)
+            {
+                if((hidden&(1<<row))!=0) continue;
+                int y=18+13+row*24+(row>=9 && divider?10:0);
+                var icon=row==10?march:song;
+                for(int j=0;j<16;j++) Buffer.BlockCopy(icon.Pixels,j*64,pixels,At(33,y+j),64);
+            }
+            return scan.Locate(pixels,stride,client,null,ms,default).Buffs?.Box;
+        }
+        const int aroundDivider=(1<<7)|(1<<8)|(1<<9);
+        Check(Frame(0,aroundDivider)==null && Frame(200,aroundDivider)==expected,
+            "locate past blinking favourites and first unpinned row on a dim background");
+        Check(scan.Read(pixels,stride,client,new(null,"",null,"",0),default)
+            .Any(e=>e.Rule==march && e.Present==true),"unpinned buff remains readable during favourite blink");
+        Check(Frame(400)==expected && Frame(600,1<<8)==expected && Frame(800,1<<10)==expected &&
+            Frame(1000)==expected,"internal and trailing gaps keep the full buff panel");
+        Check(Frame(1200,0,10)==expected && Frame(1800,0,10)==expected &&
+            Frame(2000,0,10)==(expected with {Height=264}) && Frame(2200)==expected,
+            "sustained shrink is confirmed and growth is immediate");
+        Check(Frame(2400,0,0,false)==null,"do not keep a hidden panel during shrink delay");
+        Check(Frame(3800,1<<6,9,false)==null && Frame(4000,1<<6,9,false)==(expected with {Height=230}),
+            "a single group can blink without creating a divider");
+    }
+
     internal static void Logic()
     {
         BuffLabelChecks.Run();
         GaugeDigits();
+        BlinkingBuffList();
         var discovery=new HudSearch(1400);
         var anchor=new RectData(60,80,300,264);
         int searches=0;

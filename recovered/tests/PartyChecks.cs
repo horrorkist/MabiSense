@@ -122,6 +122,32 @@ internal static class PartyChecks
             {Row:3,MusicId:192,March:false}],"independent numbered rows at nonzero client offset");
         Check(PartyScan.Read(p,stride,client).Length==0 && PartyScan.Read(p,stride,client,area with {Width=150}).Length==0,
             "auto requires party title and clipped columns cannot look missing");
+        var normal=(byte[])p.Clone();
+        for(int y=4;y<70;y+=22)
+            for(int j=0;j<16;j++) Array.Clear(p,At(123,y+j),176*4);
+        for(int shade=0;shade<=12;shade++)
+        {
+            void Shaded(int x,int y,int id)
+            {
+                Stamp(x,y,id);
+                for(int j=2;j<2+shade;j++)
+                    for(int i=2;i<14;i++)
+                        for(int c=0;c<3;c++)
+                        {
+                            int at=At(x+i,y+j)+c;
+                            p[at]=(byte)(p[at]/2+18);
+                        }
+            }
+            Shaded(143,4,192);
+            Shaded(161,4,193);
+            Shaded(143,26,516);
+            Shaded(161,48,680);
+            var shifted=PartyScan.Read(p,stride,client,area);
+            Check(shifted is [{MusicId:192,March:true},{MusicId:null,March:false},{MusicId:680,March:false}] &&
+                (shade==12 || shifted.All(r=>r.DimIds.Length==0)),
+                $"ready check offset and shading across {shade} scanlines");
+        }
+        normal.CopyTo(p,0);
         void EmptyBar(int y)
         {
             for(int x=17;x<=118;x++)
@@ -156,6 +182,27 @@ internal static class PartyChecks
         int w=image.PixelWidth,h=image.PixelHeight;
         var pixels=new byte[w*h*4];
         image.CopyPixels(pixels,w*4,0);
+        bool missingSecond=path.EndsWith("_211503.png",StringComparison.OrdinalIgnoreCase);
+        if(missingSecond || path.EndsWith("_204248.png",StringComparison.OrdinalIgnoreCase))
+        {
+            var client=new Int32Rect(0,0,w,h);
+            var auto=PartyScan.Locate(pixels,w,client,null,default);
+            Check(auto!=null,"four-player party heading");
+            foreach(var area in new[]{auto,new RectData(5,168,280,90)})
+            {
+                var rows=PartyScan.Read(pixels,w,client,area,area==auto);
+                Check(rows.Length==4 && rows.All(r=>r.Life==PartyLife.Alive && r.DimIds.Length==0 &&
+                    r.IsSelf==(r.Row==(missingSecond?4:1)) &&
+                    (missingSecond && r.Row==2 ? r.MusicId==null && !r.March :
+                        r.MusicIds is [192] && r.March)),"ready checks, partial shade and row identities");
+                var tracker=new PartyTracker();
+                var options=new PartyBuffSettings{Enabled=true,IncludeSelf=true};
+                Check(Enumerable.Range(0,12).SelectMany(i=>tracker.Observe(rows,i*200)).Count()==0 &&
+                    (missingSecond ? tracker.Needs(options) is [{Row:2,Song:true,March:true}] :
+                        tracker.Needs(options).Length==0),"only the empty row appears in missing music");
+            }
+            return;
+        }
         bool music=path.EndsWith("_204842.png",StringComparison.OrdinalIgnoreCase);
         foreach(var area in new RectData?[]{null,new(5,168,280,60)})
         {

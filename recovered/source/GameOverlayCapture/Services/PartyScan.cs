@@ -176,10 +176,13 @@ internal static class PartyScan
             if(!Label(origin,y,out bool self,out ulong bits)) break;
             var active=new List<int>();
             var dim=new List<int>();
-            for(int x=origin+105,slot=0;slot<9 && x+16<=right;x+=18,slot++)
+            // A ready check inserts a 20px badge, not an 18px buff slot.
+            // Check both grids per row, including when the first song is absent.
+            for(int shift=0;shift<=20;shift+=20)
+            for(int x=origin+105+shift,slot=0;slot<9 && x+16<=right;x+=18,slot++)
             {
                 int id=Match(pixels,pitch,At(x,y),out bool faint);
-                if(id==0) continue;
+                if(id==0 || active.Contains(id)) continue;
                 active.Add(id);
                 if(faint) dim.Add(id);
             }
@@ -197,19 +200,27 @@ internal static class PartyScan
     private static int Match(byte[] pixels,int pitch,int index,out bool dim)
     {
         dim=false;
-        // The frame stays bright even when the interior is drawn at half intensity.
+        // The frame stays bright even when part of the icon is shaded.
         var frame=effects.Value[192].Rule.Pixels;
         for(int y=0;y<16;y+=5)
             for(int c=0;c<3;c++)
                 if(Math.Abs(pixels[index+y*pitch+c]-frame[y*64+c])>42) return 0;
+        double best=.95;
+        int winner=0;
         foreach(var (id,entry) in effects.Value)
         {
             var icon=entry.Rule.Pixels;
-            int dot=0,source=0,reference=0;
-            for(int y=1;y<=14;y++)
+            // The remaining-time shade moves down the 12x12 artwork one
+            // scanline at a time. Fit the brightness per line, so a boundary
+            // across the artwork does not change its identity or fake a blink.
+            double projected=0;
+            int source=0,totalDot=0,totalReference=0;
+            bool dark=true;
+            for(int y=2;y<=13;y++)
             {
-                int i=index+y*pitch+4,j=y*64+4;
-                for(int x=1;x<=14;x++,i+=4,j+=4)
+                int i=index+y*pitch+8,j=y*64+8;
+                int dot=0,reference=0;
+                for(int x=2;x<=13;x++,i+=4,j+=4)
                     for(int c=0;c<3;c++)
                     {
                         int a=pixels[i+c],b=icon[j+c];
@@ -217,11 +228,19 @@ internal static class PartyScan
                         source+=a*a;
                         reference+=b*b;
                     }
+                if(reference==0) continue;
+                projected+=(double)dot*dot/reference;
+                totalDot+=dot;
+                totalReference+=reference;
+                if(dot>=reference*.78) dark=false;
             }
-            if(dot<reference*.34 || dot>reference*1.16 || (double)dot*dot<.95*source*reference) continue;
-            dim=dot<reference*.78;
-            return id;
+            if(source==0 || totalDot<totalReference*.34 || totalDot>totalReference*1.16) continue;
+            double quality=projected/source;
+            if(quality<best) continue;
+            best=quality;
+            winner=id;
+            dim=dark;
         }
-        return 0;
+        return winner;
     }
 }
