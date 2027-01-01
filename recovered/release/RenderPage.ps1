@@ -21,19 +21,17 @@ $date=[DateTime]::UtcNow.AddHours(9).ToString('yyyy.MM.dd')
 $values=@{REPO=$url; ZIP=$asset; VERSION=$Version; BUILD=$Build; SIZE=$size; DATE=$date; HASH=$sha}
 $html=Get-Content -LiteralPath "$root/site/index.html" -Encoding UTF8 -Raw
 foreach($key in $values.Keys) { $html=$html.Replace("@$key@",$values[$key]) }
-if ($html -match '@[A-Z]+@' -or !$html.Contains($asset)) { throw 'Incomplete download page' }
+if ($html -match '@[A-Z]+@' -or !$html.Contains('href="'+$asset+'"') -or !$html.Contains($sha)) { throw 'Incomplete download page' }
 $utf8=[Text.UTF8Encoding]::new($false)
 [IO.File]::WriteAllText("$site/index.html",$html,$utf8)
 Copy-Item -LiteralPath "$root/recovered/source/assets/MabiSense.png" -Destination "$site/icon.png"
-Copy-Item -LiteralPath "$root/site/sky.svg" -Destination "$site/sky.svg"
-Copy-Item -LiteralPath "$root/site/compass.svg" -Destination "$site/compass.svg"
 $notes=@"
 **Windows x64 · $size MiB · $date**
 
 [$($file.Name)]($asset) · [SHA-256]($asset.sha256)
 
-ZIP 전체를 풀고 MabiSense.exe를 실행하세요. 기본 알람음 6종과 .NET 런타임이 포함되어 있습니다.
-업데이트할 때는 트레이에서 기존 앱을 종료한 뒤 새 폴더에 압축을 풀어 주세요.
+ZIP을 모두 풀고 MabiSense.exe를 실행하세요. 이후에는 실행할 때 자동으로 업데이트됩니다.
+v0.15.9 이하를 사용한다면 트레이에서 기존 앱을 종료한 뒤 한 번만 새 폴더에 압축을 풀어 주세요.
 
 [설치 안내](https://$($Repository.Replace('/','.github.io/'))/#start)
 "@
