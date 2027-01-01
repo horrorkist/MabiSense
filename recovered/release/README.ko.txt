@@ -47,7 +47,7 @@ Windows x64  |  마비노기 오버레이 및 전투 알림
 
 구성 요소와 출처
 • Notices 폴더에 음원과 게임 아이콘 출처, 음향 라이브러리와 .NET 라이선스 고지를 포함했습니다.
-• Microsoft.NETCore.App 및 Microsoft.WindowsDesktop.App 8.0.30
-• Microsoft.Windows.SDK.NET.Ref 10.0.22000.57
+• Microsoft.NETCore.App @RUNTIME@ 및 Microsoft.WindowsDesktop.App @DESKTOP@
+• Microsoft.Windows.SDK.NET.Ref @SDK@
   © Microsoft Corporation. All rights reserved.
   https://aka.ms/WinSDKLicenseURL

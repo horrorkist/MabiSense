@@ -23,20 +23,22 @@ Copy-Item -LiteralPath $exe.FullName -Destination $dist
 Copy-Item -LiteralPath "$root/recovered/source/THIRD-PARTY-NOTICES.txt" -Destination $notices
 $assets=Get-Content "$root/recovered/source/obj/project.assets.json" -Encoding UTF8 -Raw | ConvertFrom-Json
 $packages=$assets.packageFolders.PSObject.Properties.Name | Select-Object -First 1
-function Get-RuntimeDirectory([string]$package){
+function Get-PackageVersion([string]$package){
     $framework=$assets.project.frameworks.PSObject.Properties.Value | Select-Object -First 1
     $ref=$framework.downloadDependencies | Where-Object { $_.name -eq $package }
     if(!$ref){throw "No restored version for $package"}
-    $number=$ref.version.Split(',')[0].TrimStart('[')
-    Join-Path $packages "$package/$number"
+    $ref.version.Split(',')[0].TrimStart('[')
 }
-$runtime=Get-RuntimeDirectory 'Microsoft.NETCore.App.Runtime.win-x64'
-$desktop=Get-RuntimeDirectory 'Microsoft.WindowsDesktop.App.Runtime.win-x64'
+$runtimeVersion=Get-PackageVersion 'Microsoft.NETCore.App.Runtime.win-x64'
+$desktopVersion=Get-PackageVersion 'Microsoft.WindowsDesktop.App.Runtime.win-x64'
+$sdkVersion=Get-PackageVersion 'Microsoft.Windows.SDK.NET.Ref'
+$runtime=Join-Path $packages "Microsoft.NETCore.App.Runtime.win-x64/$runtimeVersion"
+$desktop=Join-Path $packages "Microsoft.WindowsDesktop.App.Runtime.win-x64/$desktopVersion"
 Copy-Item -LiteralPath "$runtime/LICENSE.TXT" -Destination "$notices/DOTNET-LICENSE.txt"
 Copy-Item -LiteralPath "$runtime/THIRD-PARTY-NOTICES.TXT" -Destination "$notices/DOTNET-THIRD-PARTY-NOTICES.txt"
 Copy-Item -LiteralPath "$desktop/LICENSE" -Destination "$notices/WINDOWSDESKTOP-LICENSE.txt"
 $guide=Get-Content -LiteralPath "$PSScriptRoot/README.ko.txt" -Encoding UTF8 -Raw
-$guide.Replace('@VERSION@',$version) | Set-Content -LiteralPath "$dist/README.txt" -Encoding UTF8
+$guide.Replace('@VERSION@',$version).Replace('@RUNTIME@',$runtimeVersion).Replace('@DESKTOP@',$desktopVersion).Replace('@SDK@',$sdkVersion) | Set-Content -LiteralPath "$dist/README.txt" -Encoding UTF8
 
 $catalog=Import-Csv "$root/DBM_Alerts/all-sounds.csv" -Encoding UTF8
 $audio=@('BigWigs/Alarm','BigWigs/Info','BigWigs/Long','BigWigs/Alert','NSRT/Debuff','NSRT/Charge')
