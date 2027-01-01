@@ -162,8 +162,15 @@ internal sealed class AlertChannels
     internal AlertPreview Debuff { get; } = new();
     private long buffReady, debuffReady;
 
-    internal AlertChannels(Action<Exception?> finished)
+    // Audio-only rules need a focus check even when no notice window is open.
+    private readonly HashSet<AlertPreview> live=[];
+    private readonly System.Windows.Threading.DispatcherTimer watch=new() {Interval=TimeSpan.FromMilliseconds(50)};
+    private readonly Func<bool> canPlay;
+
+    internal AlertChannels(Action<Exception?> finished,Func<bool> canPlay)
     {
+        this.canPlay=canPlay;
+        watch.Tick+=(_,_)=>CheckFocus();
         Combat.Finished+=finished;
         Boost.Finished+=finished;
         Party.Finished+=finished;
@@ -171,12 +178,37 @@ internal sealed class AlertChannels
         Debuff.Finished+=finished;
     }
 
+    private void CheckFocus()
+    {
+        live.RemoveWhere(channel=>channel.Playing==null);
+        if(live.Count>0 && !canPlay())
+        {
+            foreach(var channel in live) channel.Stop();
+            live.Clear();
+            buffReady=debuffReady=0;
+        }
+        if(live.Count==0) watch.Stop();
+    }
+
+    internal bool Play(AlertPreview channel,AlertSound sound,int volume,bool demo)
+    {
+        if(!demo && !canPlay()) return false;
+        channel.Play(sound,volume);
+        if(demo) live.Remove(channel);
+        else
+        {
+            live.Add(channel);
+            watch.Start();
+        }
+        return true;
+    }
+
     internal bool PlayEffect(AlertSound sound,int volume,bool debuff,bool demo)
     {
         ref long ready=ref (debuff ? ref debuffReady : ref buffReady);
         long now=Environment.TickCount64;
         if(!demo && now<ready) return false;
-        (debuff ? Debuff : Buff).Play(sound,volume);
+        if(!Play(debuff ? Debuff : Buff,sound,volume,demo)) return false;
         ready=now+250;
         return true;
     }

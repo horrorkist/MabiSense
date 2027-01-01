@@ -19,12 +19,13 @@ namespace GameOverlayCapture.Services;
 
 internal sealed record BossReading(BitmapSource? Image, string Raw, decimal? Percent, string Note, long Elapsed,
     string? BossName=null,BitmapSource? NameImage=null,long? SampledAt=null, EffectSample[]? Effects=null,int? TuairimPercent=null,
-    PartySample[]? Party=null,HudRegions? Regions=null);
+    PartySample[]? Party=null,HudRegions? Regions=null,bool Foreground=true);
 
 internal sealed record BossCapture(Target Target, RectData Hp, int Width, int Height, RectData? NameArea=null)
 {
     internal EffectScan? Scan {get;init;}
     internal bool ReadHealth {get;init;}=true;
+    internal Func<nint> ReadForeground {get;init;}=NativeMethods.GetForegroundWindow;
 
     public bool WindowReady()
     {
@@ -98,6 +99,7 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
             }
             var timer=Stopwatch.StartNew();
             Int32Rect client;
+            bool foreground=ReadForeground()==Target.Handle;
             using (var frame=LatestFrame())
             {
                 if (frame==null)
@@ -122,7 +124,7 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
             }
             var reading=await ReadHudAsync(engine,pixels,size.Width,client,since,token);
             token.ThrowIfCancellationRequested();
-            if (WindowReady()) await report(reading with {Elapsed=timer.ElapsedMilliseconds,SampledAt=since});
+            if (WindowReady()) await report(reading with {Elapsed=timer.ElapsedMilliseconds,SampledAt=since,Foreground=foreground});
             else if (once) throw new InvalidOperationException("게임 창을 복원하세요.");
             if (once) return;
             await Task.Delay(Math.Max(1,BossSampling.IntervalMs-(int)timer.ElapsedMilliseconds),token);

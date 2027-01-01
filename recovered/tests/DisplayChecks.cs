@@ -404,6 +404,8 @@ internal static class DisplayChecks
         try
         {
             var hwnd=new System.Windows.Interop.WindowInteropHelper(preview).Handle;
+            nint gameFocus=hwnd;
+            presenter.ReadForeground=()=>gameFocus;
             LiveRegions(hwnd,snapshot,pump);
             BossNotice[] Visible()=>Application.Current.Windows.OfType<BossNotice>().Where(w=>w.IsVisible).ToArray();
             presenter.PresentEffect(profile,hwnd,effect,false,false,sampledAt:1);
@@ -422,6 +424,19 @@ internal static class DisplayChecks
             presenter.Present(profile,hwnd,stage,pattern,false,100);
             presenter.Present(profile,hwnd,stage,stage.Events.First(),false,99);
             Check(Visible().Length==3 && Visible().Any(w=>w.Pattern.Text==pattern.Pattern),"separate combat slot rejects stale event");
+            gameFocus=0;
+            WaitUntil(()=>Visible().Length==0,pump,"focus loss discards active combat and buff notices");
+            presenter.Present(profile,hwnd,stage,pattern,false,101);
+            presenter.PresentEffect(profile,hwnd,second,true,false);
+            presenter.PresentParty(profile,hwnd,192,"2번",false,102);
+            presenter.PresentBoost(profile,hwnd,95,false);
+            Check(Visible().Length==0,"all live notices blocked in background");
+            presenter.PresentBoost(profile,hwnd,95,true);
+            Check(Visible().Length==1,"manual preview available in settings");
+            gameFocus=hwnd;
+            presenter.DismissEffects();
+            presenter.PresentBoost(profile,hwnd,96,false);
+            Check(Visible().Length==1 && Visible()[0].Hp.Text=="96%","no replay of discarded notices on return");
         }
         finally { presenter.Stop();preview.Close(); }
 

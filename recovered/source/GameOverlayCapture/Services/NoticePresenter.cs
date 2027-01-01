@@ -19,6 +19,12 @@ internal sealed partial class NoticePresenter
     private nint anchor;
     private GameProfile? profile;
 
+    // Alert visibility is independent of the optional capture-overlay setting.
+    // Read the current HWND directly: the overlay poll also accepts the settings window.
+    internal Func<nint> ReadForeground {get;set;}=NativeMethods.GetForegroundWindow;
+    internal bool IsForeground(nint hwnd)=>hwnd!=0 && ReadForeground()==hwnd &&
+        NativeMethods.IsWindowVisible(hwnd) && !NativeMethods.IsIconic(hwnd);
+
     internal NoticePresenter() => timer.Tick+=(_,_)=>Refresh();
 
     internal void Present(GameProfile game,nint hwnd,BossStage stage,BossPattern pattern,bool demo,
@@ -41,6 +47,7 @@ internal sealed partial class NoticePresenter
     private void Show(GameProfile game,nint hwnd,string lane,string key,bool demo,long? sampledAt,
         Func<NoticeStyle?,NoticeVisual> build)
     {
+        if(!demo && !IsForeground(hwnd)) return;
         if(profile!=game || anchor!=hwnd)
         {
             Stop();
@@ -68,7 +75,7 @@ internal sealed partial class NoticePresenter
         var visual=build(style);
         window.Prepare(visual);
         active.Add(new(lane,group,key,slot.Value,Environment.TickCount64+visual.StyleSettings.Duration,
-            window,visual.DesiredSize,priority,style==null));
+            window,visual.DesiredSize,priority,style==null,demo));
         timer.Start();
         Refresh();
     }
@@ -82,6 +89,17 @@ internal sealed partial class NoticePresenter
             Stop();
             return;
         }
+        bool foreground=IsForeground(anchor);
+        if(!foreground)
+        {
+            // Drop transient alerts permanently. Keep only current HUD state
+            // so missing icons and party rows can follow the next focus change.
+            for(int i=active.Count-1;i>=0;i--)
+                if(!active[i].Demo) Release(active[i]);
+            if(missingWindow?.IsVisible==true) missingWindow.Hide();
+            if(partyWindow?.IsVisible==true) partyWindow.Hide();
+            if(active.Count==0) return;
+        }
         double dpi=CoordinateService.Scale(anchor);
         var occupied=new List<RectData>();
         var display=profile.Display;
@@ -91,8 +109,8 @@ internal sealed partial class NoticePresenter
             occupied.Add(area.Box with {X=client.X+area.Box.X,Y=client.Y+area.Box.Y});
         }
         RectData? boss=DisplayGeometry.Boss(profile,client);
-        if(missingRules.Length>0) occupied.Add(PlaceMissing(profile,client,dpi));
-        if(partyCount>0) occupied.Add(PlaceParty(profile,client,dpi));
+        if(foreground && missingRules.Length>0) occupied.Add(PlaceMissing(profile,client,dpi));
+        if(foreground && partyCount>0) occupied.Add(PlaceParty(profile,client,dpi));
         if(display is {Items.Count:>0})
         {
             if(boss!=null) occupied.Add(boss);

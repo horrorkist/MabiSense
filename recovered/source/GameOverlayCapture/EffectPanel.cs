@@ -391,7 +391,7 @@ public partial class EffectPanel : UserControl
                 row?.Show(sample.Present==null ? sample.State : tracker.Present==sample.Present ?
                     sample.Present==true ? sample.Rule.When==EffectTiming.Expiry ? sample.TimeLabel : "적용 중" : "없음":"확인 중",sample.Score>0?$"유사도 {sample.Score}%":sample.State);
             }
-            if(fire)
+            if(fire && reading.Foreground && host.Notices.IsForeground(target.Handle))
             {
                 var rule=sample.Rule;
                 if(rule.When==EffectTiming.Both)

@@ -734,6 +734,7 @@ internal static class EffectChecks
         var library=new Library();
         library.Current.GamePath=target.Path;
         library.Current.Alerts.Volume=0;
+        library.HideInactive=false;
         store.Save(library);
         void Scene(string state,string name="고목의 페타크")=>process.StandardInput.WriteLine($"96%|{name}|{state}");
         void Wait(Func<bool> done,string label,int timeout=6000)
@@ -894,6 +895,17 @@ internal static class EffectChecks
             panel.UpdateTarget();
             Check(ActiveNotice("투아림 부스트") && Application.Current.Windows.OfType<BossNotice>()
                 .Any(n=>n.IsVisible && n.Hp.Text=="96%" && n.ActionText.Text.Contains("4%")),"live percent on boost preview");
+            foreground=0;
+            Wait(()=>!ActiveNotice("투아림 부스트"),"focus loss removes a boost notice");
+            long boostNow=Environment.TickCount64+3000;
+            void Gauge(int n,bool capturedInGame=true)=>panel.Receive(new(null,"",null,"",0,
+                SampledAt:boostNow+=200,Effects:[],TuairimPercent:n,Foreground:capturedInGame),target);
+            Gauge(20); Gauge(21); Gauge(22); Gauge(95); Gauge(96);
+            foreground=target.Handle;
+            Gauge(97);
+            Check(!ActiveNotice("투아림 부스트"),"background boost does not replay");
+            Gauge(20); Gauge(21); Gauge(22); Gauge(95,false); Gauge(96,false);
+            Check(!ActiveNotice("투아림 부스트"),"background frames finishing after return stay silent");
             Click(panel.BoostClear);
             Check(tabs.Boss.Running && profile.TuairimArea==null && !panel.BoostCoach.IsVisible &&
                 panel.BoostRegion.Text.Contains("자동 감지"),"clearing the gauge resumes discovery");
@@ -1028,8 +1040,8 @@ internal static class EffectChecks
             Wait(()=>Status("없음"),"new boss re-baseline");
             Check(!ActiveNotice("방어 약화"),"no false debuff removal on target change");
             Check(Missing(),"new boss baseline displays missing debuffs without firing loss");
-            foreground=0;
-            Wait(()=>!Missing(),"respect hide-inactive for persistent debuffs");
+            foreground=new System.Windows.Interop.WindowInteropHelper(main).Handle;
+            Wait(()=>!Missing(),"settings focus hides debuffs even when capture overlays stay visible");
             foreground=target.Handle;
             Wait(Missing,"restore missing strip on return to game");
             Scene("dark","브론타나스");

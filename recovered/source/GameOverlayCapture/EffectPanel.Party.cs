@@ -130,6 +130,7 @@ public partial class EffectPanel
         var alerts=partyTracker.Observe(reading.Party??[],now);
         if(!Editing) host.Notices.UpdateParty(host.DisplayProfile,target.Handle,partyTracker.Needs(options));
         if(party && IsVisible) RenderParty();
+        if(!reading.Foreground || !host.Notices.IsForeground(target.Handle)) return;
         foreach(var group in alerts.Where(a=>options.Watches(a.CatalogId) && (options.IncludeSelf || !a.IsSelf))
             .GroupBy(a=>a.CatalogId))
         {
@@ -158,7 +159,7 @@ public partial class EffectPanel
         try
         {
             stopPreview();
-            host.PlayParty(sound);
+            host.PlayParty(sound,demo);
             if(!demo) partySoundReady=now+350;
         }
         catch(Exception ex) {PartyFeedback.Text="알람음 재생 실패 · "+ex.Message;}

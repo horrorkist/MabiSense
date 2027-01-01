@@ -456,7 +456,8 @@ static class BossChecks
         lib.Current.GamePath=target.Path;
         lib.Current.Alerts.LegacyBoss=new(){Stage="b2"};
         svc.Save(lib);
-        var main=new MainWindow(dir,false){ShowInTaskbar=false,ShowActivated=false,WindowStartupLocation=WindowStartupLocation.Manual,Left=-3000,Top=0};
+        nint focus=target.Handle;
+        var main=new MainWindow(dir,false,()=>focus){ShowInTaskbar=false,ShowActivated=false,WindowStartupLocation=WindowStartupLocation.Manual,Left=-3000,Top=0};
         var panel=main.Alerts.Boss;
         void Click(Button b)
         {
@@ -566,7 +567,7 @@ static class BossChecks
             ((GameProfile)main.Profiles.SelectedItem).Alerts.Bri.Enabled=false;
             panel.RefreshRule();
             Require(!panel.Running,"disabling dungeon did not stop session");
-            var startup=new MainWindow(dir,false);
+            var startup=new MainWindow(dir,false,()=>focus);
             panel=startup.Alerts.Boss;
             try
             {
@@ -582,7 +583,7 @@ static class BossChecks
             svc.Save(new Library{Profiles=[active]});
             active.Alerts.Bri.Enabled=false;
             p.StandardInput.WriteLine("85%|고목의 페타크");
-            var follow=new MainWindow(dir,false);
+            var follow=new MainWindow(dir,false,()=>focus);
             try
             {
                 var tabs=follow.Alerts;
@@ -667,7 +668,14 @@ static class BossChecks
                 Require(live.Last.Text.Contains("왼쪽으로 이동") && live.Count.Text.Contains("4 /") &&
                     Application.Current.Windows.OfType<BossNotice>().Any(w=>w.IsVisible && w.ActionText.Text=="왼쪽으로 이동"),
                     "custom visual-only pattern");
+                live.Notices.DismissBoss();
+                focus=0;
                 Feed("겨울의 찬탈자",0);
+                Feed("겨울의 찬탈자",0);
+                focus=target.Handle;
+                Feed("겨울의 찬탈자",0);
+                Require(live.Count.Text.Contains("5 /") && !Application.Current.Windows.OfType<BossNotice>().Any(w=>w.IsVisible),
+                    "background threshold is consumed without replay on focus return");
                 Feed("불완전한 공상",100);
                 Feed("불완전한 공상",90);
                 Feed("불완전한 공상",89);

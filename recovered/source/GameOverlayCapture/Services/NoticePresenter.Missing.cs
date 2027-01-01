@@ -73,7 +73,6 @@ internal sealed class MissingWindow : HudWindow
 
 internal sealed partial class NoticePresenter
 {
-    internal Func<nint,bool> MissingVisible {get;set;}=_=>true;
     private MissingWindow? missingWindow;
     private EffectRule[] missingRules=[];
     private LayoutItem? missingLayout;
@@ -108,8 +107,7 @@ internal sealed partial class NoticePresenter
             item=item with {Place=NoticeLayout.Fallback};
         var bounds=MissingWindow.Bounds(item,missingRules.Length,client,
             DisplayGeometry.Target(item.Place.Target,game,client,dpi),dpi);
-        if(MissingVisible(anchor)) missingWindow!.Place(bounds);
-        else if(missingWindow!.IsVisible) missingWindow.Hide();
+        missingWindow!.Place(bounds);
         return bounds;
     }
 

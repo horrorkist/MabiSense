@@ -129,8 +129,7 @@ internal sealed partial class NoticePresenter
         if(item.Place.Target=="boss" && DisplayGeometry.Boss(game,client)==null)
             item=item with {Place=NoticeLayout.Fallback};
         var bounds=PartyWindow.Bounds(item,partyCount,client,DisplayGeometry.Target(item.Place.Target,game,client,dpi),dpi);
-        if(MissingVisible(anchor)) partyWindow!.Place(bounds);
-        else if(partyWindow!.IsVisible) partyWindow.Hide();
+        partyWindow!.Place(bounds);
         return bounds;
     }
 

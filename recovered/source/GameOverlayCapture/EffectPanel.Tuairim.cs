@@ -153,7 +153,7 @@ public partial class EffectPanel
         };
         if(boost && IsVisible) BoostReading.Text=boostState;
         if(boostTracker.Observe(value,settings.TuairimThreshold,reading.SampledAt??Environment.TickCount64)
-            && value is int percent)
+            && value is int percent && reading.Foreground && host.Notices.IsForeground(target.Handle))
             NotifyBoost(target.Handle,percent,false);
     }
 
@@ -175,7 +175,7 @@ public partial class EffectPanel
             var sound=sounds.Find(s=>s.Id.Equals(id,StringComparison.OrdinalIgnoreCase));
             if(sound==null) { BoostFeedback.Text+="  ·  알람음 파일 없음";return; }
             stopPreview();
-            host.PlayBoost(sound);
+            host.PlayBoost(sound,demo);
         }
         catch(Exception ex) { BoostFeedback.Text="알람음 재생 실패 · "+ex.Message; }
     }

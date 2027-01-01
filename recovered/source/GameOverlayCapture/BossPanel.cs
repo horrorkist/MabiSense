@@ -49,8 +49,8 @@ public partial class BossPanel : UserControl
     internal bool AutoEnabled=>WantHealth || settings!=null &&
         (settings.Party.Enabled || settings.ScanTuairim || settings.Buffs.Active);
     private bool captureHealth;
-    internal void PlayBoost(AlertSound sound)=>audio.Boost.Play(sound,settings.Volume);
-    internal void PlayParty(AlertSound sound)=>audio.Party.Play(sound,settings.Volume);
+    internal void PlayBoost(AlertSound sound,bool demo)=>audio.Play(audio.Boost,sound,settings.Volume,demo);
+    internal void PlayParty(AlertSound sound,bool demo)=>audio.Play(audio.Party,sound,settings.Volume,demo);
     internal bool PlayEffect(AlertSound sound,bool debuff,bool demo)
     {
         if(!audio.PlayEffect(sound,settings.Volume,debuff,demo)) return false;
@@ -70,7 +70,8 @@ public partial class BossPanel : UserControl
     public BossPanel()
     {
         InitializeComponent();
-        audio=new(error=>{ if(error!=null) Last.Text="알람음 재생 실패 · "+error.Message; });
+        audio=new(error=>{ if(error!=null) Last.Text="알람음 재생 실패 · "+error.Message; },
+            ()=>GameTarget is {} target && Notices.IsForeground(target.Handle));
     }
 
     internal void Initialize(string folder,Action dirty,Func<Target,BossAreaFinder,HealthRegion?> selectArea,Action stop)
@@ -373,7 +374,7 @@ public partial class BossPanel : UserControl
         captureHealth=once || WantHealth;
         if(!captureHealth && scan?.HasWork!=true) return;
         var capture=new BossCapture(target,hp?.Area??new(),size.Width,size.Height,hp?.NameArea)
-            {Scan=scan,ReadHealth=captureHealth};
+            {Scan=scan,ReadHealth=captureHealth,ReadForeground=Notices.ReadForeground};
         using var request=new CancellationTokenSource();
         current=request;
         Running=!once;
@@ -521,7 +522,9 @@ public partial class BossPanel : UserControl
             return;
         }
         if(Stage==active) UpdateRows(pattern);
-        Notify(active,pattern,target.Handle,false,reading.SampledAt,reading.BossName);
+        // Consume background crossings without queueing them for the return to the game.
+        if(reading.Foreground && Notices.IsForeground(target.Handle))
+            Notify(active,pattern,target.Handle,false,reading.SampledAt,reading.BossName);
     }
 
     private void TestPattern(object sender,RoutedEventArgs e)
@@ -548,7 +551,7 @@ public partial class BossPanel : UserControl
             var selected=options.SoundId(stage.Alert(settings));
             var sound=SoundCatalog.FindCombat(selected,catalog.Scan());
             if(sound==null) { Last.Text+="  ·  음원 없음"; return; }
-            audio.Combat.Play(sound,settings.Volume);
+            audio.Play(audio.Combat,sound,settings.Volume,demo);
         }
         catch(Exception ex) { Last.Text+="  ·  소리 오류 "+ex.Message; }
     }

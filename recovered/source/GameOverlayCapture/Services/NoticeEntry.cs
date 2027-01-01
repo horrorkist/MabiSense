@@ -8,7 +8,7 @@ namespace GameOverlayCapture.Services;
 
 // Live windows and editor samples use the same eviction and reflow rules.
 internal sealed record NoticeEntry<T>(string Lane,string Group,string Key,int Slot,long Until,T Window,Size Size,
-    int Priority,bool LegacyCard)
+    int Priority,bool LegacyCard,bool Demo=false)
 {
     internal static int? Reserve(List<NoticeEntry<T>> active,DisplaySettings? display,string lane,string group,
         string key,int priority,Action<NoticeEntry<T>> release)

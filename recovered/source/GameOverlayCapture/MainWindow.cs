@@ -76,7 +76,7 @@ public partial class MainWindow : Window
         Alerts.SoundsChanged += Effects.SetSounds;
         Activated += (_,_) => { if (Alerts.IsVisible || Effects.IsVisible) Alerts.RefreshSounds(onlyIfChanged:true); };
         manager = new(library,foregroundProvider);
-        Alerts.Boss.Notices.MissingVisible=hwnd=>!library.HideInactive || manager.Targets.IsActive(hwnd);
+        Alerts.Boss.Notices.ReadForeground=manager.Targets.ReadForeground;
         manager.Targets.Changed += RefreshCombatTarget;
         Alerts.Boss.SelectWindow.Click += ChooseGame;
         Effects.SelectWindow.Click += ChooseGame;

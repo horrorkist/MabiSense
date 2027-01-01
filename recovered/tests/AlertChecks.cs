@@ -24,10 +24,11 @@ static class AlertChecks
             writer.Write(new byte[176400],0,176400);
         var sound=new AlertSound("test/channels","Silent","Test",path);
         Exception? failure=null;
-        var channels=new AlertChannels(error=>failure??=error);
+        bool inGame=true;
+        var channels=new AlertChannels(error=>failure??=error,()=>inGame);
         try
         {
-            channels.Combat.Play(sound,50);
+            channels.Play(channels.Combat,sound,50,false);
             Require(channels.PlayEffect(sound,50,false,false) && channels.PlayEffect(sound,50,true,false),
                 "combat does not suppress immediate buff and debuff audio");
             Require(!channels.PlayEffect(sound,50,true,false) && !channels.PlayEffect(sound,50,false,false),
@@ -38,10 +39,23 @@ static class AlertChecks
                 channels.Debuff.Playing==sound.Id,"three concurrent wave outputs");
             channels.Combat.Stop();
             Require(channels.Buff.Playing!=null && channels.Debuff.Playing!=null,"combat dismissal preserves effect audio");
-            channels.Combat.Play(sound,30);
+            channels.Play(channels.Combat,sound,30,false);
             channels.StopEffects();
             Require(channels.Combat.Playing!=null && channels.Buff.Playing==null && channels.Debuff.Playing==null &&
                 channels.PlayEffect(sound,30,false,false),"reset only effect audio and cooldowns");
+            channels.Play(channels.Party,sound,30,false);
+            channels.Play(channels.Boost,sound,30,false);
+            channels.Play(channels.Debuff,sound,30,true);
+            inGame=false;
+            long deadline=Environment.TickCount64+800;
+            while(channels.Combat.Playing!=null && Environment.TickCount64<deadline)
+            {System.Threading.Thread.Sleep(15);pump();}
+            Require(channels.Combat.Playing==null && channels.Buff.Playing==null &&
+                channels.Boost.Playing==null && channels.Party.Playing==null && channels.Debuff.Playing!=null,
+                "loss of game focus stops live audio while leaving a manual preview alone");
+            Require(!channels.Play(channels.Combat,sound,50,false) && !channels.PlayEffect(sound,30,false,false),
+                "background cannot start new live audio");
+            Console.WriteLine("PASS foreground-only live sound with manual preview");
             Console.WriteLine("PASS independent combat, buff and debuff playback using three silent WAV outputs");
         }
         finally {channels.Combat.Stop();channels.StopEffects();}
