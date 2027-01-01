@@ -484,7 +484,7 @@ public partial class BossPanel : UserControl
         }
         bool returned=reentry.Waiting(now);
         bool restart=reentry.Observe(hp,now);
-        var active=reading.BossName is string name ? route.Resolve(name,settings,hp,restart) : Stage;
+        var active=reading.BossName is string name ? route.Resolve(name,settings,hp,restart,returned) : Stage;
         if(active==null) { Fight.Interrupt(); Readout.Text="등록되지 않은 보스  ·  알람 대기"; return; }
         bool switched=reading.BossName!=null && previous!=active;
         if(switched || returned)
@@ -492,7 +492,8 @@ public partial class BossPanel : UserControl
             DismissNotice();
             if(reading.BossName!=null) Follow(active);
         }
-        if(restart || (switched && previous!=null && hp==100))
+        bool enteredWinter=previous?.Id=="g-w1" && active.Id=="g-w2";
+        if(restart || enteredWinter || (switched && previous!=null && hp==100))
         {
             Fight.Reset(active.Id);
             if(Stage==active)

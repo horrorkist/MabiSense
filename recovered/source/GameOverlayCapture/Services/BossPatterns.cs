@@ -38,6 +38,9 @@ internal static class BossPresets
     public static string? Identify(string text)
     {
         string key=string.Concat(text.Where(c=>!char.IsWhiteSpace(c)));
+        // Korean Windows OCR on the native label consistently reads 울 as 을.
+        // Restrict this correction to observed whole labels.
+        if(key is "겨을의찬탈자" or "져을의찬탈자") key="겨울의찬탈자";
         return ByName.FirstOrDefault(group=>group.Key.Replace(" ","")==key)?.Key;
     }
 
@@ -70,7 +73,7 @@ internal sealed class BossRoute
         }
     }
 
-    public BossStage? Resolve(string name,AlertSettings settings,decimal? hp=null,bool restart=false)
+    public BossStage? Resolve(string name,AlertSettings settings,decimal? hp=null,bool restart=false,bool returned=false)
     {
         var matches=BossPresets.ForName(name);
         var first=matches.FirstOrDefault();
@@ -78,8 +81,13 @@ internal sealed class BossRoute
         string preferred=first.Alert(settings).Boss.Stage;
         if(name=="불완전한 공상")
         {
-            // Both phases start with the same name. The intermission can span a capture gap.
-            if(Current?.Id=="g-w1" && lastHp==0 && hp==100) preferred="g-w2";
+            // Both bars start with the same name. Either endpoint can fall
+            // between frames. Crossing 90% alone is not evidence of a new bar.
+            if(Current?.Id=="g-w1" && lastHp is decimal before && hp is decimal after &&
+                (before==0 && after>0 ||
+                 before<=10 && after>=60 ||
+                 (returned || restart) && before<=Current.Events[0].TriggerHp && after>=before+5))
+                preferred="g-w2";
             else if(!restart && lastName==name && Current!=null) preferred=Current.Id;
             else if(hp==100 || lastName=="겨울의 찬탈자") preferred="g-w1";
         }
@@ -149,6 +157,7 @@ internal sealed class Encounter
         decimal previous = lows.GetValueOrDefault(stage.Id,101m);
         if (confirmed >= previous) return null;
         lows[stage.Id] = confirmed;
+        if(confirmed==0) return null;
         return stage.Events.LastOrDefault(p => p.TriggerHp < previous && p.TriggerHp >= confirmed &&
             (settings==null || settings.Pattern(stage,p).Enabled));
     }

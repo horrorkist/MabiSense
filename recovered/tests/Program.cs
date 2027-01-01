@@ -84,6 +84,31 @@ static class Program
                 DisplayChecks.Run(dir,Snapshot,Pump);
                 return 0;
             }
+            if(args is ["--release-sounds",var release])
+            {
+                var sounds=new SoundCatalog(Path.Combine(release,"Sounds"),Path.Combine(release,"DBM_Alerts")).Scan();
+                foreach(string id in new[]{SoundCatalog.CombatId,SoundCatalog.BuffId,SoundCatalog.DebuffId,
+                    SoundCatalog.TuairimId,"library/AddOns/BigWigs/Alert.ogg","library/AddOns/NSRT/Charge.ogg"})
+                {
+                    var sound=sounds.Single(s=>s.Id==id);
+                    var signal=AlertPreview.Open(sound,out var reader);
+                    using(reader)
+                    {
+                        var buffer=new float[4096];
+                        int read;
+                        bool audible=false;
+                        while((read=signal.Read(buffer,0,buffer.Length))>0)
+                            audible|=buffer.Take(read).Any(x=>Math.Abs(x)>.001f);
+                        Check(audible,"packaged audio "+id);
+                    }
+                }
+                return 0;
+            }
+            if(args is ["--winter-frame",var winterPath])
+            {
+                BossChecks.WinterFrame(winterPath);
+                return 0;
+            }
             if(args is ["--effect-frame",var path])
             {
                 EffectChecks.Logic();

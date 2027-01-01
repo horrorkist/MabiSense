@@ -17,6 +17,20 @@ using GameOverlayCapture.Models;
 
 static class BossChecks
 {
+    internal static void WinterFrame(string path)
+    {
+        var bitmap=new FormatConvertedBitmap(new BitmapImage(new Uri(Path.GetFullPath(path))),PixelFormats.Bgr32,null,0);
+        int w=bitmap.PixelWidth,h=bitmap.PixelHeight;
+        Require(w==3818 && h==1998,"expected native Glenn reference size");
+        var pixels=new byte[w*h*4];
+        bitmap.CopyPixels(pixels,w*4,0);
+        var capture=new BossCapture(new Target(0,0,"","","",""),new(2064,1809,102,31),w,h,new(1649,1809,260,31));
+        var reading=capture.ReadFrameAsync(BossOcr.CreateEngine(),pixels,w,new(0,0,w,h),default).GetAwaiter().GetResult();
+        Require(reading.Percent==0 && reading.BossName=="겨울의 찬탈자" &&
+            new BossRoute().Resolve(reading.BossName,new(),reading.Percent)?.Id=="g-w2","winter reference name, HP and route");
+        Console.WriteLine($"PASS {reading.BossName} {reading.Raw} -> g-w2");
+    }
+
     internal static BitmapSource TextImage(string text)
     {
         var v=new DrawingVisual();
@@ -128,6 +142,23 @@ static class BossChecks
         Require(route.Resolve(dream,alarms,100,true)==middle,"fresh Glenn attempt");
         route.Choose(winter);
         Require(route.Resolve(dream,alarms,75)==winter,"manual phase correction");
+        Require(BossPresets.Identify("겨을의 찬탈자")=="겨울의 찬탈자" &&
+            BossPresets.Identify("져 을의찬탈자")=="겨울의 찬탈자" &&
+            BossPresets.Identify("다른 찬탈자")==null && BossPresets.Identify("겨울의 찬")==null,"exact Winter OCR variants only");
+        foreach(var (oldHp,newHp,returned) in new[]{(0m,97.5m,false),(3m,100m,false),(6m,79m,false),(31m,97m,true)})
+        {
+            var phase=new BossRoute();
+            Require(phase.Resolve(dream,alarms,100)==middle && phase.Resolve(dream,alarms,90)==middle &&
+                phase.Resolve(dream,alarms,oldHp)==middle && phase.Resolve(dream,alarms,newHp,false,returned)==winter &&
+                phase.Resolve(dream,alarms,newHp-1)==winter,"missed bar endpoints still enter main fight");
+        }
+        var paused=new BossRoute();
+        Require(paused.Resolve(dream,alarms,100)==middle && paused.Resolve(dream,alarms,89)==middle &&
+            paused.Resolve(dream,alarms,79,false,true)==middle,"a hidden bar without a refill must not advance Glenn");
+        var defeated=new Encounter();
+        Require(defeated.Observe(winter,0,200)==null && defeated.Observe(winter,0,400)==null,
+            "defeated boss must not emit a late pattern");
+        Console.WriteLine("PASS Glenn partial bar resets, exact Winter OCR variants and silent defeat");
         var oldGlenn=new AlertSettings{LegacyBoss=new(){Stage="g-w1"}};
         oldGlenn.Normalize();
         Require(oldGlenn.Glenn.Boss.Stage=="g-w1" && oldGlenn.SelectedDungeon=="글렌 베르나","migrate Glenn");
@@ -591,6 +622,24 @@ static class BossChecks
                 Require(live.Last.Text.Contains("왼쪽으로 이동") && live.Count.Text.Contains("4 /") &&
                     Application.Current.Windows.OfType<BossNotice>().Any(w=>w.IsVisible && w.ActionText.Text=="왼쪽으로 이동"),
                     "custom visual-only pattern");
+                Feed("겨울의 찬탈자",0);
+                Feed("불완전한 공상",100);
+                Feed("불완전한 공상",90);
+                Feed("불완전한 공상",89);
+                Require(live.DetectedStage?.Id=="g-w1","next attempt starts on the middle bar");
+                Feed("불완전한 공상",31);
+                Feed("불완전한 공상",30);
+                for(int i=0;i<18;i++)
+                    live.Receive(new(marker,"",null,"",1,SampledAt:sampleTime+=BossSampling.IntervalMs),false,target);
+                Feed("불완전한 공상",96);
+                Require(live.DetectedStage==winter && live.Count.Text.Contains("0 /"),
+                    "new bar after a cutscene clears old winter triggers without seeing 0 or 100");
+                Feed("불완전한 공상",70);
+                Feed("불완전한 공상",69);
+                Require(live.Last.Text.Contains("칼·창 연계"),"winter threshold fires in the following attempt");
+                Feed("겨울의 찬탈자",30);
+                Feed("겨울의 찬탈자",29);
+                Require(live.Last.Text.Contains("왼쪽으로 이동"),"winter custom alert rearmed after missed endpoints");
                 tabs.Dungeons.SelectedIndex=1;
                 tabs.DisableCurrent();
                 Require(!profile.Glenn.Enabled && profile.Bri.Enabled && live.Running,"tray mutes detected dungeon only");
