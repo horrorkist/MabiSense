@@ -86,8 +86,15 @@ public partial class MainWindow : Window
         Effects.Volume.SetBinding(Slider.ValueProperty,new System.Windows.Data.Binding(nameof(Slider.Value))
             { Source=Alerts.Volume, Mode=System.Windows.Data.BindingMode.TwoWay });
         Alerts.SoundsChanged += Effects.SetSounds;
-        Activated += (_,_) => { if (Alerts.IsVisible || Effects.IsVisible) Alerts.RefreshSounds(onlyIfChanged:true); };
+        Alerts.SoundsChanged += sounds=>
+        {
+            var id=SkillSound.SelectedValue;
+            SkillSound.ItemsSource=sounds;
+            SkillSound.SelectedValue=id??"tone/2";
+        };
+        Activated += (_,_) => Alerts.RefreshSounds(onlyIfChanged:true);
         manager = new(library,foregroundProvider);
+        Alerts.Boss.ShowSkills=manager.ShowSkills;
         Alerts.Boss.Notices.ReadForeground=manager.Targets.ReadForeground;
         manager.Targets.Changed += RefreshCombatTarget;
         Alerts.Boss.SelectWindow.Click += ChooseGame;
@@ -99,7 +106,7 @@ public partial class MainWindow : Window
             Targets.Focus();
             Targets.IsDropDownOpen = true;
         }
-        manager.Changed += () => { UpdateRows(); MarkDirty(); };
+        manager.Changed += () => { UpdateRows(); MarkDirty(); RefreshCombatTarget(); };
         manager.StatusChanged += (item,status) =>
         {
             foreach (var row in rows.Where(r => r.Root == item)) row.Refresh();
@@ -112,6 +119,7 @@ public partial class MainWindow : Window
         AutoUpdate.IsChecked = AutoUpdateEnabled = store.AutoUpdateEnabled;
         Storage.ToolTip = "저장 시 이전 버전을 백업합니다. 가져온 설정은 새 프로필로 추가됩니다.\n"+store.FileName;
         UpdateProfiles();
+        if(SkillSound.ItemsSource==null) Alerts.RefreshSounds();
         RefreshTargets(this,new());
         UpdateRows();
         Feedback.Text = store.Notice ?? "준비됨";
@@ -311,6 +319,8 @@ public partial class MainWindow : Window
             }
             else if (selected!=null) Targets.SelectedItem = null;
         }
+        Alerts.Boss.SetSkills(target!=null && TargetWindowService.IsMabinogi(target)
+            ? SkillSlot.Select(Active,target) : []);
         if (Alerts.Boss.GameTarget!=target || Alerts.IsVisible || Effects.IsVisible || Alerts.Boss.AutoEnabled)
             Alerts.Boss.SetTarget(target);
     }
@@ -554,10 +564,21 @@ public partial class MainWindow : Window
         PassEdit.IsChecked = item.ClickThrough;
         PassEdit.Visibility = manager.Root(item) == item ? Visibility.Visible : Visibility.Collapsed;
         GroupFields.Visibility = item.IsGroup ? Visibility.Visible : Visibility.Collapsed;
+        SkillOptions.Visibility = !item.IsGroup && SkillSlot.Supported(item.SourceRect) ? Visibility.Visible : Visibility.Collapsed;
+        SkillBorder.IsChecked=item.ReadyBorder;
+        SkillAudio.IsChecked=item.ReadySound!=null;
+        SkillSound.SelectedValue=item.ReadySound??"tone/2";
+        SkillSound.ToolTip=SkillSound.SelectedItem==null && item.ReadySound!=null ? "파일 없음 · "+item.ReadySound : null;
         Relink.Visibility = manager.Root(item) == item && item.Source != null ? Visibility.Visible : Visibility.Collapsed;
         Columns.Text = item.Columns.ToString();
         SizeInput.Text = item.CellSize.ToString();
         Gap.Text = item.Gap.ToString();
+    }
+
+    private void PreviewSkill(object sender,RoutedEventArgs e)
+    {
+        if(SkillSound.SelectedItem is AlertSound sound) Alerts.Play(sound);
+        else Feedback.Text="완료음을 선택하세요.";
     }
 
     private void Edit(object sender,RoutedEventArgs e)
@@ -584,6 +605,13 @@ public partial class MainWindow : Window
             if (CoordinateService.Bounds(trial) is { Width: > 32768 } or { Height: > 32768 })
             { Feedback.Text = "그룹 크기를 줄이세요."; return; }
             item.Columns = columns; item.CellSize = size; item.Gap = gap;
+        }
+        if(SkillOptions.Visibility==Visibility.Visible)
+        {
+            if(SkillAudio.IsChecked==true && SkillSound.SelectedItem==null)
+            { Feedback.Text="스킬 완료음을 선택하세요."; return; }
+            item.ReadySound=SkillAudio.IsChecked==true ? (string)SkillSound.SelectedValue : null;
+            item.ReadyBorder=SkillBorder.IsChecked==true;
         }
         item.ClickThrough = PassEdit.IsChecked == true;
         item.Label = name;

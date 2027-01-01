@@ -15,7 +15,8 @@ public sealed class LayerRow(Layer item, OverlayManager manager) : INotifyProper
     public string Status => manager.Status(item);
     public string Lock => Root.Locked ? "잠금" : "편집";
     public string Detail => item.IsGroup ? $"그룹  ·  {item.Members.Count}개  ·  {item.Columns}열  ·  {item.CellSize}px"
-        : $"{item.SourceRect.Width} × {item.SourceRect.Height}   ·   {item.TargetWindowTitle}";
+        : $"{item.SourceRect.Width} × {item.SourceRect.Height}   ·   {item.TargetWindowTitle}"
+            +(item.ReadySound!=null ? "   ·   완료음" : "")+(item.ReadyBorder ? "   ·   준비 강조" : "");
     public event PropertyChangedEventHandler? PropertyChanged;
     public void Refresh() => PropertyChanged?.Invoke(this,new(null));
 }

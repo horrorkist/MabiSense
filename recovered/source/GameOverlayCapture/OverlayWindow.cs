@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using GameOverlayCapture.Models;
@@ -51,7 +53,34 @@ public partial class OverlayWindow : Window
         };
         Closed += (_,_) => thumbnails.Dispose();
         DpiChanged += (_,_) => Dispatcher.InvokeAsync(() => { if (!moving && !disposing) Apply(); });
-        SizeChanged += (_,_) => { if (target != 0 && !disposing) rendered = thumbnails.Render(Layer,target); };
+        SizeChanged += (_,_) => { if (target != 0 && !disposing) RefreshSkills(); };
+    }
+
+    internal void RefreshSkills()
+    {
+        if(disposing || !IsVisible) return;
+        Highlights.Children.Clear();
+        rendered=thumbnails.Render(Layer,target);
+        if(!rendered || !Layer.Tiles.Any(t=>t.Highlighted)) return;
+        var cells=CaptureLayout.Tiles(Layer);
+        double scale=CoordinateService.Scale(hwnd);
+        foreach(var (tile,cell) in Layer.Tiles.Zip(cells))
+        {
+            double w=Layer.IsGroup ? cell.Width : DisplayBounds.Width;
+            double h=Layer.IsGroup ? cell.Height : DisplayBounds.Height;
+            int edge=ThumbnailService.Rim(tile,(int)w,(int)h);
+            if(edge==0) continue;
+            var gold=new LinearGradientBrush { StartPoint=new(0,0),EndPoint=new(1,1) };
+            gold.GradientStops.Add(new(Colors.LemonChiffon,0));
+            gold.GradientStops.Add(new(Colors.Orange,.34));
+            gold.GradientStops.Add(new(Colors.LightYellow,.58));
+            gold.GradientStops.Add(new(Colors.Gold,1));
+            var rim=new Border { Width=w/scale,Height=h/scale,BorderBrush=gold,BorderThickness=new((edge+.5)/scale),
+                Opacity=tile.Opacity*(Layer.IsGroup ? Layer.Opacity : 1) };
+            Canvas.SetLeft(rim,cell.X/scale);
+            Canvas.SetTop(rim,cell.Y/scale);
+            Highlights.Children.Add(rim);
+        }
     }
 
     internal void Position(RectData bounds, bool refresh)
@@ -95,7 +124,7 @@ public partial class OverlayWindow : Window
             return hidden ? "숨김" : state.Status;
         }
         if (!IsVisible) { Show(); Apply(); }
-        if (!rendered) rendered = thumbnails.Render(Layer,target);
+        if (!rendered) RefreshSkills();
         if (!rendered && IsVisible) Hide();
         return rendered ? state.Status : "캡처 재시도";
     }

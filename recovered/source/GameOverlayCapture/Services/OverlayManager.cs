@@ -29,6 +29,22 @@ public sealed class OverlayManager : IDisposable
     }
 
     public Layer Root(Layer item) => Profile.Layers.FirstOrDefault(g => g.Members.Contains(item)) ?? item;
+    internal void ShowSkills(SkillState[] states)
+    {
+        foreach(var (root,window) in windows)
+        {
+            bool changed=false;
+            foreach(var tile in root.Tiles)
+            {
+                bool highlight=tile.ReadyBorder && !root.Hidden && !tile.Hidden &&
+                    Array.Exists(states,s=>s.Tile==tile && s.Ready);
+                if(tile.Highlighted==highlight) continue;
+                tile.Highlighted=highlight;
+                changed=true;
+            }
+            if(changed) window.RefreshSkills();
+        }
+    }
     public string Status(Layer item) => item.Hidden ? "숨김" : statuses.GetValueOrDefault(Root(item),"대기");
 
     public void Sync(bool dirty = true)

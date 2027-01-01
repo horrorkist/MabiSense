@@ -226,7 +226,7 @@ public partial class AlertPanel : UserControl
         if (Current != null && Find(Current.Rule.Sound) is AlertSound sound) Play(sound);
     }
     private void PlayRow(object sender, RoutedEventArgs e) => Play((AlertSound)((Button)sender).DataContext);
-    private void Play(AlertSound sound)
+    internal void Play(AlertSound sound)
     {
         try
         {

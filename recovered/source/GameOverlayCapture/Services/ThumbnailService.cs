@@ -11,6 +11,8 @@ public sealed class ThumbnailService(nint destination) : IDisposable
     private readonly Dictionary<string,nint> handles = new();
     private nint target;
     public int Registered => handles.Count;
+    internal static int Rim(Layer tile,int width,int height) =>
+        tile.Highlighted && tile.ReadyBorder && !tile.Hidden ? Math.Clamp(Math.Min(width,height)/16,2,5) : 0;
 
     public bool Render(Layer layer, nint source)
     {
@@ -29,12 +31,14 @@ public sealed class ThumbnailService(nint destination) : IDisposable
                 handles.Add(item.Id,handle);
             }
             var s = item.SourceRect;
-            var d = cells[i];
+            var d = layer.IsGroup ? cells[i] : new RectData(0,0,client.Width,client.Height);
+            // DWM composites the thumbnail above WPF. Leave a rim visible underneath.
+            int edge=Rim(item,d.Width,d.Height);
             DWM_THUMBNAIL_PROPERTIES props = new()
             {
                 dwFlags = DwmThumbnailFlags.All,
                 rcSource = new RECT(s.X,s.Y,s.X+s.Width,s.Y+s.Height),
-                rcDestination = layer.IsGroup ? new RECT(d.X,d.Y,d.X+d.Width,d.Y+d.Height) : client,
+                rcDestination = new RECT(d.X+edge,d.Y+edge,d.X+d.Width-edge,d.Y+d.Height-edge),
                 fVisible = !item.Hidden,
                 fSourceClientAreaOnly = true,
                 opacity = (byte)Math.Round(255 * item.Opacity * (layer.IsGroup ? layer.Opacity : 1))

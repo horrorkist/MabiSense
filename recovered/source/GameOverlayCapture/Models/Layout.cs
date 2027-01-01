@@ -96,6 +96,11 @@ public sealed class Layer
     public bool Hidden { get; set; }
     public bool TopMost { get; set; } = true;
     public bool ClickThrough { get; set; } = true;
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReadySound { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ReadyBorder { get; set; }
+    [JsonIgnore] internal bool Highlighted { get; set; }
     public double Opacity { get; set; } = 1;
     public RectData WindowRect { get; set; } = new(100,100,120,120);
     public RectData SourceRect { get; set; } = new(0,0,120,120);

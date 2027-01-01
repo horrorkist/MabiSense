@@ -47,7 +47,39 @@ public partial class BossPanel : UserControl
     private bool PatternsEnabled=>settings!=null && settings.Dungeons.Any(d=>d.Enabled);
     private bool WantHealth=>PatternsEnabled || settings?.Debuffs.Active==true;
     internal bool AutoEnabled=>WantHealth || settings!=null &&
-        (settings.Party.Enabled || settings.ScanTuairim || settings.Buffs.Active);
+        (settings.Party.Enabled || settings.ScanTuairim || settings.Buffs.Active || slots.Length!=0);
+    private volatile SkillSlot[] slots=[];
+    internal Action<SkillState[]>? ShowSkills;
+
+    internal void SetSkills(SkillSlot[] next)
+    {
+        if(slots.SequenceEqual(next)) return;
+        slots=next;
+        ShowSkills?.Invoke([]);
+        audio.Skill.Stop();
+        if(Running && !AutoEnabled) Stop();
+    }
+
+    private void ReceiveSkills(SkillFrame? frame,Target target)
+    {
+        if(slots.Length==0) return;
+        if(frame==null || !ReferenceEquals(slots,frame.Slots) || !Notices.IsForeground(target.Handle))
+        {
+            ShowSkills?.Invoke([]);
+            return;
+        }
+        ShowSkills?.Invoke(frame.States);
+        if(settings.Volume==0) return;
+        foreach(var state in frame.States)
+        {
+            if(!state.Completed || state.Tile.ReadySound is not string id) continue;
+            var sound=sounds.Find(s=>s.Id.Equals(id,StringComparison.OrdinalIgnoreCase));
+            if(sound==null) continue;
+            try { audio.Play(audio.Skill,sound,settings.Volume,false); }
+            catch(Exception ex) { Last.Text="스킬 완료음 재생 실패 · "+ex.Message; }
+            break; // Multiple skills completing on one frame share one cue.
+        }
+    }
     private bool captureHealth;
     internal void PlayBoost(AlertSound sound,bool demo)=>audio.Play(audio.Boost,sound,settings.Volume,demo);
     internal void PlayParty(AlertSound sound,bool demo)=>audio.Play(audio.Party,sound,settings.Volume,demo);
@@ -371,9 +403,9 @@ public partial class BossPanel : UserControl
         if(hp!=null && (hp.ClientWidth!=size.Width || hp.ClientHeight!=size.Height)) hp=null;
         var scan=once?null:new EffectScan(settings,size.Width,size.Height);
         captureHealth=once || WantHealth;
-        if(!captureHealth && scan?.HasWork!=true) return;
+        if(!captureHealth && scan?.HasWork!=true && slots.Length==0) return;
         var capture=new BossCapture(target,hp?.Area??new(),size.Width,size.Height,hp?.NameArea)
-            {Scan=scan,ReadHealth=captureHealth,ReadForeground=Notices.ReadForeground};
+            {Scan=scan,ReadHealth=captureHealth,ReadForeground=Notices.ReadForeground,Slots=once?null:()=>slots};
         using var request=new CancellationTokenSource();
         current=request;
         Running=!once;
@@ -403,6 +435,7 @@ public partial class BossPanel : UserControl
                         Effects?.UpdateTarget();
                     }
                     if(captureHealth) Receive(reading,once,target);
+                    if(!once) ReceiveSkills(reading.Skills,target);
                     if(!once && scan?.HasWork==true) Effects?.Receive(reading,target);
                 }
             }).Task,once,request.Token));
@@ -557,6 +590,8 @@ public partial class BossPanel : UserControl
 
     private void Finish()
     {
+        ShowSkills?.Invoke([]);
+        audio.Skill.Stop();
         current=null;
         Running=false;
         settings.Live=null;
