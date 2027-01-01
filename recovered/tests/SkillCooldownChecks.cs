@@ -122,6 +122,9 @@ internal static class SkillCooldownChecks
         var client=new Int32Rect(3,2,52,50);
         var ready=Frame(42);
         var cooling=Frame(42,"2");
+        Check(SkillCooldown.HasCountdown(cooling,59,new(16,14,24,24)) &&
+            !SkillCooldown.HasCountdown(ready,59,new(16,14,24,24)),
+            "a tightly cropped slot preserves native centre text");
         long clock=0;
         SkillFrame? Read(byte[] input,bool foreground=true)=>
             scan.Read(slots,input,59,client,clock+=200,foreground);

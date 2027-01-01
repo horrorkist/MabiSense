@@ -24,11 +24,14 @@ internal static class SkillCooldown
         [0x1e,0x33,0x21,0x61,0x61,0x73,0x3e,0x30,0x10,0x08,0x04]
     ];
 
+    internal static bool Supported(int w,int h)=>w is >=24 and <=192 && h is >=24 and <=192 &&
+        Math.Abs(w-h)<=Math.Min(w,h)/4;
+
     internal static bool HasCountdown(byte[] pixels,int stride,Int32Rect area)
     {
         int size=Math.Min(area.Width,area.Height);
         // A manually cropped border changes the box but not the font size.
-        return size>=26 && Match(pixels,stride,area,42) ||
+        return Match(pixels,stride,area,42) ||
             size!=42 && Match(pixels,stride,area,size);
     }
 
@@ -39,10 +42,11 @@ internal static class SkillCooldown
         for(int y=0;y<ink.Length;y++)
         {
             uint white=0,black=0;
-            int row=(top+(27+2*y)*size/84)*stride+left;
+            int row=(top+(27+2*y)*size/84)*stride;
             for(int x=0;x<26;x++)
             {
-                int i=4*(row+(17+2*x)*size/84);
+                int sx=Math.Clamp(left+(17+2*x)*size/84,area.X,area.X+area.Width-1);
+                int i=4*(row+sx);
                 int b=pixels[i],g=pixels[i+1],r=pixels[i+2];
                 int high=Math.Max(r,Math.Max(g,b)),low=Math.Min(r,Math.Min(g,b));
                 if(low>=128 && high-low<=36) white|=1u<<x;
@@ -112,7 +116,7 @@ internal sealed class SkillCooldownTracker
     {
         if(last is long prior && now<=prior) return false;
         int w=area.Width,h=area.Height;
-        if(stride<=0 || w is <24 or >192 || h is <24 or >192 || Math.Abs(w-h)>Math.Min(w,h)/4 ||
+        if(stride<=0 || !SkillCooldown.Supported(w,h) ||
             area.X<0 || area.Y<0 || area.X>stride-w || area.Y>pixels.Length/4/stride-h)
         {
             Reset();

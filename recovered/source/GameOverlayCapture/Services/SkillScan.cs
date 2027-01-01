@@ -8,8 +8,7 @@ namespace GameOverlayCapture.Services;
 // Snapshot layer geometry on the UI thread. The capture worker never reads mutable layers.
 internal sealed record SkillSlot(Layer Tile,RectData Area)
 {
-    internal static bool Supported(RectData r)=>r.Width is >=24 and <=192 && r.Height is >=24 and <=192
-        && Math.Abs(r.Width-r.Height)<=Math.Min(r.Width,r.Height)/4;
+    internal static bool Supported(RectData r)=>SkillCooldown.Supported(r.Width,r.Height);
 
     internal static SkillSlot[] Select(GameProfile profile,Target target) =>
         profile.Layers.Where(root=>!root.Hidden && root.Source?.Handle==target.Handle && root.Source.Pid==target.Pid)

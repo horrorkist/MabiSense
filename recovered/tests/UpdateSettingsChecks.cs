@@ -91,6 +91,26 @@ internal static class UpdateSettingsChecks
                     "cancellation clears ready action");
             }
             finally { second.Close(); }
+
+            var skill=new GameOverlayCapture.Models.Layer {Label="Skill",SourceRect=new(5,7,42,42)};
+            var group=new GameOverlayCapture.Models.Layer {IsGroup=true,Members=[skill]};
+            store.Save(new() {AutoSave=true,Profiles=[new() {Layers=[group]}]});
+            var editor=Open();
+            try
+            {
+                editor.Rows.SelectedIndex=0;
+                Check(editor.SkillOptions.Visibility==Visibility.Collapsed,"groups have no shared cooldown");
+                editor.Rows.SelectedIndex=1;
+                Check(editor.SkillOptions.Visibility==Visibility.Visible && editor.SkillAudio.IsChecked==false &&
+                    editor.SkillBorder.IsChecked==false && editor.SkillSound.Items.Count>=3,"skill options are opt-in per tile");
+                editor.SkillAudio.IsChecked=true;
+                editor.SkillSound.SelectedValue="tone/3";
+                editor.SkillBorder.IsChecked=true;
+                editor.EditButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(editor.PrepareForUpdate() && store.Load().Current.Layers[0].Members[0] is
+                    {ReadySound:"tone/3",ReadyBorder:true,Highlighted:false},"skill preferences survive save, transient readiness does not");
+            }
+            finally { editor.Close(); }
         }
         finally { directory.Delete(recursive:true); }
     }
