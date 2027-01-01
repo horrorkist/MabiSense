@@ -12,6 +12,7 @@ namespace GameOverlayCapture.Services;
 internal readonly record struct EffectSample(EffectRule Rule,bool Boss,string? Identity,bool? Present,int Score,string State,
     int? Seconds=null,bool MinutesOnly=false)
 {
+    internal bool UncertainRow { get; init; }
     internal string TimeLabel=>Seconds is not int n ? "시간 대기" :
         MinutesOnly ? $"{n/60}분" : n>=60 ? $"{n/60}분 {n%60}초" : $"{n}초";
 }
@@ -46,6 +47,8 @@ internal sealed class EffectTracker
         return true;
     }
     private long? last;
+    private long? lastIcon;
+    private const int BlinkWindowMs=1400;
     internal bool? Present=>confirmed;
 
     internal bool Observe(EffectSample sample,long now)
@@ -53,10 +56,22 @@ internal sealed class EffectTracker
         if(last is long t && now<=t) return false;
         bool gap=last is long prior && now-prior>BossSampling.MaxGapMs;
         bool changed=sample.Identity!=null && sample.Identity!=identity;
+        bool blinking=!sample.Boss && sample.Rule.BlinksOnGain;
+        // Bridge a brief hole in an otherwise visible list. Losing the panel,
+        // changing targets or skipping captures still invalidates the baseline.
+        bool recent=blinking && !gap && sample.Identity==identity &&
+            lastIcon is long seen && now-seen<=BlinkWindowMs;
+        if(recent && sample.UncertainRow)
+        {
+            last=now;
+            streak=0;
+            return false;
+        }
         if(sample.Present==null || identity!=sample.Identity || gap)
         {
             streak=0;
             confirmed=null;
+            lastIcon=null;
             previousSeconds=null;
             if(changed)
             {
@@ -73,8 +88,20 @@ internal sealed class EffectTracker
         streak=found ? Math.Max(0,streak)+1 : Math.Min(0,streak)-1;
         var before=confirmed;
         bool transition=streak is 2 or -3;
+        if(blinking)
+        {
+            // Two sightings can straddle a dark phase. Require sustained
+            // absence before rearming, and ignore a final flash at 0–1 s.
+            if(found)
+            {
+                transition=recent;
+                lastIcon=now;
+            }
+            else transition=streak<=-3 && !recent;
+        }
         if(transition) confirmed=found;
         if(sample.Rule.When==EffectTiming.Expiry) return ObserveTime(sample);
+        if(blinking && found && sample.Seconds<=1) return false;
         return transition && before.HasValue && before!=found &&
             (sample.Rule.When==EffectTiming.Both || (sample.Rule.When==EffectTiming.Gain)==found);
     }
@@ -93,6 +120,7 @@ internal sealed class EffectScan
     private readonly BuffLabelReader? labels;
     private readonly HashSet<EffectRule> framedBuffs=[];
     private readonly Dictionary<EffectRule,EffectRule[]> enlarged=[];
+    private readonly Dictionary<EffectRule,EffectRule> dimmed=[];
     private readonly Dictionary<EffectRule,(Int32Rect Icon,bool LeftEdge)> buffRows=[];
     private readonly HudSearch buffSearch=new(1400,shrinkDelayMs:800),gaugeSearch=new(1600),partySearch=new(2000);
     private readonly bool scanGauge,scanParty,automaticStrip;
@@ -118,6 +146,8 @@ internal sealed class EffectScan
             bands.Add(band);
             foreach(var rule in rules.Where(r=>r.Width==16 && r.Height==16))
             {
+                if(!boss && rule.BlinksOnGain && !labels!.Required(rule))
+                    dimmed[rule]=rule with { Pixels=rule.Pixels.Select(b=>(byte)(b/2)).ToArray() };
                 if(!boss && (rule.When==EffectTiming.Expiry || labels!.Required(rule)) && HasFrame(rule.Pixels,0)) framedBuffs.Add(rule);
                 if(boss && (band.Area==null || band.Area.Box.Height<=80))
                     enlarged[rule]=[Scale(rule,24,false),Scale(rule,24,true),Scale(rule,32,false),Scale(rule,32,true)];
@@ -225,6 +255,24 @@ internal sealed class EffectScan
                     }
                 }
                 bool? found=score>=PresentScore ? true : score<=74 ? false : null;
+                EffectTime time=default;
+                if(found!=true && dimmed.TryGetValue(rule,out var dim))
+                {
+                    // Inactive favourites also use half brightness. Only a
+                    // countdown on this exact row can corroborate a dim icon.
+                    int faint=Match(area,dim,pixels,stride,client,token,out var slot);
+                    if(faint>=94)
+                    {
+                        var clock=EffectTime.Read(pixels,stride,client,area,slot,false);
+                        if(clock.Seconds is >=0 and <=30)
+                        {
+                            found=true;
+                            score=faint;
+                            position=slot;
+                            time=clock;
+                        }
+                    }
+                }
                 if(found==true && candidates!=null)
                 {
                     var match=await labels!.SelectAsync(rule,candidates,pixels,stride,client,area,token).ConfigureAwait(false);
@@ -246,7 +294,7 @@ internal sealed class EffectScan
                     {
                         if(CoveredRow(row.Icon,row.LeftEdge,area,pixels,stride,client))
                         {
-                            results.Add(new(rule,false,identity,null,score,"목록 가림"));
+                            results.Add(new(rule,false,identity,null,score,"목록 가림"){UncertainRow=true});
                             continue;
                         }
                         buffRows.Remove(rule);
@@ -254,9 +302,10 @@ internal sealed class EffectScan
                 }
                 if(checkMatch && score>=92 && Inspect(new(position.X,position.Y,position.Width,position.Height),
                     pixels,stride,client).Detail) visible=true;
-                var time=found==true && rule.When==EffectTiming.Expiry
-                    ? EffectTime.Read(pixels,stride,client,area,position,band.Boss) : default;
-                results.Add(new(rule,band.Boss,identity,found,score,found==null?"유사 아이콘":"확인 중",time.Seconds,time.MinutesOnly));
+                if(found==true && time.Seconds==null && (rule.When==EffectTiming.Expiry || !band.Boss && rule.BlinksOnGain))
+                    time=EffectTime.Read(pixels,stride,client,area,position,band.Boss);
+                results.Add(new(rule,band.Boss,identity,found,score,found==null?"유사 아이콘":"확인 중",time.Seconds,time.MinutesOnly)
+                    {UncertainRow=found==null});
             }
             if(checkMatch && !visible)
                 for(int i=start;i<results.Count;i++)

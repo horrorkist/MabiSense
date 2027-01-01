@@ -44,6 +44,8 @@ public sealed record EffectRule(string Name,int Width,int Height,byte[] Pixels,
         }
     }
     [JsonIgnore] public EffectTiming When => Timing ?? (OnGain ? EffectTiming.Gain : EffectTiming.Loss);
+    // Charge Immunity starts already blinking, even on the first application.
+    internal bool BlinksOnGain => CatalogId==1215 && When!=EffectTiming.Expiry;
     [JsonIgnore] public string Condition => When switch
     {
         EffectTiming.Gain=>"적용 시", EffectTiming.Both=>"적용·해제 시", EffectTiming.Expiry=>"만료 30초 전", _=>"해제 시"

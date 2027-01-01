@@ -145,8 +145,72 @@ internal static class EffectChecks
             "a single group can blink without creating a divider");
     }
 
+    internal static void ChargeImmunity()
+    {
+        var gain=EffectCatalog.All.Single(e=>e.Id==1215).Rule with { Timing=EffectTiming.Gain };
+        var tracker=new EffectTracker();
+        long now=0;
+        bool Step(bool? present,int? seconds=null,bool row=false,int delta=200)=>
+            tracker.Observe(new(gain,false,"self",present,present==true?100:0,"",seconds){UncertainRow=row},now+=delta);
+        void Absent(int count)
+        {
+            for(int i=0;i<count;i++)
+                if(Step(false)) throw new Exception("Gain alert on loss");
+        }
+        Absent(4);
+        Check(!Step(true,14) && !Step(false) && !Step(null,row:true) && !Step(false) && Step(true,13),
+            "charge immunity gain across missing and obscured samples");
+        for(int i=12;i>=1;i--)
+        {
+            Absent(4);
+            if(tracker.Present!=true || Step(true,i)) throw new Exception("Blink rearmed charge immunity");
+        }
+        Check(!Step(true,0) && !Step(true,0),"no repeated gain at expiry");
+        Absent(10);
+        Check(tracker.Present==false && !Step(true,12) && Step(true,12),"rearm only after real loss");
+        Absent(10);
+        Check(!Step(true,1) && !Step(true,0),"late flash cannot trigger a gain");
+        Absent(10);
+        Check(!Step(true,15) && !Step(null) && !Step(true,14) && !Step(true,14),
+            "hidden list invalidates partial evidence");
+        Absent(10);
+        Check(!Step(true,13) && !Step(true,12,delta:900) && !Step(true,12),"capture gap invalidates partial evidence");
+
+        // Exercise the real icon and the timer reader with a padded capture.
+        const int stride=376;
+        var client=new Int32Rect(6,5,360,180);
+        var pixels=new byte[stride*200*4];
+        int At(int x,int y)=>((client.Y+y)*stride+client.X+x)*4;
+        var settings=new AlertSettings();
+        settings.Buffs.Enabled=true;
+        settings.Buffs.Area=new(new(20,20,300,96),client.Width,client.Height);
+        settings.Buffs.Rules=[gain];
+        var scan=new EffectScan(settings,client.Width,client.Height);
+        EffectSample Frame(bool dim,int timerY=0)
+        {
+            Array.Fill(pixels,(byte)180);
+            for(int y=20;y<116;y++) Array.Fill(pixels,(byte)40,At(20,y),300*4);
+            for(int y=0;y<16;y++) for(int x=0;x<64;x++)
+                pixels[At(33,38+y)+x]=(byte)(gain.Pixels[64*y+x]/(dim?2:1));
+            if(timerY!=0) RedTime((x,y)=>pixels[At(284+x,timerY+y)+2]=255,false,shortBuff:true);
+            return scan.Read(pixels,stride,client,new(null,"",null,"",0),default).Single();
+        }
+        var idle=Frame(true);
+        var adjacent=Frame(true,66);
+        var dimmed=Frame(true,42);
+        var bright=Frame(false,42);
+        Check(idle.Present==false && adjacent.Present==false &&
+            dimmed is {Present:true,Seconds:20} && bright is {Present:true,Seconds:20},
+            $"charge immunity requires same-row timer when dim ({idle.Present},{adjacent.Present},{dimmed.Present}/{dimmed.Seconds},{bright.Present}/{bright.Seconds})");
+        tracker=new();
+        Check(!tracker.Observe(idle,0) && !tracker.Observe(idle,200) && !tracker.Observe(idle,400) &&
+            !tracker.Observe(dimmed,600) && tracker.Observe(bright,800) && !tracker.Observe(dimmed,1000),
+            "charge immunity fires once at onset when the first sample is dim");
+    }
+
     internal static void Logic()
     {
+        ChargeImmunity();
         BuffLabelChecks.Run();
         GaugeDigits();
         BlinkingBuffList();
@@ -566,14 +630,15 @@ internal static class EffectChecks
         Check(!Shield(null)&&!Shield(null)&&!Shield(null),"dark inventory over the middle row is not a toggle");
     }
 
-    private static void RedTime(Action<int,int> put,bool boss)
+    private static void RedTime(Action<int,int> put,bool boss,bool shortBuff=false)
     {
         string[] digits=["####...###..","...##.#...#.","...##.#...#.","...#..#...#.",".###..#...#.","...##.#...#.","...##.#...#.","...##.#...#.","####...###.."];
+        string[] two=[".###.","#...#","....#","....#","...#.","..#..",".#...","#....","#####"];
         string[] unit=boss ? ["....","....","....",".###","#...","###.","...#","...#","###."] :
             ["...##....",".........",".######..",".....#...","...###...","###...##.","....#....","....#....","#########"];
         for(int y=0;y<9;y++)
         {
-            string line=digits[y]+unit[y];
+            string line=(shortBuff ? two[y]+digits[y][5..] : digits[y])+unit[y];
             for(int x=0;x<line.Length;x++) if(line[x]=='#') put(x,y-(x>=12 && !boss ? 1 : 0));
         }
     }
