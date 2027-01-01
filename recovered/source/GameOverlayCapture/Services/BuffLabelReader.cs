@@ -16,7 +16,8 @@ namespace GameOverlayCapture.Services;
 // the name from which rules happen to be enabled in the current profile.
 internal sealed class BuffLabelReader
 {
-    private readonly Dictionary<EffectRule,string[]> alternatives=[];
+    private sealed record Candidates(string[] Labels,string[] Keys);
+    private readonly Dictionary<EffectRule,Candidates> alternatives=[];
     private readonly Dictionary<string,(string Text,long Until)> cache=[];
     private readonly Lazy<OcrEngine?> engine=new(()=>OcrEngine.TryCreateFromLanguage(new Language("ko-KR")));
     private readonly Func<BitmapSource,double,CancellationToken,Task<string>>? recognize;
@@ -28,9 +29,9 @@ internal sealed class BuffLabelReader
         var known=EffectCatalog.All.Where(e=>!e.Boss).Select(e=>e.Rule).Concat(group.Rules).ToArray();
         foreach(var rule in group.SelectedRules.Where(r=>r.Alert.Enabled))
         {
-            var names=known.Where(other=>EffectScan.SameIcon(rule,other))
-                .Select(Key).Distinct().ToArray();
-            if(names.Length>1) alternatives[rule]=names;
+            var labels=known.Where(other=>EffectScan.SameIcon(rule,other))
+                .Select(EffectCatalog.GameName).DistinctBy(Compact).ToArray();
+            if(labels.Length>1) alternatives[rule]=new(labels,labels.Select(Compact).ToArray());
         }
     }
 
@@ -68,8 +69,10 @@ internal sealed class BuffLabelReader
         for(int x=0;x<width;x++)
         {
             int bits=0,at=((client.Y+top)*stride+client.X+left+x)*4;
+            // Split vertical stems in 마 and 나 are only 163–181 even
+            // when the rest of the name is white. Disabled rows stay below 128.
             for(int y=0;y<16;y++,at+=4)
-                if(p[at]>=185 && p[at+1]>=185 && p[at+2]>=185) bits|=1<<y;
+                if(p[at]>=150 && p[at+1]>=150 && p[at+2]>=150) bits|=1<<y;
             mask[x]=(char)bits;
             if(bits!=0)
             {
@@ -82,11 +85,14 @@ internal sealed class BuffLabelReader
         return first<0 || last-first<7 || last>=width-1 ? null : new string(mask[first..(last+1)]);
     }
 
-    private async Task<string?> ReadAsync(string columns,string[] names,CancellationToken token)
+    private async Task<string?> ReadAsync(string columns,Candidates names,CancellationToken token)
     {
         long now=Environment.TickCount64;
+        if(BuffGlyphs.Identify(columns,names.Labels) is {} native)
+            return Compact(native);
         if(cache.TryGetValue(columns,out var entry) && entry.Until>now)
-            return Identify(entry.Text,names);
+            return Identify(entry.Text,names.Keys);
+        if(recognize==null && engine.Value==null) return null;
         int width=columns.Length+4;
         var mask=new byte[width*16];
         for(int x=0;x<columns.Length;x++)
@@ -101,11 +107,11 @@ internal sealed class BuffLabelReader
             token.ThrowIfCancellationRequested();
             text=await (recognize!=null ? recognize(image,scale,token) :
                 BossOcr.ReadAsync(engine.Value!,image,token,scale)).ConfigureAwait(false);
-            name=Identify(text,names);
+            name=Identify(text,names.Keys);
             if(name!=null) break;
         }
         if(cache.Count>=64) cache.Clear();
-        cache[columns]=(text,now+(name!=null ? 30000 : 1500));
+        cache[columns]=(text,now+(name!=null ? 30000 : 600));
         return name;
     }
 
@@ -116,9 +122,9 @@ internal sealed class BuffLabelReader
         bool unknown=false;
         try
         {
-            if(recognize==null && engine.Value==null) return (null,default,"한국어 OCR 필요");
             foreach(var icon in icons)
             {
+                token.ThrowIfCancellationRequested();
                 var columns=Columns(p,stride,client,area,icon);
                 var name=columns==null ? null : await ReadAsync(columns,alternatives[rule],token).ConfigureAwait(false);
                 if(name==expected) return (true,icon,null);
@@ -130,6 +136,7 @@ internal sealed class BuffLabelReader
             token.ThrowIfCancellationRequested();
             return (null,default,"이름 판독 대기");
         }
-        return unknown ? (null,default,"이름 판독 대기") : (false,default,null);
+        if(!unknown) return (false,default,null);
+        return (null,default,recognize==null && engine.IsValueCreated && engine.Value==null ? "한국어 OCR 필요" : "이름 판독 대기");
     }
 }

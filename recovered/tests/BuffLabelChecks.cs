@@ -79,5 +79,51 @@ internal static class BuffLabelChecks
         Clear();
         Stamp(44,23,true);
         Require(Read().Single().Present==null,"unreadable same-icon label cannot trigger the timer");
+
+        // Captured column masks. 공격력 and 증가 come from separate visible
+        // labels, 급소 관통 from the duration bonus, and 마나실드 from a second scene.
+        int[] attackLabel=[
+            0x80,0xc84,0x1284,0x12e4,0x1284,0x1284,0xcbc,0x88,0x80,0x0,
+            0x84,0x244,0x264,0x23c,0x25c,0x250,0x250,0x1efc,0x0,0x0,
+            0xf4,0x294,0x294,0x29c,0x280,0x228,0x228,0x1efc,0x0,0x0,
+            0x0,0x0,0x0,0xa0,0xca4,0x1294,0x1294,0x1294,0x129c,0xca4,
+            0xa0,0x80,0x0,0x304,0x184,0xc4,0x7c,0xc,0x0,0x0,
+            0x1ffc,0x40];
+        int[] pierceLabel=[
+            0x40,0x1f44,0x1444,0x1444,0x1444,0x1444,0x1f7c,0xf58,0x40,0x0,
+            0x480,0x440,0x460,0x63c,0x71c,0x420,0x440,0x480,0x400,0x0,
+            0x0,0x0,0x0,0x104,0x1d04,0x11e4,0x1104,0x117c,0x1100,0x13fc,
+            0x13fc,0x40,0x0,0x100,0x1d7c,0x1554,0x1554,0x15d4,0x1554,0x1d54,
+            0x900,0x100];
+        int[] shieldLabel=[
+            0x3fc,0x204,0x204,0x204,0x3fc,0x0,0x1ffc,0x1ffc,0x40,0x0,
+            0x3fc,0x200,0x200,0x200,0x200,0x200,0x1ffc,0x1ffc,0x40,0x0,
+            0x60,0x30,0x1d1c,0x1530,0x1560,0x1500,0x1500,0x177c,0x0,0x0,
+            0x400,0x47c,0x444,0x444,0x444,0x444,0x444,0x444,0x400];
+        var shield=EffectCatalog.All.Single(e=>e.Id==59).Rule;
+        var other=EffectCatalog.All.Single(e=>e.Id==676).Rule;
+        settings.Buffs.Rules=[attack,pierce,shield,other];
+        scan=new(settings,w,h,(_,_,_)=>throw new Exception("native buff labels must not depend on OCR"));
+        void Native(int top,EffectRule rule,int[] columns)
+        {
+            for(int y=0;y<16;y++) Array.Copy(rule.Pixels,y*64,pixels,Offset(29,top+y),64);
+            for(int x=0;x<columns.Length;x++) for(int y=0;y<16;y++)
+                if((columns[x]&(1<<y))!=0)
+                    Array.Fill(pixels,(byte)(x%10 is 6 or 7 ? 165 : 255),Offset(48+x,top+y),3);
+        }
+        Clear();
+        Stamp(44,0,true);
+        Native(20,pierce,pierceLabel);
+        Native(44,attack,attackLabel);
+        Native(68,shield,shieldLabel);
+        rows=Read();
+        Require(rows[0].Present==true && rows[0].Seconds==30 && rows[1].Present==true && rows[1].Seconds==null &&
+            rows[2].Present==true && rows[3].Present==false,"native Korean labels identify Mana Shield, Attack and Piercing before OCR");
+        Clear();
+        Native(20,pierce,pierceLabel);
+        rows=Read();
+        Require(rows[0].Present==false && rows[1].Present==true,"native Piercing alone never matches Attack");
+        Require(BuffGlyphs.Identify(new string(attackLabel.Take(42).Select(v=>(char)v).ToArray()),
+            ["공격력 증가","급소 관통"])==null,"truncated attack text is not piercing despite equal width");
     }
 }
