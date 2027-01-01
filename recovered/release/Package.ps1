@@ -2,23 +2,35 @@
 param(
     [Parameter(Mandatory=$true)][string] $Executable,
     [Parameter(Mandatory=$true)][string] $Checks,
-    [string] $OutputDirectory
+    [string] $OutputDirectory,
+    [switch] $Preview
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot/../..").Path
 $exe=Get-Item -LiteralPath $Executable
 $check=(Get-Item -LiteralPath $Checks).FullName
 & $check --dark-panels
-if($LASTEXITCODE -ne 0){throw 'Buff detection checks failed'}
+if($LASTEXITCODE -ne 0){throw 'Detection checks failed'}
 $version=$exe.VersionInfo.ProductVersion
 if($exe.Name -ne 'MabiSense.exe' -or $version -notmatch '^\d+\.\d+\.\d+$'){throw 'Not a versioned MabiSense executable'}
 if(!$OutputDirectory){$OutputDirectory=Join-Path $root 'artifacts'}
-$base="MabiSense-v$version-win-x64"
+$appName='MabiSense'
+$channel=''
+$update='자동 업데이트는 기본으로 켜져 있습니다. 게임 중에는 다운로드가 끝나면 창 하단에서 마비센스만 재시작할 수 있습니다.'
+if($Preview){
+    $build="$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
+    if($build -notmatch '^[1-9]\d*\.[1-9]\d*$'){throw 'Missing preview build number'}
+    $appName='MabiSense-Preview'
+    $channel=" Preview · 빌드 $build"
+    $update='정식 버전을 트레이에서 종료하고 별도 폴더에서 실행하세요. 프리뷰는 1분마다 업데이트를 확인합니다. 게임 중에는 다른 창으로 전환하면 마비센스만 자동으로 재시작합니다.'
+}
+$base="$appName-v$version-win-x64"
+$archiveName=if($Preview){"$base-build.$build.zip"}else{"$base.zip"}
 $folder=Join-Path $root ('.dev-verify/dist-'+[Guid]::NewGuid().ToString('N'))
 $dist=Join-Path $folder $base
 $notices=Join-Path $dist 'Notices'
-$zip=Join-Path $folder "$base.zip"
-$dest=Join-Path $OutputDirectory "$base.zip"
+$zip=Join-Path $folder $archiveName
+$dest=Join-Path $OutputDirectory $archiveName
 if((Test-Path -LiteralPath $dest) -or (Test-Path -LiteralPath "$dest.sha256")){throw "Release already exists: $dest"}
 New-Item -ItemType Directory -Path $notices -Force | Out-Null
 Copy-Item -LiteralPath $exe.FullName -Destination $dist
@@ -40,6 +52,7 @@ Copy-Item -LiteralPath "$runtime/LICENSE.TXT" -Destination "$notices/DOTNET-LICE
 Copy-Item -LiteralPath "$runtime/THIRD-PARTY-NOTICES.TXT" -Destination "$notices/DOTNET-THIRD-PARTY-NOTICES.txt"
 Copy-Item -LiteralPath "$desktop/LICENSE" -Destination "$notices/WINDOWSDESKTOP-LICENSE.txt"
 $guide=Get-Content -LiteralPath "$PSScriptRoot/README.ko.txt" -Encoding UTF8 -Raw
+$guide=$guide.Replace('@CHANNEL@',$channel).Replace('@UPDATE@',$update).Replace('@PROFILE@',$appName)
 $guide.Replace('@VERSION@',$version).Replace('@RUNTIME@',$runtimeVersion).Replace('@DESKTOP@',$desktopVersion).Replace('@SDK@',$sdkVersion) | Set-Content -LiteralPath "$dist/README.txt" -Encoding UTF8
 
 $catalog=Import-Csv "$root/DBM_Alerts/all-sounds.csv" -Encoding UTF8
@@ -83,6 +96,6 @@ New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 [IO.File]::Copy($zip,$dest,$false)
 $hash=(Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
 if((Get-FileHash -LiteralPath $dest).Hash -ne $hash){throw 'Archive hash mismatch'}
-"$hash  $base.zip" | Set-Content -LiteralPath "$dest.sha256" -Encoding ASCII
+"$hash  $archiveName" | Set-Content -LiteralPath "$dest.sha256" -Encoding ASCII
 Write-Output $dest
 Write-Output $hash
