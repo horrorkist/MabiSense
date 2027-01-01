@@ -50,6 +50,9 @@ jobs:
       - name: Verify Preview signature, replacement, startup and recovery
         shell: pwsh
         run: '& $env:CHECKS --check-updates $env:ARCHIVE preview'
+      - name: Test automatic pickup, restart and cleanup on a disposable client
+        shell: pwsh
+        run: ./recovered/tests/UpdateSmoke.ps1 -Preview -Archive $env:ARCHIVE
       - name: Publish only the rolling prerelease
         env:
           GH_TOKEN: ${{ github.token }}
