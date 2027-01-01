@@ -55,12 +55,19 @@
      <TextBlock Name="SingleBoss" FontWeight="SemiBold" VerticalAlignment="Center" Visibility="Collapsed"/>
      <ComboBox Name="Stages" SelectionChanged="ChooseStage" AutomationProperties.Name="관문" ToolTip="{Binding SelectedItem,RelativeSource={RelativeSource Self}}"/>
     </DockPanel>
+    <WrapPanel DockPanel.Dock="Top" Name="HaloOptions" Margin="0,0,0,10" Visibility="Collapsed">
+     <CheckBox Name="HaloPanelEnabled" Content="1분 헤일로 예상 시간" Click="ChangeHalo"
+               ToolTip="전투 제한 시간 아래에 다음 헤일로까지 남은 시간을 표시합니다.&#10;14:53부터 약 63초 간격으로 추정하며 서버 지연에 따라 달라질 수 있습니다."/>
+     <CheckBox Name="HaloSoundEnabled" Content="5초 전 소리" Click="ChangeHalo" Margin="18,0,0,0" ToolTip="브리 레흐의 기본 알람음으로 한 번 알립니다."/>
+    </WrapPanel>
     <Separator DockPanel.Dock="Top" Margin="0,0,0,8"/>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
      <Button Name="Reset" DockPanel.Dock="Right" Content="기록 초기화" Click="ResetClick" ToolTip="재입장을 놓쳤을 때 현재 단계의 통과 기록을 직접 초기화합니다."/>
      <Button Name="BatchSound" DockPanel.Dock="Right" Content="알람음 일괄 변경" Click="EditSounds" Margin="0,0,6,0"
              Padding="9,8" Background="{DynamicResource Selection}" Foreground="{DynamicResource AccentText}"
               ToolTip="현재 던전에서 여러 패턴을 선택해 알람음을 한 번에 변경합니다. 탈라 가흐는 선택한 난이도만 표시합니다."/>
+     <Button Name="AddPatternButton" DockPanel.Dock="Right" Content="＋ 알람 추가" Click="AddPattern" Padding="9,8"
+             Style="{StaticResource Primary}" Margin="0,0,6,0" ToolTip="현재 관문에 체력 기준 패턴 알람을 추가합니다."/>
      <TextBlock Style="{StaticResource Title}" Text="패턴 알람" DockPanel.Dock="Left"/>
      <TextBlock Name="Count" DockPanel.Dock="Left" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
      <TextBlock Style="{StaticResource HelpIcon}" ToolTip="기준 체력에 0.1%p를 더해 연속 두 번 확인합니다.&#10;70% 패턴은 70.10% 이하에서 알립니다.&#10;체력이 40%p 이상 급감하면 한 번 더 확인합니다."/>
@@ -86,14 +93,18 @@
            </StackPanel>
           </Button>
           <CheckBox DockPanel.Dock="Left" Style="{StaticResource Toggle}" Margin="0,0,12,0" IsChecked="{Binding Options.Enabled,Mode=OneWay}" Click="TogglePattern" VerticalAlignment="Center" ToolTip="이 패턴의 화면 알림과 소리 켜기 또는 끄기" AutomationProperties.Name="{Binding Event.Pattern}"/>
-          <TextBlock Name="Threshold" DockPanel.Dock="Left" Width="50" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" Text="{Binding Event.Hp,StringFormat={}{0}%}" FontFamily="Segoe UI" FontSize="17" FontWeight="Bold"/>
+          <TextBlock Name="Threshold" DockPanel.Dock="Left" Width="68" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" Text="{Binding Event.Hp,StringFormat={}{0:0.##}%}" FontFamily="Segoe UI" FontSize="17" FontWeight="Bold"/>
           <StackPanel Name="Details" Margin="0,2,6,2" VerticalAlignment="Center">
-           <TextBlock Text="{Binding Event.Pattern}" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+           <DockPanel>
+            <TextBlock x:Name="CustomMark" Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" Visibility="Collapsed" Margin="0,0,5,0" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" ToolTip="직접 추가한 알람입니다. 오른쪽 설정에서 기준 체력을 변경하거나 삭제할 수 있습니다."/>
+            <TextBlock Text="{Binding Event.Pattern}" ToolTip="{Binding Event.Pattern}" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+           </DockPanel>
            <TextBlock Text="{Binding Message}" ToolTip="{Binding Message}" FontSize="12" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
          </DockPanel>
         </Border>
         <DataTemplate.Triggers>
+         <DataTrigger Binding="{Binding Event.Custom}" Value="True"><Setter TargetName="CustomMark" Property="Visibility" Value="Visible"/><Setter TargetName="Edit" Property="ToolTip" Value="직접 추가한 알람의 체력, 이름, 안내 문구, 소리 설정 및 삭제"/></DataTrigger>
          <DataTrigger Binding="{Binding Passed}" Value="True"><Setter TargetName="Threshold" Property="Foreground" Value="#7C8B9B"/><Setter TargetName="Box" Property="Background" Value="{DynamicResource Hover}"/></DataTrigger>
          <DataTrigger Binding="{Binding Latest}" Value="True"><Setter TargetName="Threshold" Property="Foreground" Value="{DynamicResource AccentText}"/><Setter TargetName="Box" Property="Background" Value="{DynamicResource Selection}"/></DataTrigger>
          <DataTrigger Binding="{Binding Options.Enabled}" Value="False"><Setter TargetName="Details" Property="Opacity" Value=".55"/><Setter TargetName="Threshold" Property="Foreground" Value="#7C8B9B"/></DataTrigger>

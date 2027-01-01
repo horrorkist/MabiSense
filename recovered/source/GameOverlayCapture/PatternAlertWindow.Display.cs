@@ -60,7 +60,7 @@ public partial class PatternAlertWindow
 
     private void EditStyle(object sender,RoutedEventArgs e)
     {
-        if(displayProfile==null)return;
+        if(displayProfile==null || !ReadCustomPattern())return;
         StopPreview();
         var profile=displayProfile;
         var draft=pending;
@@ -68,7 +68,7 @@ public partial class PatternAlertWindow
         var currentGroup=placementKey;
         var window=new Window
         {
-            Title="화면 스타일  ·  "+(pattern?.Pattern??EffectName.Text),Owner=this,ShowInTaskbar=false,
+            Title="화면 스타일  ·  "+(CustomResult?.Pattern??pattern?.Pattern??EffectName.Text),Owner=this,ShowInTaskbar=false,
             Width=Math.Min(534,SystemParameters.WorkArea.Width),Height=Math.Min(764,SystemParameters.WorkArea.Height),
             WindowStartupLocation=WindowStartupLocation.CenterOwner,FontFamily=FontFamily,FontSize=13,
             Background=Background,Foreground=Foreground,UseLayoutRounding=true
@@ -110,7 +110,7 @@ public partial class PatternAlertWindow
             visual?.Stop();
             string message=Message.Text.Trim();
             if(pattern!=null && previewStage!=null)
-                visual=NoticeVisual.ForBoss(draft,previewStage,pattern with {Action=message.Length==0?pattern.Action:message});
+                visual=NoticeVisual.ForBoss(draft,previewStage,(CustomResult??pattern) with {Action=message.Length==0?pattern.Action:message});
             else if(effect!=null)
             {
                 var demo=effect with {Name=EffectName.Text,Timing=(EffectTiming)Condition.SelectedIndex,

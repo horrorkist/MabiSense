@@ -181,7 +181,8 @@ public sealed class DisplaySettings
 
     internal static readonly string[] Kinds=["combat","buff","debuff"];
 
-    internal static string RuleKey(Services.BossStage stage,Services.BossPattern pattern)=>$"{stage.Id}/{pattern.Hp}";
+    internal static string RuleKey(Services.BossStage stage,Services.BossPattern pattern)=>pattern.Custom
+        ? $"{stage.Id}/custom/{pattern.CustomId}" : FormattableString.Invariant($"{stage.Id}/{pattern.Hp:0.##}");
 
     private static LayoutItem Default(string kind) => kind switch
     {

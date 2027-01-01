@@ -8,10 +8,11 @@ using GameOverlayCapture.Models;
 
 namespace GameOverlayCapture.Services;
 
-internal sealed record BossPattern(int Hp, string Pattern, string Action)
+internal sealed record BossPattern(decimal Hp, string Pattern, string Action, string? CustomId=null)
 {
     // Preserve the nominal pattern label. Compare unrounded readings in percentage points.
     public decimal TriggerHp => Hp + 0.1m;
+    public bool Custom=>CustomId!=null;
 }
 internal sealed record BossStage(string Id, string Dungeon, string Stage, string Boss, bool PreviewOnly, BossPattern[] Events)
 {
@@ -201,7 +202,8 @@ internal sealed class Encounter
         if (confirmed >= previous) return null;
         lows[stage.Id] = confirmed;
         if(confirmed==0) return null;
-        return stage.Events.LastOrDefault(p => p.TriggerHp < previous && p.TriggerHp >= confirmed &&
+        var events=settings?.Events(stage)??stage.Events;
+        return events.LastOrDefault(p => p.TriggerHp < previous && p.TriggerHp >= confirmed &&
             (settings==null || settings.Pattern(stage,p).Enabled));
     }
 }

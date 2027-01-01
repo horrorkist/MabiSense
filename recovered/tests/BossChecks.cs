@@ -157,7 +157,7 @@ static class BossChecks
         Require(route.Resolve(dream,alarms,30)==middle && route.Resolve(dream,alarms,100)==middle,"healing is not a phase change");
         Require(route.Resolve(dream,alarms,0)==middle && route.Resolve(dream,alarms,100,true)==winter &&
             route.Resolve(dream,alarms,79)==winter,"Glenn phase transition across a gap");
-        Require(route.Resolve("겨울의 찬탈자",alarms,60)==winter && winter.Events.Select(p=>p.Hp).SequenceEqual(new[]{80,70,60,30,20}),
+        Require(route.Resolve("겨울의 찬탈자",alarms,60)==winter && winter.Events.Select(p=>p.Hp).SequenceEqual(new decimal[]{80,70,60,30,20}),
             "winter follows the same stage");
         Require(route.Resolve(dream,alarms,100,true)==middle,"fresh Glenn attempt");
         route.Choose(winter);

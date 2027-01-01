@@ -7,6 +7,7 @@
   <DockPanel DockPanel.Dock="Bottom" Margin="0,13,0,0">
    <Button Name="Apply" DockPanel.Dock="Right" Content="적용" Style="{StaticResource Primary}" Margin="7,0,0,0" Padding="22,8" Click="Save" IsDefault="True"/>
    <Button DockPanel.Dock="Right" Content="취소" IsCancel="True"/>
+   <Button Name="DeleteCustom" DockPanel.Dock="Left" Content="삭제" Foreground="#A53740" Background="#FFEEF0" Visibility="Collapsed" Click="DeletePattern" Margin="0,0,6,0"/>
    <Button Name="Defaults" Content="기본값 복원" HorizontalAlignment="Left" Click="Restore"/>
   </DockPanel>
   <Border DockPanel.Dock="Top" CornerRadius="10" Background="{DynamicResource PanelDark}" Padding="16,12" Margin="0,0,0,10">
@@ -14,6 +15,13 @@
     <TextBlock Name="Threshold" DockPanel.Dock="Right" FontFamily="Segoe UI" Foreground="{DynamicResource Glow}" FontWeight="Bold" FontSize="26" VerticalAlignment="Center"/>
     <StackPanel>
      <TextBlock Name="Location" Foreground="{DynamicResource OnDark}" FontSize="12" TextWrapping="Wrap"/>
+     <DockPanel Name="CustomFields" Visibility="Collapsed" Margin="0,7,0,0">
+      <TextBlock Text="체력" VerticalAlignment="Center" Foreground="{DynamicResource OnDark}" Margin="0,0,7,0"/>
+      <TextBox Name="CustomHp" Width="74" MaxLength="7" AutomationProperties.Name="기준 체력" Foreground="{DynamicResource Ink}" ToolTip="0.01~100 사이의 값을 입력하세요. 소수 둘째 자리까지 지원합니다."/>
+      <TextBlock Text="%" VerticalAlignment="Center" Foreground="{DynamicResource OnDark}" Margin="5,0,14,0"/>
+      <TextBlock Text="이름" VerticalAlignment="Center" Foreground="{DynamicResource OnDark}" Margin="0,0,7,0"/>
+      <TextBox Name="CustomName" MaxLength="24" AutomationProperties.Name="패턴 이름" Foreground="{DynamicResource Ink}"/>
+     </DockPanel>
      <DockPanel Name="EffectFields" Visibility="Collapsed" Margin="0,6,0,0">
       <Image Name="EffectIcon" Width="32" Height="32" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
       <ComboBox Name="Condition" DockPanel.Dock="Right" Width="140" Margin="8,0,0,0" AutomationProperties.Name="알림 조건"/>

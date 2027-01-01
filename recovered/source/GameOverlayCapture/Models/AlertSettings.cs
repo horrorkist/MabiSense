@@ -8,6 +8,8 @@ namespace GameOverlayCapture.Models;
 
 public sealed class AlertSettings
 {
+    public bool HaloPanelEnabled {get;set;}=true;
+    public bool HaloSoundEnabled {get;set;}
     // v0.9.1 stored one shared OCR configuration. Move it to its original dungeon on load.
     [JsonPropertyName("Boss"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BossSettings? LegacyBoss { get; set; }
@@ -37,13 +39,47 @@ public sealed class AlertSettings
     // Stage IDs include the difficulty. Repeated pattern titles within a fight
     // are distinguished by the nominal threshold, independent of OCR offsets.
     public Dictionary<string,PatternAlert> Patterns { get; set; } = new();
+    public List<CustomPattern> CustomPatterns { get; set; } = [];
+
+    // Presets stay immutable. In particular, Glenn routing uses its preset transition
+    // and must never switch phases based on a reminder the user added above it.
+    internal BossPattern[] Events(BossStage stage)
+    {
+        if(CustomPatterns.Count==0) return stage.Events;
+        return stage.Events.Concat(CustomPatterns.Where(p=>p.Stage==stage.Id).Select(p=>p.Event))
+            .OrderByDescending(p=>p.Hp).ToArray();
+    }
+
+    internal bool HasThreshold(BossStage stage,decimal hp,string id)=>
+        stage.Events.Any(p=>p.Hp==hp) || CustomPatterns.Any(p=>p.Stage==stage.Id && p.Hp==hp && p.Id!=id);
+
+    internal void SaveCustom(BossStage stage,BossPattern pattern)
+    {
+        if(pattern.CustomId is not string id || !Guid.TryParseExact(id,"N",out _) ||
+            !CustomPattern.ValidHp(pattern.Hp) || HasThreshold(stage,pattern.Hp,id) ||
+            string.IsNullOrWhiteSpace(pattern.Pattern) || pattern.Pattern.Length>24)
+            throw new ArgumentException("체력과 패턴 이름을 확인하세요.");
+        var value=new CustomPattern(stage.Id,id,pattern.Hp,pattern.Pattern);
+        int index=CustomPatterns.FindIndex(p=>p.Stage==stage.Id && p.Id==id);
+        if(index<0) CustomPatterns.Add(value);
+        else CustomPatterns[index]=value;
+    }
+
+    internal void RemoveCustom(BossStage stage,BossPattern pattern,DisplaySettings? display)
+    {
+        if(!pattern.Custom || CustomPatterns.RemoveAll(p=>p.Stage==stage.Id && p.Id==pattern.CustomId)==0) return;
+        string key=DisplaySettings.RuleKey(stage,pattern);
+        Patterns.Remove(key);
+        display?.Overrides.Remove(key);
+        display?.Routes.Remove(key);
+    }
 
     internal PatternAlert Pattern(BossStage stage,BossPattern pattern) =>
-        Patterns.GetValueOrDefault($"{stage.Id}/{pattern.Hp}") ?? PatternAlert.Default;
+        Patterns.GetValueOrDefault(DisplaySettings.RuleKey(stage,pattern)) ?? PatternAlert.Default;
 
     internal void SetPattern(BossStage stage,BossPattern pattern,PatternAlert value)
     {
-        string key=$"{stage.Id}/{pattern.Hp}";
+        string key=DisplaySettings.RuleKey(stage,pattern);
         if(value==PatternAlert.Default) Patterns.Remove(key);
         else Patterns[key]=value;
     }
@@ -54,6 +90,17 @@ public sealed class AlertSettings
     {
         Volume = Math.Clamp(Volume, 0, 100);
         Patterns ??= new();
+        CustomPatterns ??= [];
+        if(CustomPatterns.Count!=0)
+        {
+            var ids=new HashSet<(string,string)>();
+            var used=BossPresets.Stages.SelectMany(s=>s.Events.Select(p=>(s.Id,p.Hp))).ToHashSet();
+            foreach(var p in CustomPatterns)
+                if(p==null || string.IsNullOrWhiteSpace(p.Stage) || !Guid.TryParseExact(p.Id,"N",out _) ||
+                    !CustomPattern.ValidHp(p.Hp) || string.IsNullOrWhiteSpace(p.Name) || p.Name.Length>24 ||
+                    !ids.Add((p.Stage,p.Id)) || !used.Add((p.Stage,p.Hp)))
+                    throw new System.IO.InvalidDataException("사용자 패턴의 이름과 기준 체력을 확인하세요.");
+        }
         TuairimThreshold=Math.Clamp(TuairimThreshold,1,99);
         if(TuairimArea is {} gauge && !TuairimGauge.Valid(gauge))
             throw new System.IO.InvalidDataException("투아림 감지 영역을 확인하세요.");
@@ -116,6 +163,14 @@ public sealed class PartyBuffSettings
         if(string.IsNullOrWhiteSpace(Sound)) Sound=SoundCatalog.BuffId;
         if(Area!=null && !Area.Valid) throw new System.IO.InvalidDataException("파티원 목록 영역을 확인하세요.");
     }
+}
+
+public sealed record CustomPattern(string Stage,string Id,decimal Hp,string Name)
+{
+    internal const string DefaultName="사용자 알람";
+    internal const string DefaultAction="패턴 준비";
+    internal BossPattern Event=>new(Hp,Name,DefaultAction,Id);
+    internal static bool ValidHp(decimal hp)=>hp is >0 and <=100 && decimal.Round(hp,2)==hp;
 }
 
 public sealed record PatternAlert(bool Enabled=true,string? Sound=null,string? Message=null)

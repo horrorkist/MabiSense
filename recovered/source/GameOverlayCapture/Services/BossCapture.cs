@@ -19,7 +19,7 @@ namespace GameOverlayCapture.Services;
 
 internal sealed record BossReading(BitmapSource? Image, string Raw, decimal? Percent, string Note, long Elapsed,
     string? BossName=null,BitmapSource? NameImage=null,long? SampledAt=null, EffectSample[]? Effects=null,int? TuairimPercent=null,
-    PartySample[]? Party=null,HudRegions? Regions=null,bool Foreground=true,SkillFrame? Skills=null);
+    PartySample[]? Party=null,HudRegions? Regions=null,bool Foreground=true,SkillFrame? Skills=null,RaidTime? Clock=null);
 
 internal sealed record BossCapture(Target Target, RectData Hp, int Width, int Height, RectData? NameArea=null)
 {
@@ -137,12 +137,17 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
     private HealthRegion? tracked;
     private long nextSearch;
     private int misses;
+    private long? lastRegret;
 
     internal async Task<BossReading> ReadHudAsync(OcrEngine? engine,byte[] pixels,int width,Int32Rect client,long now,CancellationToken token)
     {
         var reading=new BossReading(null,"",null,ReadHealth ? "Windows 한국어 OCR을 확인하세요." : "아이콘 감지 중",0);
         if(ReadHealth && engine!=null)
             reading=await ReadFrameAsync(engine,pixels,width,client,token,now);
+        // Keep reading through short interruptions of the boss bar during a pattern.
+        if(reading.BossName!=null) lastRegret=reading.BossName==BossPresets.MuirRegret ? now : null;
+        if(lastRegret is long seen && now-seen<=15000)
+            reading=reading with {Clock=RaidClock.Read(pixels,width,client)};
         var regions=Scan?.Locate(pixels,width,client,tracked,now,token)??new(tracked,null,null,null,null);
         if(Scan?.HasWork==true)
             reading=reading with {Effects=await Scan.ReadAsync(pixels,width,client,reading,token),

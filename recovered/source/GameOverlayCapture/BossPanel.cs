@@ -76,7 +76,7 @@ public partial class BossPanel : UserControl
             var sound=sounds.Find(s=>s.Id.Equals(id,StringComparison.OrdinalIgnoreCase));
             if(sound==null) continue;
             try { audio.Play(audio.Skill,sound,settings.Volume,false); }
-            catch(Exception ex) { Last.Text="스킬 완료음 재생 실패 · "+ex.Message; }
+            catch(Exception ex) { Last.Text="스킬 준비 알림음 재생 실패 · "+ex.Message; }
             break; // Multiple skills completing on one frame share one cue.
         }
     }
@@ -191,6 +191,7 @@ public partial class BossPanel : UserControl
         SingleBoss.Text=stage.Boss+"  ·  "+stage.Stage;
         if(DetectedStage==null || DetectedStage==stage) DismissNotice();
         Stage=stage;
+        ShowHaloOptions();
         UpdateRows();
         EventScroll.ScrollToHome();
         Last.Text="";
@@ -206,6 +207,7 @@ public partial class BossPanel : UserControl
 
     internal void RefreshRule()
     {
+        if(!settings.Bri.Enabled) ResetHalo();
         if(Running && (!AutoEnabled || captureHealth!=WantHealth)) { Stop(); ShowReady(); }
         else if(Running && !(DetectedStage??Stage).Alert(settings).Enabled)
         {
@@ -287,20 +289,42 @@ public partial class BossPanel : UserControl
     private void EditPattern(object sender,RoutedEventArgs e)
     {
         if(sender is not Button {DataContext:PatternRow row}) return;
+        OpenPattern(row.Event);
+    }
+
+    private void AddPattern(object sender,RoutedEventArgs e)=>
+        OpenPattern(new(0,CustomPattern.DefaultName,CustomPattern.DefaultAction,Guid.NewGuid().ToString("N")));
+
+    private void OpenPattern(BossPattern pattern)
+    {
         var stage=Stage;
         var profile=settings;
         stopPreview();
         try
         {
             sounds=catalog.Scan();
-            var dialog=new PatternAlertWindow(stage,row.Event,profile,sounds) {Owner=Window.GetWindow(this)};
+            var dialog=new PatternAlertWindow(stage,pattern,profile,sounds) {Owner=Window.GetWindow(this)};
             if(dialog.Owner is MainWindow main) main.ConfigureScrolling(dialog);
-            dialog.ConfigureDisplay(DisplayProfile,"combat",DisplaySettings.RuleKey(stage,row.Event),stage);
+            dialog.ConfigureDisplay(DisplayProfile,"combat",DisplaySettings.RuleKey(stage,pattern),stage);
             editor=dialog;
-            if(dialog.ShowDialog()==true && profile==settings && dialog.Result is {} result)
+            if(dialog.ShowDialog()!=true || profile!=settings) return;
+            if(dialog.DeleteRequested)
             {
+                profile.RemoveCustom(stage,pattern,DisplayProfile.Display);
+                if(Stage==stage) UpdateRows(latestPattern==pattern ? null : latestPattern,false);
+                changed();
+                return;
+            }
+            if(dialog.Result is {} result)
+            {
+                var saved=dialog.CustomResult??pattern;
+                if(saved.Custom)
+                {
+                    profile.SaveCustom(stage,saved);
+                    if(Stage==stage && latestPattern==pattern) latestPattern=saved;
+                }
                 dialog.CommitDisplay();
-                SavePattern(stage,row.Event,result);
+                SavePattern(stage,saved,result);
             }
         }
         catch(Exception ex) { Last.Text="알람 설정 오류  ·  "+ex.Message; }
@@ -345,7 +369,7 @@ public partial class BossPanel : UserControl
     private void UpdateRows(BossPattern? latest=null,bool scroll=true)
     {
         latestPattern=latest;
-        var rows=Stage.Events.Select(p=>{
+        var rows=settings.Events(Stage).Select(p=>{
             var options=settings.Pattern(Stage,p);
             return new PatternRow(p,Fight.Passed(Stage,p),latest==p,options,SoundTitle(options));
         }).ToArray();
@@ -435,6 +459,7 @@ public partial class BossPanel : UserControl
                         Effects?.UpdateTarget();
                     }
                     if(captureHealth) Receive(reading,once,target);
+                    if(!once && captureHealth) ReceiveHalo(reading,target);
                     if(!once) ReceiveSkills(reading.Skills,target);
                     if(!once && scan?.HasWork==true) Effects?.Receive(reading,target);
                 }
@@ -590,6 +615,7 @@ public partial class BossPanel : UserControl
 
     private void Finish()
     {
+        ResetHalo();
         ShowSkills?.Invoke([]);
         audio.Skill.Stop();
         current=null;

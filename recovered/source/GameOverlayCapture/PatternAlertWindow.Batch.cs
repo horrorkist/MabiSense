@@ -25,7 +25,7 @@ public partial class PatternAlertWindow
         internal static SoundTarget[] ForDungeon(AlertSettings profile,BossStage selected,Func<PatternAlert,string> soundTitle) =>
             BossPresets.Stages.Where(stage=>stage.Dungeon==selected.Dungeon &&
                 (selected.Dungeon!="탈라 가흐" || stage.Id==selected.Id))
-                .SelectMany(stage=>stage.Events.Select(pattern=>
+                .SelectMany(stage=>profile.Events(stage).Select(pattern=>
                 {
                     var alert=profile.Pattern(stage,pattern);
                     return new SoundTarget($"{pattern.Hp}%  ·  {pattern.Pattern}",

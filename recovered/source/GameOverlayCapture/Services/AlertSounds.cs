@@ -191,6 +191,7 @@ internal sealed class AlertChannels
     internal AlertPreview Boost { get; } = new();
     internal AlertPreview Party { get; } = new();
     internal AlertPreview Skill { get; } = new();
+    internal AlertPreview Halo { get; } = new();
     internal AlertPreview Buff { get; } = new();
     internal AlertPreview Debuff { get; } = new();
     private long buffReady, debuffReady;
@@ -208,6 +209,7 @@ internal sealed class AlertChannels
         Boost.Finished+=finished;
         Party.Finished+=finished;
         Skill.Finished+=finished;
+        Halo.Finished+=finished;
         Buff.Finished+=finished;
         Debuff.Finished+=finished;
     }
@@ -253,6 +255,7 @@ internal sealed class AlertChannels
         Boost.SetVolume(volume);
         Party.SetVolume(volume);
         Skill.SetVolume(volume);
+        Halo.SetVolume(volume);
         Buff.SetVolume(volume);
         Debuff.SetVolume(volume);
     }

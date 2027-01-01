@@ -63,6 +63,8 @@ static class Program
             if(args is ["--dark-panels"])
             {
                 SkillCooldownChecks.Run();
+                HaloChecks.Run();
+                CustomPatternChecks.Run();
                 EffectChecks.ChargeImmunity();
                 EffectChecks.DarkPanels();
                 return 0;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -42,6 +43,10 @@ public partial class PatternAlertWindow : Window
     private Choice selected=null!;
     private Choice? previewing;
     internal PatternAlert? Result {get;private set;}
+    internal BossPattern? CustomResult {get;private set;}
+    internal bool DeleteRequested {get;private set;}
+    private readonly AlertSettings? customSettings;
+    private readonly BossStage? customStage;
 
     internal PatternAlertWindow(BossStage stage,BossPattern pattern,AlertSettings settings,List<AlertSound> sounds)
         : this(settings.Volume,sounds,stage.Alert(settings).Sound,"던전 기본음",settings.Pattern(stage,pattern),pattern,null)
@@ -49,6 +54,52 @@ public partial class PatternAlertWindow : Window
         Location.Text=$"{stage.Dungeon}  ·  {stage.Stage}  ·  {stage.Boss}";
         Pattern.Text=pattern.Pattern;
         Threshold.Text=pattern.Hp+"%";
+        if(!pattern.Custom) return;
+        customSettings=settings;
+        customStage=stage;
+        bool adding=pattern.Hp==0;
+        Title=adding?"패턴 알람 추가":"사용자 패턴 설정";
+        Threshold.Visibility=Pattern.Visibility=Visibility.Collapsed;
+        CustomFields.Visibility=Visibility.Visible;
+        CustomName.Text=pattern.Pattern;
+        if(adding) Apply.Content="추가";
+        else
+        {
+            CustomHp.Text=pattern.Hp.ToString("0.##",CultureInfo.InvariantCulture);
+            DeleteCustom.Visibility=Visibility.Visible;
+        }
+        Loaded+=(_,_)=>{CustomHp.Focus();CustomHp.SelectAll();};
+    }
+
+    private bool ReadCustomPattern()
+    {
+        if(pattern?.CustomId is not string id || customStage==null || customSettings==null) return true;
+        string text=CustomHp.Text.Trim().TrimEnd('%','％').Trim().Replace(',','.');
+        string? error=null;
+        if(!decimal.TryParse(text,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var hp) ||
+           !CustomPattern.ValidHp(hp))
+            error="체력은 0.01~100 사이로 소수 둘째 자리까지 입력하세요.";
+        else if(customSettings.HasThreshold(customStage,hp,id))
+            error=$"{hp:0.##}% 알람이 이미 있습니다. 다른 체력을 입력하세요.";
+        if(error!=null)
+        {
+            Status.Text=error;
+            CustomHp.Focus();
+            CustomHp.SelectAll();
+            return false;
+        }
+        string name=CustomName.Text.Trim();
+        CustomResult=pattern with {Hp=hp,Pattern=name.Length==0 ? CustomPattern.DefaultName : name};
+        return true;
+    }
+
+    private void DeletePattern(object sender,RoutedEventArgs e)
+    {
+        if(pattern is not {Custom:true,Hp:>0} ||
+           MessageBox.Show(this,$"{pattern.Hp:0.##}% ‘{pattern.Pattern}’ 알람을 삭제할까요?",
+               "패턴 알람 삭제",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes) return;
+        DeleteRequested=true;
+        DialogResult=true;
     }
 
     internal PatternAlertWindow(EffectRule rule,bool boss,int volume,List<AlertSound> sounds)
@@ -211,6 +262,7 @@ public partial class PatternAlertWindow : Window
             if(!awaitingChoice && selection.Count>0) DialogResult=true;
             return;
         }
+        if(!ReadCustomPattern()) return;
         string message=Message.Text.Trim();
         Result=new(EnabledBox.IsChecked==true,selected.Id,
             message.Length==0 || message==pattern?.Action ? null : message);
