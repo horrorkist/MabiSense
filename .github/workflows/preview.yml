@@ -1,0 +1,57 @@
+name: MabiSense Preview
+on:
+  push:
+    branches: [preview]
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: mabisense-preview
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: github.repository == 'horrorkist/MabiSense' && github.ref == 'refs/heads/preview'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      CHECKS: ./recovered/tests/bin/Release/net8.0-windows10.0.22000.0/win-x64/Checks.exe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Compile Windows checks against Preview
+        run: dotnet build recovered/tests/Checks.csproj -c Release -r win-x64 --self-contained true -p:MabiSensePreview=true
+      - name: Publish self-contained Preview
+        run: >-
+          dotnet publish recovered/source/GameOverlayCapture.csproj
+          -c Release -r win-x64 --self-contained true -p:MabiSensePreview=true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=None -o .dev-verify/publish
+      - name: Check detection, audio, UI and archive
+        shell: pwsh
+        run: |
+          $exe = Get-Item .dev-verify/publish/MabiSense.exe
+          ./recovered/release/Package.ps1 -Preview -Executable $exe.FullName -Checks $env:CHECKS
+          $version = $exe.VersionInfo.ProductVersion
+          $build = "$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
+          $archive = Get-Item "artifacts/MabiSense-Preview-v$version-win-x64-build.$build.zip"
+          "ARCHIVE=$($archive.FullName)" >> $env:GITHUB_ENV
+      - name: Sign Preview update
+        env:
+          MABISENSE_PREVIEW_UPDATE_KEY: ${{ secrets.MABISENSE_PREVIEW_UPDATE_KEY }}
+        shell: pwsh
+        run: ./recovered/release/SignUpdate.ps1 -Preview -Archive $env:ARCHIVE
+      - name: Verify Preview signature, replacement, startup and recovery
+        shell: pwsh
+        run: '& $env:CHECKS --check-updates $env:ARCHIVE preview'
+      - name: Publish only the rolling prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: ./recovered/release/PublishPreview.ps1 -Archive $env:ARCHIVE
