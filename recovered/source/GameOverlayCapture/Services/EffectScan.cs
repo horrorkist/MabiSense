@@ -101,7 +101,13 @@ internal sealed class EffectTracker
         }
         if(transition) confirmed=found;
         if(sample.Rule.When==EffectTiming.Expiry) return ObserveTime(sample);
-        if(blinking && found && sample.Seconds<=1) return false;
+        if(blinking && found)
+        {
+            // A flashing digit can disappear on the second sighting.
+            int? remaining=sample.Seconds ?? (recent ? previousSeconds : null);
+            previousSeconds=remaining;
+            if(remaining<=1) return false;
+        }
         return transition && before.HasValue && before!=found &&
             (sample.Rule.When==EffectTiming.Both || (sample.Rule.When==EffectTiming.Gain)==found);
     }

@@ -171,6 +171,8 @@ internal static class EffectChecks
         Absent(10);
         Check(!Step(true,1) && !Step(true,0),"late flash cannot trigger a gain");
         Absent(10);
+        Check(!Step(true,1) && !Step(true),"late flash with a missing final digit is silent");
+        Absent(10);
         Check(!Step(true,15) && !Step(null) && !Step(true,14) && !Step(true,14),
             "hidden list invalidates partial evidence");
         Absent(10);
@@ -206,6 +208,20 @@ internal static class EffectChecks
         Check(!tracker.Observe(idle,0) && !tracker.Observe(idle,200) && !tracker.Observe(idle,400) &&
             !tracker.Observe(dimmed,600) && tracker.Observe(bright,800) && !tracker.Observe(dimmed,1000),
             "charge immunity fires once at onset when the first sample is dim");
+        foreach(var timing in new[]{EffectTiming.Loss,EffectTiming.Both})
+        {
+            tracker=new();
+            var rule=gain with {Timing=timing};
+            int gains=0,losses=0;
+            for(int i=0;i<21;i++)
+            {
+                var frame=i is 4 or 8 or 9 ? bright : idle;
+                if(!tracker.Observe(frame with {Rule=rule},i*200)) continue;
+                if(frame.Present==true) gains++; else losses++;
+            }
+            Check(gains==(timing==EffectTiming.Both ? 1 : 0) && losses==1,
+                $"charge immunity {timing} distinguishes a blink from final loss");
+        }
     }
 
     internal static void Logic()

@@ -8,6 +8,8 @@ $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot/../..").Path
 $exe=Get-Item -LiteralPath $Executable
 $check=(Get-Item -LiteralPath $Checks).FullName
+& $check --dark-panels
+if($LASTEXITCODE -ne 0){throw 'Buff detection checks failed'}
 $version=$exe.VersionInfo.ProductVersion
 if($exe.Name -ne 'MabiSense.exe' -or $version -notmatch '^\d+\.\d+\.\d+$'){throw 'Not a versioned MabiSense executable'}
 if(!$OutputDirectory){$OutputDirectory=Join-Path $root 'artifacts'}
