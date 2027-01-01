@@ -105,6 +105,7 @@ internal static class EffectChecks
 
     internal static void Logic()
     {
+        BuffLabelChecks.Run();
         GaugeDigits();
         var discovery=new HudSearch(1400);
         var anchor=new RectData(60,80,300,264);
@@ -152,6 +153,22 @@ internal static class EffectChecks
             "distinct Kart defense and slow icons searchable together");
         Check(EffectScan.SameIcon(Icon(406),Icon(407)) && EffectScan.SameIcon(Icon(59),Icon(676)) &&
             !EffectScan.SameIcon(Icon(1186),Icon(1225)), "distinguish similar pet buffs and flag icon conflicts");
+        Check(Icon(63).Name=="공격력 증가" && catalog.Single(e=>e.Id==63).Matches("물리 공격력 강화") &&
+            EffectCatalog.GameName(Icon(63) with {Name="내 물공포"})=="공격력 증가" &&
+            EffectCatalog.GameName(Icon(476) with {Name="나의 특성"})=="급소 관통",
+            "canonical buff names survive renames while old labels remain searchable");
+        Check(EffectScan.SameIcon(Icon(63),Icon(476)) &&
+            !EffectCatalog.SameEffect(Icon(63),Icon(476),false) &&
+            !EffectCatalog.SameEffect(Icon(63),Icon(985),false) &&
+            !EffectCatalog.SameEffect(Icon(59),Icon(676),false) &&
+            EffectCatalog.SameEffect(Icon(177),Icon(649),false) &&
+            EffectCatalog.SameEffect(Icon(392),Icon(504),true),
+            "buff identity includes the label and shared boss icons remain one rule");
+        var capturedAttack=Icon(63) with {CatalogId=0,Name="공격력증가"};
+        Check(EffectCatalog.SameEffect(Icon(63) with {Name="물공포"},capturedAttack,false) &&
+            !EffectCatalog.SameEffect(Icon(476),capturedAttack,false) &&
+            EffectCatalog.SameEffect(Icon(476),capturedAttack with {Name="급소 관통"},false),
+            "manual captures use the submitted game label independently of catalog display names");
         Check(new[]{192,193,680,511,177,63,1150,435,1040,1186,1225,645,406,407,408,1164,1165,1166,392,912,1138}
             .All(id=>Icon(id).When==EffectTiming.Expiry) && Icon(59).When==EffectTiming.Both &&
             new[]{938,1120,1179}.All(id=>Icon(id).When==EffectTiming.Both) &&
@@ -167,13 +184,46 @@ internal static class EffectChecks
         var fresh=new GameProfile().Alerts;
         var buffs=fresh.Buffs.Rules;
         var debuffs=fresh.Debuffs.Rules;
-        bool Included(int id)=> (catalog.Single(e=>e.Id==id).Boss?debuffs:buffs)
-            .Count(r=>EffectScan.SameIcon(r,Icon(id)))==1;
-        Check(new[]{192,193,680,511,177,63,1150,435,1040,1186,1225,645,406,407,408,59,1164,1165,1166,392,504,912,913,211,1138,1026}.All(Included)
+        bool Included(int id)
+        {
+            var entry=catalog.Single(e=>e.Id==id);
+            return (entry.Boss?debuffs:buffs).Count(r=>EffectCatalog.SameEffect(r,entry.Rule,entry.Boss))==1;
+        }
+        Check(new[]{192,193,680,511,177,63,1150,435,1040,1160,1186,1225,645,406,407,408,59,1164,1165,1166,392,504,912,913,211,1138,1026,1093,1094}.All(Included)
             && catalog.Where(e=>e.Rule.Arcana!=null).All(e=>Included(e.Id)) &&
             buffs.Concat(debuffs).All(r=>r.Valid && r.Alert.Enabled==(r.CatalogId is not (1026 or 1176)) && r.When==Icon(r.CatalogId).When),
             $"unique default effects ({buffs.Count} buffs, {debuffs.Count} debuffs) including Hanged Man");
         Check(catalog.Single(e=>e.Id==1026).Matches("매달린남자") && Icon(1026).Name.Contains("공통"),"shared card shown by name");
+        var priorBuffs=new EffectGroup {DefaultsAdded=true,SelectedArcana="알케믹 스팅어",Rules=[
+            Icon(63) with {Name="물리 공격력 강화",Alert=new(true,"tone/2","물공")},
+            Icon(406) with {Name="라데카 · 브레스/비전/마이트",Alert=new(false,"tone/1","내 라데카"),Timing=EffectTiming.Gain},
+            Icon(1224) with {Name="흐름 / 격류",Alert=new(true,PatternAlert.Silent)},
+            Icon(1040) with {Name="대 축복의 코르플레 나팔",Alert=new(false,"tone/2")},
+            Icon(1120) with {Name="엘레멘탈 인젝션"}
+        ]};
+        var retained=priorBuffs.Rules.ToArray();
+        priorBuffs.Normalize(false);
+        EffectRule Upgraded(int id)=>priorBuffs.Rules.Single(r=>r.CatalogId==id);
+        Check(priorBuffs.Rules.Count==9 && priorBuffs.Rules.Select(r=>r.Id).Distinct().Count()==9 &&
+            retained.All(r=>Upgraded(r.CatalogId).Id==r.Id) && Upgraded(63).Alert==retained[0].Alert &&
+            new[]{63,406,407,408,1224,1204,1040,1160,1120}.All(id=>Upgraded(id).Name==Icon(id).Name),
+            "split combined buff names once, preserving original IDs and correcting stock names");
+        Check(new[]{406,407,408}.All(id=>Upgraded(id).When==EffectTiming.Gain && Upgraded(id).Alert==retained[1].Alert) &&
+            Upgraded(1204).Alert==retained[2].Alert && Upgraded(1160).Alert==retained[3].Alert &&
+            priorBuffs.SelectedRules.Count(r=>r.Arcana=="알케믹 스팅어")==2,
+            "new sibling rules inherit timing, enabled state, sound and message");
+        priorBuffs.Rules.Remove(Upgraded(407));
+        priorBuffs=ProfileService.Copy(priorBuffs);
+        priorBuffs.Normalize(false);
+        Check(priorBuffs.Rules.Count==8 && priorBuffs.Rules.All(r=>r.CatalogId!=407),
+            "deleted shared-icon buff stays deleted after reload");
+        var retainedBuff=new EffectGroup {DefaultsAdded=true,SelectedArcana="",Rules=[
+            Icon(63) with {Name="내 포션",Alert=new(false,"tone/3")},Icon(476) with {Alert=new(true,PatternAlert.Silent)}
+        ]};
+        retainedBuff.Normalize(false);
+        Check(retainedBuff.Rules.Count==2 && retainedBuff.Rules[0].Name=="내 포션" &&
+            retainedBuff.Rules[0].Alert.Sound=="tone/3" && retainedBuff.Rules[1].Alert.Sound==PatternAlert.Silent,
+            "custom display names and independent sounds survive migration without restoring missing families");
         var migrated=new AlertSettings();
         var prior=new EffectGroup {DefaultsAdded=true, Enabled=true,Rules=[
             Icon(938) with {Timing=EffectTiming.Expiry,CatalogId=0,Arcana=null,Name="마나피어싱",Alert=new(false,"tone/2","내 문구")},
@@ -193,7 +243,7 @@ internal static class EffectChecks
         fresh.Buffs.Enabled=true;
         fresh.Buffs.Area=new(new(0,0,64,64),64,64);
         EffectSample[] Scanned()=>new EffectScan(fresh,64,64).Read(new byte[64*64*4],64,new(0,0,64,64),new(null,"",100,"",0,null),default);
-        Check(Scanned().Length==14 && Scanned().All(s=>s.Rule.Arcana==null),"only common buffs scanned by default");
+        Check(Scanned().Length==17 && Scanned().All(s=>s.Rule.Arcana==null),"only common buffs scanned by default");
         fresh.Buffs.IncludeCommon=false;
         Check(!fresh.Buffs.Active && Scanned().Length==0,"no work without a selected category");
         fresh.Buffs.SelectedArcana="다크 메이지";
@@ -207,42 +257,52 @@ internal static class EffectChecks
             ProfileService.Copy(legacy).SelectedArcanas is ["세인트 바드"],"last supported legacy selection survives round trip");
         var existing=new EffectGroup {DefaultsAdded=true,Rules=[Icon(1164)]};
         existing.Normalize(true);
-        Check(debuffs.Count==10 && Included(598) && !Included(594) && existing.Rules.Count==3 && existing.Rules[2].CatalogId==598,
+        Check(debuffs.Count==12 && Included(598) && !Included(594) && existing.Rules.Count==5 && existing.Rules.Any(r=>r.CatalogId==598),
             "Kart defense is a default, slow is optional");
+        Check(debuffs.Count(r=>(r.CatalogId is 1093 or 1094) && r.Name.Contains("프라가라흐") &&
+            r.Alert==PatternAlert.Default && r.When==EffectTiming.Loss)==2,"Fragarach protection and magic protection enabled separately");
         Check(Included(1176) && existing.Rules[1].CatalogId==1176
             && existing.Rules[1].When==EffectTiming.Expiry && existing.Rules[1].Alert.Sound==null,"add Dissonance once without restoring other defaults");
         Check(!existing.Rules[1].Alert.Enabled,"Dissonance off when added to legacy list");
         var enabledPair=new EffectGroup {DefaultsAdded=true,DefaultRevision=1,Enabled=true,Rules=[
             Icon(1026) with {CatalogId=0,Alert=new()},Icon(1176) with {Alert=new()}]};
         enabledPair.Normalize(true);
-        Check(enabledPair.Active && enabledPair.Enabled && enabledPair.Rules.Count==3 &&
+        Check(enabledPair.Active && enabledPair.Enabled && enabledPair.Rules.Count==5 &&
             enabledPair.Rules.Take(2).All(r=>!r.Alert.Enabled),"disable both unchanged defaults without touching master switch");
         enabledPair.Rules[0]=enabledPair.Rules[0] with {Alert=new()};
-        enabledPair.Rules.RemoveRange(1,2);
+        enabledPair.Rules.RemoveRange(1,enabledPair.Rules.Count-1);
         var optedIn=ProfileService.Copy(enabledPair);
         optedIn.Normalize(true);
         Check(optedIn.Active && optedIn.Rules.Single().CatalogId==1026,"keep manual opt-in and deletion across reload");
         var userSound=Icon(1176) with {Alert=new(true,"tone/2")};
         var configured=new EffectGroup {DefaultsAdded=true,DefaultRevision=1,Rules=[userSound]};
         configured.Normalize(true);
-        Check(configured.Rules.Count==2 && configured.Rules[0]==userSound,"keep customized active Dissonance and missing Hanged Man");
+        Check(configured.Rules.Count==4 && configured.Rules[0]==userSound,"keep customized active Dissonance and missing Hanged Man");
         existing.Rules.RemoveAt(1);
         existing=ProfileService.Copy(existing);
         existing.Normalize(true);
-        Check(existing.Rules.Count==2 && existing.Rules.All(r=>r.CatalogId!=1176),"Dissonance stays deleted after reload");
+        Check(existing.Rules.Count==4 && existing.Rules.All(r=>r.CatalogId!=1176),"Dissonance stays deleted after reload");
         var personal=Icon(1176) with {Name="내 불협",Timing=EffectTiming.Loss,Alert=new(false,PatternAlert.Silent)};
         var custom=new EffectGroup {DefaultsAdded=true,Rules=[personal]};
         custom.Normalize(true);
-        Check(custom.Rules.Count==2 && custom.Rules[0]==personal,"preserve customized Dissonance");
+        Check(custom.Rules.Count==4 && custom.Rules[0]==personal,"preserve customized Dissonance");
         var previous=new EffectGroup {DefaultsAdded=true,DefaultRevision=2,Rules=[Icon(1176) with {Alert=new()}]};
         previous.Normalize(true);
         previous.Normalize(true);
-        Check(previous.Rules.Count==2 && previous.Rules[0].Alert.Enabled && previous.Rules[1].CatalogId==598 &&
-            previous.Rules[1].Alert==PatternAlert.Default,"add Kart once, keep manual Dissonance opt-in and previous deletions");
+        Check(previous.Rules.Count==4 && previous.Rules[0].Alert.Enabled &&
+            previous.Rules.Single(r=>r.CatalogId==598).Alert==PatternAlert.Default,"add Kart once, keep manual Dissonance opt-in and previous deletions");
         var kart=Icon(598) with {Name="내 물풍선",CatalogId=0,Alert=new(false,"tone/2")};
         var manual=new EffectGroup {DefaultsAdded=true,DefaultRevision=2,Rules=[kart]};
         manual.Normalize(true);
-        Check(manual.Rules.Single()==kart,"preserve custom Kart icon without a duplicate");
+        Check(manual.Rules.Count==3 && manual.Rules.Single(r=>EffectScan.SameIcon(kart,r))==kart,"preserve custom Kart icon without a duplicate");
+        var customProtection=Icon(1093) with {Name="내 프라",Timing=EffectTiming.Gain,Alert=new(false,PatternAlert.Silent)};
+        var priorStrip=new EffectGroup {DefaultsAdded=true,DefaultRevision=3,Rules=[customProtection]};
+        priorStrip.Normalize(true);
+        Check(priorStrip.Rules.Count==2 && priorStrip.Rules[0]==customProtection &&
+            priorStrip.Rules[1].CatalogId==1094,"add only missing Fragarach debuff to existing profile");
+        priorStrip.Rules.RemoveAt(1);
+        priorStrip.Normalize(true);
+        Check(priorStrip.Rules.Single()==customProtection,"do not resurrect a deleted Fragarach debuff");
         Check(SoundCatalog.EffectDefault(true,[])=="tone/3" && SoundCatalog.EffectDefault(false,[])=="tone/2","missing library uses built-in effect tones");
         var oldBoost=new AlertSettings{TuairimSound="tone/1"};
         oldBoost.Normalize();
@@ -411,7 +471,8 @@ internal static class EffectChecks
 
         // Keep other native rows visible so that a panel-wide visibility test
         // alone cannot distinguish an inventory window from an actual toggle.
-        var shield=Icon(59) with {Timing=EffectTiming.Both};
+        // Use a unique toggle icon in this text-free fixture. The real frame below covers Mana Shield.
+        var shield=Icon(938) with {Timing=EffectTiming.Both,Arcana=null};
         settings.Buffs.Rules=[shield,buff];
         settings.Debuffs.Rules=[debuff];
         scan=new(settings,w,h);
@@ -588,7 +649,7 @@ internal static class EffectChecks
             defaults.Buffs.Area=settings.Buffs.Area;
             defaults.Buffs.Enabled=defaults.Debuffs.Enabled=true;
             var initial=new EffectScan(defaults,width,height).Read(pixels,width,new(0,0,width,height),new(null,"",100,"",0,"고목의 페타크"),default);
-            Check(initial.Count(s=>s.Boss)==8 && initial.All(s=>s.Rule.CatalogId is not (1026 or 1176)),
+            Check(initial.Count(s=>s.Boss)==10 && initial.All(s=>s.Rule.CatalogId is not (1026 or 1176)),
                 "optional debuffs excluded from scan by default");
             defaults.Debuffs.Rules=defaults.Debuffs.Rules.Select(r=>r with {Alert=new()}).ToList();
             var allScan=new EffectScan(defaults,width,height);
@@ -643,7 +704,12 @@ internal static class EffectChecks
         {
             var icon=new byte[16*16*4];
             image.CopyPixels(new(458,y,16,16),icon,64,0);
-            settings.Buffs.Rules.Add(new("icon"+y,16,16,icon,new()));
+            string label=y switch
+            {
+                862=>"마나 피어스",886=>"마나실드",910=>"마법 공격력 강화",934=>"브레스 오브 라데카",
+                958=>"햄 아드레날린",982=>"햄 버닝",_=>"이동 속도 증가 포션 사용"
+            };
+            settings.Buffs.Rules.Add(new(label,16,16,icon,new()));
         }
         settings.Debuffs.Rules.Add(settings.Buffs.Rules[2]);
         settings.Buffs.Enabled=settings.Debuffs.Enabled=true;
@@ -849,22 +915,33 @@ internal static class EffectChecks
             Check(panel.Volume.Value==0,"shared alarm volume from combat");
             Check(panel.IsVisible && panel.Pick.IsEnabled,"buff page shares overlay target");
             Check(panel.Add.IsEnabled && !panel.CaptureIcon.IsEnabled,"catalog before region selection");
-            Check(panel.Rows.Items.Count==14 && panel.ArcanaOptions.Children.Count==11,"common buffs and arcana choices before capture");
+            Check(panel.Rows.Items.Count==17 && panel.ArcanaOptions.Children.Count==11,"common buffs and arcana choices before capture");
             var sounds=new SoundCatalog(Path.Combine(work,"Sounds"),Path.GetFullPath("../../DBM_Alerts")).Scan();
             panel.SetSounds(sounds);
             pump();
             bool CorrectSound(object row,string other)
             {
                 var summary=(string)row.GetType().GetProperty("Summary")!.GetValue(row)!;
-                return summary.Contains(summary.Contains("만료 30초 전") ? "Charge" : other);
+                return summary.Contains(other=="Info" && summary.Contains("만료 30초 전") ? "Charge" : other);
             }
             var withoutCharge=sounds.Where(s=>s.Id!=SoundCatalog.ChargeId).ToList();
             Check(SoundCatalog.EffectDefault(false,withoutCharge,EffectTiming.Expiry)==SoundCatalog.BuffId &&
                 SoundCatalog.EffectDefault(true,withoutCharge,EffectTiming.Expiry)==SoundCatalog.DebuffId &&
                 SoundCatalog.EffectDefault(true,[],EffectTiming.Expiry)=="tone/3","Charge falls back to category defaults");
             Check(SoundCatalog.EffectDefault(false,sounds)==SoundCatalog.BuffId &&
+                SoundCatalog.EffectDefault(false,sounds,EffectTiming.Expiry)==SoundCatalog.ChargeId &&
                 panel.Rows.Items.Cast<object>().All(row=>CorrectSound(row,"Info")),
                 "default buffs resolve by timing");
+            var attack=profile.Buffs.Rules.Single(r=>r.CatalogId==63) with {Name="내 포션"};
+            var buffEditor=new PatternAlertWindow(attack,false,0,sounds)
+                {Owner=main,ShowActivated=false,Left=-3000,Top=0,WindowStartupLocation=WindowStartupLocation.Manual};
+            buffEditor.Show();pump();
+            string? BuffSource()=>buffEditor.Choices.SelectedItem?.GetType().GetProperty("Source")?.GetValue(buffEditor.Choices.SelectedItem)?.ToString();
+            Check(buffEditor.Location.Text.Contains("공격력 증가") && buffEditor.EffectName.Text=="내 포션" && BuffSource()=="Charge",
+                "renamed potion still shows the game label and expiry preview");
+            buffEditor.Condition.SelectedIndex=(int)EffectTiming.Loss;
+            Check(BuffSource()=="Info","non-expiry self buffs use Info");
+            buffEditor.Close();
             snapshot(main,"default-buffs");
             Check(panel.FindName("EffectCoach")==null && panel.AreaText.Text.Contains("자동 감지"),"buff discovery without setup");
             panel.BoostPage.IsSelected=true;pump();
@@ -922,7 +999,7 @@ internal static class EffectChecks
             SetBoost(false);
             panel.BuffPage.IsSelected=true;pump();
             panel.FilterBox.Text="라데카";pump();
-            Check(panel.Rows.Items.Count==1,"shared Ladeca buff rule");
+            Check(panel.Rows.Items.Count==3,"three independent Ladeca buff rules");
             void SelectGroup(string name)
             {
                 System.Windows.Controls.Primitives.ToggleButton box=name==EffectCatalog.Common ? panel.CommonBuffs :
@@ -932,7 +1009,7 @@ internal static class EffectChecks
                 pump();
             }
             SelectGroup("다크 메이지");
-            Check(panel.Rows.Items.Count==16 && profile.Buffs.SelectedArcana=="다크 메이지","activate dark mage and clear search");
+            Check(panel.Rows.Items.Count==19 && profile.Buffs.SelectedArcana=="다크 메이지","activate dark mage and clear search");
             snapshot(main,"arcana-mage");
             panel.FilterBox.Text="마나피어싱";pump();
             Check(panel.Rows.Items.Count==1,"mana piercing alias");
@@ -945,20 +1022,21 @@ internal static class EffectChecks
             snapshot(main,"arcana-only");
             SelectGroup(EffectCatalog.Common);
             SelectGroup("");
-            Check(panel.Rows.Items.Count==14 && profile.Buffs.SelectedArcana=="","common buffs without an arcana");
+            Check(panel.Rows.Items.Count==17 && profile.Buffs.SelectedArcana=="","common buffs without an arcana");
             panel.DebuffPage.IsSelected=true; pump();
             panel.SetSounds(sounds);
             pump();
-            Check(panel.Rows.Items.Count==10 && SoundCatalog.EffectDefault(true,sounds)==SoundCatalog.DebuffId &&
+            Check(panel.Rows.Items.Count==12 && SoundCatalog.EffectDefault(true,sounds)==SoundCatalog.DebuffId &&
+                SoundCatalog.EffectDefault(true,sounds,EffectTiming.Expiry)==SoundCatalog.DebuffId &&
                 panel.Rows.Items.Cast<object>().All(row=>CorrectSound(row,"Debuff")),
                 "default debuffs resolve by timing");
             var dissonance=profile.Debuffs.Rules.Single(r=>r.CatalogId==1176);
             var editor=new PatternAlertWindow(dissonance,true,0,sounds){Owner=main,ShowActivated=false,Left=-3000,Top=0,WindowStartupLocation=WindowStartupLocation.Manual};
             editor.Show();pump();
             string? Source()=>editor.Choices.SelectedItem?.GetType().GetProperty("Source")?.GetValue(editor.Choices.SelectedItem)?.ToString();
-            Check(editor.Condition.SelectedIndex==(int)EffectTiming.Expiry && Source()=="Charge","expiry previews Charge");
+            Check(editor.Condition.SelectedIndex==(int)EffectTiming.Expiry && Source()=="Debuff","debuff expiry previews Debuff");
             editor.Condition.SelectedIndex=(int)EffectTiming.Loss;
-            Check(Source()=="Debuff","changing condition updates default preview");
+            Check(Source()=="Debuff","changing debuff condition keeps the Debuff preview");
             editor.Choices.SelectedValue=PatternAlert.Silent;
             editor.Condition.SelectedIndex=(int)EffectTiming.Expiry;
             Check(editor.Choices.SelectedValue as string==PatternAlert.Silent,"timing change preserves explicit silence");
@@ -968,7 +1046,7 @@ internal static class EffectChecks
             Check(editor.EnabledBox.IsChecked==false,"Dissonance editor initially disabled");
             editor.EnabledBox.IsChecked=true;
             Click(editor.Defaults);
-            Check(editor.EnabledBox.IsChecked==false && Source()=="Charge","restore disables optional debuff");
+            Check(editor.EnabledBox.IsChecked==false && Source()=="Debuff","restore disables optional debuff and previews Debuff");
             snapshot(editor,"dissonance");
             editor.Close();
             snapshot(main,"default-debuffs");
@@ -1002,7 +1080,17 @@ internal static class EffectChecks
             profile.Buffs.Enabled=false;
             FromCatalog("마나 실드",59,"buff-catalog");
             Check(profile.Buffs.Area==null && profile.Buffs.Rules.Single().Name=="마나실드" && profile.Buffs.Rules[0].When==EffectTiming.Both,"register before capture");
+            FromCatalog("#676",676,null);
             FromCatalog("#676",676,null,true);
+            FromCatalog("#63",63,null);
+            FromCatalog("#476",476,null);
+            FromCatalog("#63",63,null,true);
+            Check(profile.Buffs.Rules.Select(r=>r.CatalogId).SequenceEqual(new[]{59,676,63,476}),
+                "same-icon buffs register independently while true duplicates remain blocked");
+            panel.FilterBox.Text="급소 관통";pump();
+            Check(panel.Rows.Items.Count==1,"shared icon search finds only the selected buff name");
+            panel.FilterBox.Text="물리 공격력 강화";pump();
+            Check(panel.Rows.Items.Count==1,"old potion search still finds only the attack buff");
             profile.Buffs.Rules.Clear();
             panel.DebuffPage.IsSelected=true; pump();
             FromCatalog("연막",1164,"debuff-catalog");

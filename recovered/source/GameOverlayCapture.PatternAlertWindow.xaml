@@ -13,7 +13,7 @@
    <DockPanel>
     <TextBlock Name="Threshold" DockPanel.Dock="Right" FontFamily="Segoe UI" Foreground="{DynamicResource Glow}" FontWeight="Bold" FontSize="26" VerticalAlignment="Center"/>
     <StackPanel>
-     <TextBlock Name="Location" Foreground="{DynamicResource OnDark}" FontSize="12"/>
+     <TextBlock Name="Location" Foreground="{DynamicResource OnDark}" FontSize="12" TextWrapping="Wrap"/>
      <DockPanel Name="EffectFields" Visibility="Collapsed" Margin="0,6,0,0">
       <Image Name="EffectIcon" Width="32" Height="32" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
       <ComboBox Name="Condition" DockPanel.Dock="Right" Width="140" Margin="8,0,0,0" AutomationProperties.Name="알림 조건"/>

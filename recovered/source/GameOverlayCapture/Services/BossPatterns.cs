@@ -40,7 +40,7 @@ internal static class BossPresets
 
     // Compare fixed initial, medial and final slots. A missing final is index
     // zero, so a misread batchim never moves the next syllable out of alignment.
-    private static int JamoDistance(string key,string label)
+    internal static int JamoDistance(string key,string label)
     {
         const int finals=28, perInitial=21*finals;
         int distance=0;

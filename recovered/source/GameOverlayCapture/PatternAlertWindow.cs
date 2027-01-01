@@ -35,6 +35,7 @@ public partial class PatternAlertWindow : Window
     private readonly BossPattern? pattern;
     private readonly EffectRule? effect;
     private readonly bool debuff;
+    internal IReadOnlyList<EffectRule>? RegisteredEffects {get;init;}
     internal EffectRule? EffectResult {get;private set;}
     private readonly AlertPreview player=new();
     private readonly int volume;
@@ -64,6 +65,12 @@ public partial class PatternAlertWindow : Window
         EffectFields.Visibility=Visibility.Visible;
         if(!boss)
         {
+            bool fromCatalog=EffectCatalog.Lookup(rule) is {Boss:false};
+            Location.Text=fromCatalog ? $"게임 내 이름  ·  {EffectCatalog.GameName(rule)}" :
+                "게임에서 아이콘 옆에 표시된 버프 이름을 입력하세요.";
+            EffectName.ToolTip=fromCatalog ? "알림에 표시할 이름입니다. 게임에서 찾는 이름은 그대로 유지됩니다." :
+                "같은 아이콘을 쓰는 버프는 이 이름으로 구분합니다.";
+            System.Windows.Automation.AutomationProperties.SetName(EffectName,fromCatalog?"알림 표시 이름":"게임 내 버프 이름");
             ArcanaFields.Visibility=Visibility.Visible;
             ArcanaChoice.ItemsSource=EffectCatalog.Arcanas.Prepend(EffectCatalog.Common).ToArray();
             ArcanaChoice.SelectedItem=rule.Arcana??EffectCatalog.Common;
@@ -211,7 +218,15 @@ public partial class PatternAlertWindow : Window
         {
             string name=EffectName.Text.Trim();
             if(name.Length==0) { Status.Text="효과 이름을 입력하세요."; EffectName.Focus();return; }
-            EffectResult=effect with {Name=name,Arcana=ArcanaChoice.SelectedIndex>0 ? (string)ArcanaChoice.SelectedItem : null,OnGain=Condition.SelectedIndex==1,Timing=(EffectTiming)Condition.SelectedIndex,Alert=Result};
+            var edited=effect with {Name=name,Arcana=ArcanaChoice.SelectedIndex>0 ? (string)ArcanaChoice.SelectedItem : null,OnGain=Condition.SelectedIndex==1,Timing=(EffectTiming)Condition.SelectedIndex,Alert=Result};
+            if(!debuff && RegisteredEffects?.FirstOrDefault(r=>r.Id!=effect.Id && EffectCatalog.SameEffect(r,edited,false)) is {} existing)
+            {
+                Status.Text=$"‘{existing.Name}’으로 이미 등록된 버프입니다.";
+                EffectName.Focus();
+                EffectName.SelectAll();
+                return;
+            }
+            EffectResult=edited;
         }
         DialogResult=true;
     }

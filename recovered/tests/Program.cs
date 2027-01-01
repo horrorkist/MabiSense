@@ -518,7 +518,7 @@ static class Program
         main.Effects.DebuffPage.IsSelected=true;
         Snapshot(main,"fresh-debuffs");
         Check(main.Effects.FindName("EffectCoach")==null,"debuffs automatic navigation");
-        Check(main.Effects.AreaText.Text=="체력바 위 자동 감지" && fresh.Alerts.Debuffs.Rules.Count(r=>r.Alert.Enabled)==8,
+        Check(main.Effects.AreaText.Text=="체력바 위 자동 감지" && fresh.Alerts.Debuffs.Rules.Count(r=>r.Alert.Enabled)==10,
             "debuff discovery label and optional rules off");
         main.Effects.BoostPage.IsSelected=true;
         Snapshot(main,"fresh-tuairim");

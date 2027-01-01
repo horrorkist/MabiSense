@@ -16,6 +16,8 @@ public partial class EffectPanel : UserControl
     private sealed class Row(EffectRule rule,string sound) : INotifyPropertyChanged
     {
         public EffectRule Rule=>rule;
+        public string NameHint=>EffectCatalog.Lookup(rule) is {Boss:false} entry && entry.Name!=rule.Name
+            ? $"{rule.Name}\n게임 내 이름  ·  {entry.Name}" : rule.Name;
         public string Summary=>rule.Arcana==null ? rule.Condition+"  ·  "+sound :
             string.Join("  ·  ",new[]{rule.Arcana,EffectCatalog.Lookup(rule)?.Duration,rule.Condition,sound}.Where(s=>s!=null));
         public string Status {get;private set;}=rule.Alert.Enabled?"대기":"꺼짐";
@@ -96,7 +98,7 @@ public partial class EffectPanel : UserControl
         Add.Content=boss?"＋ 디버프 추가":"＋ 버프 추가";
         Heading.Text=boss?"보스 디버프":"내 버프";
         Help.ToolTip=boss?"보스 이름과 체력이 보이면 체력바 위의 디버프를 감지합니다.\n던전 패턴 알람을 꺼도 동작합니다.":
-            "버프 목록 창을 펼쳐 두면 위치를 자동으로 찾습니다.\n필요하면 남은 시간까지 포함해 직접 지정하세요.";
+            "버프 목록 창을 펼쳐 두세요. 같은 아이콘은 옆의 이름으로 구분합니다.\n직접 지정할 때는 이름과 남은 시간까지 포함하세요.";
         Feedback.Text="";
         RefreshRows();
     }
@@ -177,7 +179,7 @@ public partial class EffectPanel : UserControl
             visible=rows.Where(r=>r.Rule.Name.Replace(" ","").Contains(key,StringComparison.OrdinalIgnoreCase) ||
                 (r.Rule.Arcana??EffectCatalog.Common).Replace(" ","").Contains(key,StringComparison.OrdinalIgnoreCase) ||
                 (r.Rule.Arcana!=null && key=="아르카나") ||
-                matches.Any(e=>EffectScan.SameIcon(r.Rule,e.Rule))).ToArray();
+                matches.Any(e=>EffectCatalog.SameEffect(r.Rule,e.Rule,boss))).ToArray();
         }
         Rows.ItemsSource=visible;
         BatchSound.IsEnabled=visible.Length>0;
@@ -278,17 +280,24 @@ public partial class EffectPanel : UserControl
         if(light.Max()-light.Min()<32)
         { Feedback.Text="아이콘의 색상 차이가 부족합니다. 그림 전체를 다시 선택하세요.";return; }
         var captured=new EffectRule("",w,h,pixels,new());
+        if(!boss)
+        {
+            // A captured icon can be shared by multiple effects. Keep the typed
+            // in-game name editable even when the picture suggests a skill.
+            var suggested=EffectCatalog.ArcanaMatch(captured)?.Rule;
+            Configure(captured with {Name=suggested?.Name??"",Arcana=suggested?.Arcana,
+                Timing=suggested?.When??EffectCatalog.Recommend(captured,false)},true);
+            return;
+        }
         if(Group.Rules.FirstOrDefault(r=>EffectScan.SameIcon(r,captured)) is {} existing)
         {
             Feedback.Text=Group.Includes(existing) ? $"이미 등록한 효과입니다 · {existing.Name}" :
                 $"이미 등록한 효과입니다. 왼쪽에서 {existing.Arcana??EffectCatalog.Common} 항목을 켜세요.";
             return;
         }
-        if(!boss && EffectCatalog.ArcanaMatch(captured) is {} match)
-            captured=captured with {Arcana=match.Rule.Arcana,CatalogId=match.Id};
         int number=1;
         string name;
-        do { name=(boss?"디버프 ":"버프 ")+number++; } while(Group.Rules.Any(r=>r.Name==name));
+        do { name="디버프 "+number++; } while(Group.Rules.Any(r=>r.Name==name));
         Configure(captured with {Name=name,Timing=EffectCatalog.Recommend(captured,boss)},true);
     }
 
@@ -335,7 +344,7 @@ public partial class EffectPanel : UserControl
         {
             sounds=catalog.Scan();
             if(adding) rule=rule with {Id=Guid.NewGuid().ToString("N")};
-            var dialog=new PatternAlertWindow(rule,boss,settings.Volume,sounds){Owner=Main};
+            var dialog=new PatternAlertWindow(rule,boss,settings.Volume,sounds){Owner=Main,RegisteredEffects=group.Rules};
             dialog.ConfigureDisplay(host.DisplayProfile,DisplayKey,rule.Id);
             Main.ConfigureScrolling(dialog);
             editor=dialog;

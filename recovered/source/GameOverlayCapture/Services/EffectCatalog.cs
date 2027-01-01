@@ -14,7 +14,7 @@ internal sealed record CatalogEffect(bool Boss, int Id, string Category, EffectR
     public string Detail => $"{Category}  ·  {Duration??$"#{Id}"}  ·  {Rule.Condition}";
     public BitmapSource Icon { get; } = Rule.Icon;
     private readonly string searchText = Normalize($"{Rule.Name} {Keywords} {Category} {(Rule.Arcana!=null?"아르카나":"")}");
-    private static string Normalize(string text) => new(text.Where(char.IsLetterOrDigit).ToArray());
+    internal static string Normalize(string text) => new(text.Where(char.IsLetterOrDigit).ToArray());
 
     internal bool Matches(string query)
     {
@@ -35,12 +35,17 @@ internal static class EffectCatalog
     private static readonly Lazy<CatalogEffect[]> entries = new(Load);
     internal static IReadOnlyList<CatalogEffect> All => entries.Value;
 
-    // Keep the most commonly requested effects first. The same in-game picture
-    // must map to a single rule, including when a player has renamed it.
+    // The name beside a buff icon is independent of a user's display name.
+    // The boss strip only contains icons and timers, so it cannot disambiguate names.
+    internal static string GameName(EffectRule rule) => Lookup(rule)?.Name ?? rule.Name;
+    internal static bool SameEffect(EffectRule left,EffectRule right,bool boss) =>
+        EffectScan.SameIcon(left,right) && (boss || string.Equals(
+            CatalogEffect.Normalize(GameName(left)),CatalogEffect.Normalize(GameName(right)),StringComparison.OrdinalIgnoreCase));
+
     private static readonly Lazy<EffectRule[]> selfDefaults=new(()=>Defaults(false,
-        [192,193,680,511,177,63,1150,435,1040,1186,1225,645,406,407,408,59]));
+        [192,193,680,511,177,63,1150,435,1040,1160,1186,1225,645,406,407,408,59]));
     private static readonly Lazy<EffectRule[]> bossDefaults=new(()=>Defaults(true,
-        [1164,1165,1166,1176,392,912,211,598,1138,1026]));
+        [1164,1165,1166,1176,392,912,211,598,1138,1026,1093,1094]));
 
     private static EffectRule[] Defaults(bool boss,int[] ids)
     {
@@ -50,15 +55,13 @@ internal static class EffectCatalog
         var rules=new List<EffectRule>();
         foreach(var e in selection)
         {
-            if(rules.Any(r=>EffectScan.SameIcon(r,e.Rule))) continue;
+            if(rules.Any(r=>SameEffect(r,e.Rule,boss))) continue;
             string name=e.Id switch
             {
-                406=>"라데카 · 브레스/비전/마이트",
-                1040=>"대 축복의 코르플레 나팔",
+                1093 or 1094=>"프라가라흐 · "+e.Name,
                 392=>"미르·케라우노스 방어/보호 감소",
                 912=>"야옹 · 방어/보호 감소",
                 211=>"본드래곤 · 방어/보호 감소",
-                1224=>"흐름 / 격류",
                 _=>e.Name
             };
             rules.Add(e.Rule with {Name=name});
@@ -69,18 +72,18 @@ internal static class EffectCatalog
     internal static void AddDefaults(EffectGroup group,bool boss)
     {
         // Never re-add a deleted effect or reapply an old default after a user opted in.
-        const int revision=3;
-        if(group.DefaultsAdded && (!boss || group.DefaultRevision>=revision)) return;
+        int revision=boss ? 4 : 1;
+        if(group.DefaultsAdded && group.DefaultRevision>=revision) return;
         var defaults=(boss ? bossDefaults : selfDefaults).Value;
+        if(!boss && group.DefaultRevision<1) MigrateBuffNames(group,defaults);
         foreach(var rule in defaults)
         {
-            int introduced=rule.CatalogId switch {1176=>1,598=>3,_=>0};
+            int introduced=rule.CatalogId switch {1176=>1,598=>3,1093 or 1094=>4,_=>0};
             bool add=!group.DefaultsAdded || group.DefaultRevision<introduced;
             bool disable=boss && group.DefaultRevision<2 && !rule.Alert.Enabled;
             if(!add && !disable) continue;
             int index=group.Rules.FindIndex(r=>r.CatalogId==rule.CatalogId ||
-                r.Name.Replace(" ","")==rule.Name.Replace(" ","") ||
-                EffectScan.SameIcon(r,rule));
+                SameEffect(r,rule,boss));
             if(index>=0)
             {
                 var saved=group.Rules[index];
@@ -95,7 +98,52 @@ internal static class EffectCatalog
                 group.Rules.Add(rule with {Pixels=rule.Pixels.ToArray()});
         }
         group.DefaultsAdded=true;
-        if(boss) group.DefaultRevision=revision;
+        group.DefaultRevision=revision;
+    }
+
+    private static void MigrateBuffNames(EffectGroup group,EffectRule[] defaults)
+    {
+        var rules=group.Rules;
+        for(int i=0;i<rules.Count;i++)
+        {
+            var saved=rules[i];
+            int id=saved.Name switch
+            {
+                "물리 공격력 강화"=>63,
+                "엘레멘탈 인젝션"=>1120,
+                "라데카 · 브레스/비전/마이트"=>406,
+                "대 축복의 코르플레 나팔"=>1040,
+                "흐름 / 격류"=>1224,
+                "파이어 엘레멘탈 부여 / 전투의 의지"=>793,
+                "구원의 메아리 / 전장의 함성"=>801,
+                _=>0
+            };
+            if(id==0) continue;
+            var original=All.Single(e=>!e.Boss && e.Id==id).Rule;
+            if(saved.CatalogId==id || (saved.CatalogId==0 && saved.Pixels.AsSpan().SequenceEqual(original.Pixels)))
+                rules[i]=saved with {Name=original.Name,CatalogId=id};
+        }
+
+        // A deleted combined entry must stay deleted. A surviving one shares
+        // its original settings with each new sibling, including mute and opt-out.
+        if(!group.DefaultsAdded) return;
+        Split(406,407,408);
+        Split(1040,1160);
+        Split(1224,1204);
+        void Split(int sourceId,params int[] ids)
+        {
+            int index=rules.FindIndex(r=>r.CatalogId==sourceId);
+            if(index<0) return;
+            var source=rules[index];
+            foreach(int id in ids)
+            {
+                if(rules.Count>=EffectGroup.MaxRules) break;
+                var sibling=defaults.Single(r=>r.CatalogId==id);
+                if(rules.Any(r=>r.CatalogId==id || SameEffect(r,sibling,false))) continue;
+                rules.Insert(++index,sibling with {Id=Guid.NewGuid().ToString("N"),Pixels=sibling.Pixels.ToArray(),
+                    Alert=source.Alert,Timing=source.When,OnGain=source.OnGain,Arcana=source.Arcana});
+            }
+        }
     }
 
     // v0.11.1 populated every former arcana entry with Expiry, including
@@ -110,7 +158,7 @@ internal static class EffectCatalog
             var rule=group.Rules[i];
             if(rule.CatalogId!=0 || rule.Arcana!=null) continue;
             var entry=candidates.FirstOrDefault(e=>e.Rule.Pixels.AsSpan().SequenceEqual(rule.Pixels) &&
-                (e.Rule.Arcana!=null || e.Name==rule.Name || rule.Name==LegacyName(e.Id)));
+                (e.Name==rule.Name || rule.Name==LegacyName(e.Id)));
             entry??=ArcanaMatch(rule);
             if(entry==null) continue;
             if(entry.LegacyDefault)
@@ -120,13 +168,13 @@ internal static class EffectCatalog
                 continue;
             }
             var timing=rule.When==EffectTiming.Expiry ? entry.Rule.When : rule.When;
-            group.Rules[i]=rule with {CatalogId=entry.Id, Arcana=entry.Rule.Arcana, Timing=timing,
-                Name=entry.Id==1120 && rule.Name=="엘레멘탈 부여" ? entry.Name : rule.Name};
+            group.Rules[i]=rule with {CatalogId=entry.Id, Arcana=entry.Rule.Arcana, Timing=timing};
         }
         static string? LegacyName(int id)=>id switch
         {
             793=>"파이어 엘레멘탈 부여 / 전투의 의지",
             801=>"구원의 메아리 / 전장의 함성",
+            1224=>"흐름 / 격류",
             _=>null
         };
     }
@@ -134,8 +182,10 @@ internal static class EffectCatalog
     internal static CatalogEffect? ArcanaMatch(EffectRule rule)
     {
         var matches=All.Where(e=>!e.Boss && EffectScan.SameIcon(rule,e.Rule)).ToArray();
+        var named=matches.FirstOrDefault(e=>SameEffect(e.Rule,rule,false));
+        if(named!=null) return named.Rule.Arcana!=null ? named : null;
         return matches.Length>0 && matches[0].Rule.Arcana!=null &&
-            matches.All(e=>e.Rule.Arcana==matches[0].Rule.Arcana) ? matches[0] : null;
+            matches.All(e=>e.Rule.Arcana==matches[0].Rule.Arcana && e.Name==matches[0].Name) ? matches[0] : null;
     }
 
     internal static EffectTiming Recommend(EffectRule rule,bool boss)

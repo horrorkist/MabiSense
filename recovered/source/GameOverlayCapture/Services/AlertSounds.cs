@@ -32,7 +32,7 @@ internal sealed class SoundCatalog(string directory, string comparisonDirectory)
 
     internal static string EffectDefault(bool boss,List<AlertSound> sounds,EffectTiming? timing=null)
     {
-        if(timing==EffectTiming.Expiry && sounds.Exists(s=>s.Id.Equals(ChargeId,StringComparison.OrdinalIgnoreCase)))
+        if(!boss && timing==EffectTiming.Expiry && sounds.Exists(s=>s.Id.Equals(ChargeId,StringComparison.OrdinalIgnoreCase)))
             return ChargeId;
         return sounds.Find(s=>s.Id.Equals(boss?DebuffId:BuffId,StringComparison.OrdinalIgnoreCase))?.Id
             ?? (boss?"tone/3":"tone/2");

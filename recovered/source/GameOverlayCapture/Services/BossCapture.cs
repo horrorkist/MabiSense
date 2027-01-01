@@ -142,7 +142,7 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
             reading=await ReadFrameAsync(engine,pixels,width,client,token,now);
         var regions=Scan?.Locate(pixels,width,client,tracked,now,token)??new(tracked,null,null,null,null);
         if(Scan?.HasWork==true)
-            reading=reading with {Effects=Scan.Read(pixels,width,client,reading,token),
+            reading=reading with {Effects=await Scan.ReadAsync(pixels,width,client,reading,token),
                 TuairimPercent=Scan.ReadTuairim(pixels,width,client),Party=Scan.ReadParty(pixels,width,client)};
         return reading with {Regions=regions};
     }
@@ -383,7 +383,7 @@ internal static class BossOcr
         return crop;
     }
 
-    private static async Task<string> ReadAsync(OcrEngine engine,BitmapSource image,CancellationToken token,double zoom)
+    internal static async Task<string> ReadAsync(OcrEngine engine,BitmapSource image,CancellationToken token,double zoom)
     {
         token.ThrowIfCancellationRequested();
         const int pad=12;
@@ -399,7 +399,7 @@ internal static class BossOcr
         if (sum>(w-2*pad)*2*128L)
             for(int y=pad;y<h-pad;y++) for(int x=pad;x<w-pad;x++) data[y*w+x]=(byte)(255-data[y*w+x]);
         using var bitmap=SoftwareBitmap.CreateCopyFromBuffer(data.AsBuffer(),BitmapPixelFormat.Gray8,w,h);
-        var result=await engine.RecognizeAsync(bitmap);
+        var result=await engine.RecognizeAsync(bitmap).AsTask(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         return string.Join(" ",result.Lines.Select(line=>line.Text)).Trim();
     }

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Media.Imaging;
 using System.Windows;
 using GameOverlayCapture.Models;
 
@@ -88,6 +90,7 @@ internal sealed class EffectScan
         internal EffectArea? Area=manual;
     }
     private readonly List<Band> bands=[];
+    private readonly BuffLabelReader? labels;
     private readonly HashSet<EffectRule> framedBuffs=[];
     private readonly Dictionary<EffectRule,EffectRule[]> enlarged=[];
     private readonly Dictionary<EffectRule,(Int32Rect Icon,bool LeftEdge)> buffRows=[];
@@ -101,8 +104,10 @@ internal sealed class EffectScan
     internal int? ReadTuairim(byte[] pixels,int stride,Int32Rect client)=>
         gauge==null ? null : TuairimGauge.Read(pixels,stride,client,gauge);
     internal bool NeedsBoss=>bands.Any(b=>b.Boss);
-    internal EffectScan(AlertSettings settings,int width,int height)
+    internal EffectScan(AlertSettings settings,int width,int height,
+        Func<BitmapSource,double,CancellationToken,Task<string>>? recognize=null)
     {
+        if(settings.Buffs.Active) labels=new(settings.Buffs,recognize);
         EffectArea? Fits(EffectArea? a)=>a is {Valid:true} && a.Width==width && a.Height==height ? a : null;
         void Add(EffectGroup group,bool boss)
         {
@@ -113,7 +118,7 @@ internal sealed class EffectScan
             bands.Add(band);
             foreach(var rule in rules.Where(r=>r.Width==16 && r.Height==16))
             {
-                if(!boss && rule.When==EffectTiming.Expiry && HasFrame(rule.Pixels,0)) framedBuffs.Add(rule);
+                if(!boss && (rule.When==EffectTiming.Expiry || labels!.Required(rule)) && HasFrame(rule.Pixels,0)) framedBuffs.Add(rule);
                 if(boss && (band.Area==null || band.Area.Box.Height<=80))
                     enlarged[rule]=[Scale(rule,24,false),Scale(rule,24,true),Scale(rule,32,false),Scale(rule,32,true)];
             }
@@ -149,7 +154,10 @@ internal sealed class EffectScan
         return new(health,buffs,debuffs,Area(gauge),Area(partyArea));
     }
 
-    internal EffectSample[] Read(byte[] pixels,int stride,Int32Rect client,BossReading hp,CancellationToken token)
+    internal EffectSample[] Read(byte[] pixels,int stride,Int32Rect client,BossReading hp,CancellationToken token) =>
+        ReadAsync(pixels,stride,client,hp,token).GetAwaiter().GetResult();
+
+    internal async Task<EffectSample[]> ReadAsync(byte[] pixels,int stride,Int32Rect client,BossReading hp,CancellationToken token)
     {
         var results=new List<EffectSample>();
         foreach(var band in bands)
@@ -193,18 +201,19 @@ internal sealed class EffectScan
                 }
                 int score;
                 Int32Rect position;
+                List<Int32Rect>? candidates=!band.Boss && labels!.Required(rule) ? [] : null;
                 if(!band.Boss && frames!=null && framedBuffs.Contains(rule))
                 {
                     score=0;
                     position=default;
                     foreach(var frame in frames)
                     {
-                        int candidate=Match(frame,rule,pixels,stride,client,token,out var location);
+                        int candidate=Match(frame,rule,pixels,stride,client,token,out var location,candidates);
                         if(candidate>score) {score=candidate;position=location;}
-                        if(score==100) break;
+                        if(score==100 && candidates==null) break;
                     }
                 }
-                else score=Match(area,rule,pixels,stride,client,token,out position);
+                else score=Match(area,rule,pixels,stride,client,token,out position,candidates);
                 if(score<PresentScore && enlarged.TryGetValue(rule,out var variants))
                 {
                     foreach(var variant in variants)
@@ -216,6 +225,17 @@ internal sealed class EffectScan
                     }
                 }
                 bool? found=score>=PresentScore ? true : score<=74 ? false : null;
+                if(found==true && candidates!=null)
+                {
+                    var match=await labels!.SelectAsync(rule,candidates,pixels,stride,client,area,token).ConfigureAwait(false);
+                    if(match.Found==null)
+                    {
+                        results.Add(new(rule,false,identity,null,score,match.Reason!));
+                        continue;
+                    }
+                    found=match.Found;
+                    if(found==true) position=match.Position;
+                }
                 // A different part of the panel can still be visible under an
                 // inventory window. Verify the row before inferring a transition.
                 if(!band.Boss && rule.When!=EffectTiming.Expiry && rule.Width==16 && rule.Height==16)
@@ -247,7 +267,7 @@ internal sealed class EffectScan
 
     // The native 16px buff icons have a common alternating gold/dark top edge.
     // Locate it once per frame instead of rescanning the whole panel for each
-    // timed effect. Toggle and custom unframed rules retain full-area matching.
+    // timed or shared effect. Unframed rules retain full-area matching.
     private static bool HasFrame(byte[] p,int at)
     {
         int red=at+2;
@@ -418,7 +438,7 @@ internal sealed class EffectScan
 
     // Pixel-aligned search over the entire band. Ignore the animated outside
     // border and lower-right counters. Reject unrelated positions cheaply.
-    private static int Match(RectData box,EffectRule rule,byte[] pixels,int stride,Int32Rect client,CancellationToken token,out Int32Rect position)
+    private static int Match(RectData box,EffectRule rule,byte[] pixels,int stride,Int32Rect client,CancellationToken token,out Int32Rect position,List<Int32Rect>? candidates=null)
     {
         position=default;
         int w=rule.Width,h=rule.Height;
@@ -455,20 +475,24 @@ internal sealed class EffectScan
         int verifications=0;
         int limit=32*count*3;
         int best=limit;
+        int accepted=(101-PresentScore)*count*3;
         for(int y=0;y<=box.Height-h;y++)
         {
             token.ThrowIfCancellationRequested();
             int first=((box.Y+client.Y+y)*stride+box.X+client.X)*4;
             for(int at=first;at<=first+4*(box.Width-w);at+=4)
             {
+                // A perfect match may belong to another buff. Collect all
+                // candidate rows for shared icons, even after a 100% match.
+                int cutoff=candidates==null ? best : Math.Max(best,accepted);
                 int error=0;
                 for(int j=0;j<count;j++)
                 {
                     int a=at+offsets[j],b=template[j];
                     error+=Math.Abs(pixels[a]-icon[b])+Math.Abs(pixels[a+1]-icon[b+1])+Math.Abs(pixels[a+2]-icon[b+2]);
-                    if(error>=best || (j==7 && error>8*3*62)) {error=best;break;}
+                    if(error>=cutoff || (j==7 && error>8*3*62)) {error=cutoff;break;}
                 }
-                if(error<best)
+                if(error<cutoff)
                 {
                     if(error<26*count*3)
                     {
@@ -476,13 +500,15 @@ internal sealed class EffectScan
                         if(++verifications>512) return 80;
                         error=Verify(at,error);
                     }
+                    if(candidates!=null && error<accepted)
+                        candidates.Add(new(box.X+(at-first)/4,box.Y+y,w,h));
                     if(error<best)
                     {
                         best=error;
                         position=new(box.X+(at-first)/4,box.Y+y,w,h);
                     }
                 }
-                if(best==0) return 100;
+                if(best==0 && candidates==null) return 100;
             }
         }
         return best==limit?0:100-best/(count*3);

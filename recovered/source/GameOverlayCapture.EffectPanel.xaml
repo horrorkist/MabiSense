@@ -233,7 +233,7 @@
           <Image Source="{Binding Rule.Icon}" Width="32" Height="32" Margin="13,0,10,0" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
           <TextBlock Text="{Binding Status}" DockPanel.Dock="Right" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="4,0" FontSize="12" ToolTip="{Binding Detail}"/>
           <StackPanel VerticalAlignment="Center">
-           <TextBlock Text="{Binding Rule.Name}" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Rule.Name}"/>
+           <TextBlock Text="{Binding Rule.Name}" FontWeight="Bold" TextTrimming="CharacterEllipsis" ToolTip="{Binding NameHint}"/>
            <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Summary}"/>
           </StackPanel>
          </DockPanel>
