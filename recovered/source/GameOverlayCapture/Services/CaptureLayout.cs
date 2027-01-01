@@ -9,16 +9,36 @@ namespace GameOverlayCapture.Services;
 // All coordinates here are physical px, except relative Placement offsets (DIP).
 internal static class CaptureLayout
 {
-    private readonly record struct Grid(int Count, int Columns, int Size, int Gap, Flow FlowDirection)
+    // Reserve space at configuration time. Readiness never participates in layout.
+    internal static int Margin(int size) => Math.Clamp(size/9,4,9);
+
+    internal static int OuterMargin(Layer layer) => !layer.IsGroup && layer.ReadyBorder
+        ? Margin(Math.Min(layer.WindowRect.Width,layer.WindowRect.Height)) : 0;
+
+    // A standalone layer stores its icon bounds. Only its native window grows.
+    internal static RectData WindowBounds(Layer layer,RectData icon)
+    {
+        int m=OuterMargin(layer);
+        return m==0 ? icon : new(icon.X-m,icon.Y-m,icon.Width+2*m,icon.Height+2*m);
+    }
+
+    internal static RectData[] Destinations(Layer layer)
+    {
+        if(layer.IsGroup) return Tiles(layer);
+        int m=OuterMargin(layer);
+        return [layer.WindowRect with { X=m,Y=m }];
+    }
+
+    private readonly record struct Grid(int Count, int Columns, int Size, int Gap, Flow FlowDirection,int Margin)
     {
         private bool Vertical => FlowDirection is Flow.Down or Flow.Up;
         private int Across => Math.Min(Columns, Count);
         private int Lines => (Count - 1) / Columns + 1;
-        private int Span => Size + Gap;
+        private int Span => Size + Math.Max(Gap,2*Margin);
         public RectData Bounds(RectData origin) => origin with
         {
-            Width = checked((Vertical ? Lines : Across) * Span - Gap),
-            Height = checked((Vertical ? Across : Lines) * Span - Gap)
+            Width = checked(((Vertical ? Lines : Across)-1) * Span + Size + 2*Margin),
+            Height = checked(((Vertical ? Across : Lines)-1) * Span + Size + 2*Margin)
         };
 
         public RectData Cell(int slot)
@@ -27,7 +47,7 @@ internal static class CaptureLayout
             int used = Math.Min(Columns, Count - line * Columns);
             if (FlowDirection is Flow.Left or Flow.Up) main = used - 1 - main;
             int offset = main * Span + (Across - used) * Span / 2;
-            return new(Vertical ? line * Span : offset, Vertical ? offset : line * Span, Size, Size);
+            return new(Margin+(Vertical ? line * Span : offset), Margin+(Vertical ? offset : line * Span), Size, Size);
         }
     }
 
@@ -37,8 +57,10 @@ internal static class CaptureLayout
         int count = !full && layout?.Compact == true
             ? layer.Members.Count(m => !m.Hidden)
             : layer.Members.Count;
+        int size=draft?.CellSize ?? layer.CellSize;
+        int margin=layer.Members.Any(tile=>tile.ReadyBorder) ? Margin(size) : 0;
         return new(Math.Max(1, count), Math.Max(1, draft?.Columns ?? layer.Columns),
-            draft?.CellSize ?? layer.CellSize, draft?.Gap ?? layer.Gap, layout?.Flow ?? Flow.Right);
+            size, draft?.Gap ?? layer.Gap, layout?.Flow ?? Flow.Right,margin);
     }
 
     private static (double X,double Y) Pivot(RectData box,Pin pin) =>

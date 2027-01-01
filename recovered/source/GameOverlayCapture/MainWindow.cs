@@ -415,6 +415,28 @@ public partial class MainWindow : Window
         OverlayCoach.ReduceMotion=reduce;
         GroupCoach.ReduceMotion=reduce;
         LayoutCoach.ReduceMotion=reduce;
+        UpdateSkillSamples(reduce);
+    }
+
+    private void UpdateSkillSamples(bool reduce)
+    {
+        var selected=SkillStyles.SelectedIndex;
+        SkillStyles.Items.Clear();
+        foreach(var style in Enum.GetValues<ReadyStyle>())
+        {
+            string name=style switch {
+                ReadyStyle.March=>"행진 점선",ReadyStyle.Orbit=>"별빛 궤도",
+                ReadyStyle.Corners=>"붉은 모서리",_=>"황금 파동"
+            };
+            var panel=new StackPanel { Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center };
+            panel.Children.Add(new SkillGlow(style,5,reduce,sample:true){Width=44,Height=44});
+            panel.Children.Add(new TextBlock { Text=name,FontSize=12,VerticalAlignment=VerticalAlignment.Center,Margin=new(7,0,0,0) });
+            var option=new ListBoxItem { Content=new Viewbox { Child=panel,StretchDirection=StretchDirection.DownOnly },
+                Tag=style,ToolTip=name };
+            System.Windows.Automation.AutomationProperties.SetName(option,name);
+            SkillStyles.Items.Add(option);
+        }
+        SkillStyles.SelectedIndex=Math.Max(0,selected);
     }
 
     private void UpdateProfiles()
@@ -566,6 +588,7 @@ public partial class MainWindow : Window
         GroupFields.Visibility = item.IsGroup ? Visibility.Visible : Visibility.Collapsed;
         SkillOptions.Visibility = !item.IsGroup && SkillSlot.Supported(item.SourceRect) ? Visibility.Visible : Visibility.Collapsed;
         SkillBorder.IsChecked=item.ReadyBorder;
+        SkillStyles.SelectedIndex=Enum.IsDefined(item.HighlightStyle) ? (int)item.HighlightStyle : 0;
         SkillAudio.IsChecked=item.ReadySound!=null;
         SkillSound.SelectedValue=item.ReadySound??"tone/2";
         SkillSound.ToolTip=SkillSound.SelectedItem==null && item.ReadySound!=null ? "파일 없음 · "+item.ReadySound : null;
@@ -610,8 +633,17 @@ public partial class MainWindow : Window
         {
             if(SkillAudio.IsChecked==true && SkillSound.SelectedItem==null)
             { Feedback.Text="스킬 완료음을 선택하세요."; return; }
+            var root=manager.Root(item);
+            if(root.IsGroup && !item.ReadyBorder && SkillBorder.IsChecked==true)
+            {
+                var trial=ProfileService.Copy(root);
+                trial.Members[root.Members.IndexOf(item)].ReadyBorder=true;
+                if(CoordinateService.Bounds(trial) is {Width:>32768} or {Height:>32768})
+                { Feedback.Text="강조 여백을 확보하려면 그룹 크기를 줄이세요."; return; }
+            }
             item.ReadySound=SkillAudio.IsChecked==true ? (string)SkillSound.SelectedValue : null;
             item.ReadyBorder=SkillBorder.IsChecked==true;
+            if(SkillStyles.SelectedItem is ListBoxItem {Tag:ReadyStyle style}) item.HighlightStyle=style;
         }
         item.ClickThrough = PassEdit.IsChecked == true;
         item.Label = name;

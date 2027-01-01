@@ -105,6 +105,7 @@ public sealed class OverlayManager : IDisposable
         bool linked = Profile.Layers.Any(l=>l.Layout!=null) || Profile.Display!=null;
         foreach (var (layer,window) in windows.ToArray())
         {
+            window.ReduceMotion=Profile.Display?.ReduceMotion==true;
             var state = Targets.Resolve(layer,Library.HideInactive);
             nint handle = state.Handle;
             // An unlocked empty group has no thumbnail source yet. Drag it relative

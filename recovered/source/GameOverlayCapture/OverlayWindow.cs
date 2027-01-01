@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using GameOverlayCapture.Models;
@@ -18,6 +17,7 @@ public partial class OverlayWindow : Window
     private readonly ThumbnailService thumbnails;
     private nint target;
     internal RectData DisplayBounds { get; private set; }
+    internal bool ReduceMotion { get; set; }
     internal event Action<int,int>? Moved;
     private bool rendered, moving, disposing;
     public event Action? Changed;
@@ -42,8 +42,9 @@ public partial class OverlayWindow : Window
             finally { moving = false; }
             if (!disposing && NativeMethods.GetWindowRect(hwnd,out var rect))
             {
-                Layer.WindowRect = Layer.WindowRect with { X = rect.Left, Y = rect.Top };
-                Moved?.Invoke(rect.Left,rect.Top);
+                int m=CaptureLayout.OuterMargin(Layer);
+                Layer.WindowRect = Layer.WindowRect with { X = rect.Left+m, Y = rect.Top+m };
+                Moved?.Invoke(rect.Left+m,rect.Top+m);
                 Changed?.Invoke();
             }
         };
@@ -53,33 +54,27 @@ public partial class OverlayWindow : Window
         };
         Closed += (_,_) => thumbnails.Dispose();
         DpiChanged += (_,_) => Dispatcher.InvokeAsync(() => { if (!moving && !disposing) Apply(); });
-        SizeChanged += (_,_) => { if (target != 0 && !disposing) RefreshSkills(); };
+        SizeChanged += (_,_) => { if (target != 0 && !disposing) RenderTiles(); };
+    }
+
+    private void RenderTiles()
+    {
+        rendered=thumbnails.Render(Layer,target);
+        RefreshSkills();
     }
 
     internal void RefreshSkills()
     {
         if(disposing || !IsVisible) return;
         Highlights.Children.Clear();
-        rendered=thumbnails.Render(Layer,target);
         if(!rendered || !Layer.Tiles.Any(t=>t.Highlighted)) return;
-        var cells=CaptureLayout.Tiles(Layer);
+        var cells=CaptureLayout.Destinations(Layer);
         double scale=CoordinateService.Scale(hwnd);
         foreach(var (tile,cell) in Layer.Tiles.Zip(cells))
         {
-            double w=Layer.IsGroup ? cell.Width : DisplayBounds.Width;
-            double h=Layer.IsGroup ? cell.Height : DisplayBounds.Height;
-            int edge=ThumbnailService.Rim(tile,(int)w,(int)h);
-            if(edge==0) continue;
-            var gold=new LinearGradientBrush { StartPoint=new(0,0),EndPoint=new(1,1) };
-            gold.GradientStops.Add(new(Colors.LemonChiffon,0));
-            gold.GradientStops.Add(new(Colors.Orange,.34));
-            gold.GradientStops.Add(new(Colors.LightYellow,.58));
-            gold.GradientStops.Add(new(Colors.Gold,1));
-            var rim=new Border { Width=w/scale,Height=h/scale,BorderBrush=gold,BorderThickness=new((edge+.5)/scale),
-                Opacity=tile.Opacity*(Layer.IsGroup ? Layer.Opacity : 1) };
-            Canvas.SetLeft(rim,cell.X/scale);
-            Canvas.SetTop(rim,cell.Y/scale);
-            Highlights.Children.Add(rim);
+            if(!tile.Highlighted || !tile.ReadyBorder || tile.Hidden) continue;
+            SkillGlow.Add(Highlights,tile.HighlightStyle,cell,scale,ReduceMotion,
+                tile.Opacity*(Layer.IsGroup ? Layer.Opacity : 1));
         }
     }
 
@@ -89,7 +84,7 @@ public partial class OverlayWindow : Window
         if (!refresh && DisplayBounds == bounds) return;
         DisplayBounds = bounds;
         if (refresh) Apply();
-        else CoordinateService.Place(hwnd,DisplayBounds);
+        else CoordinateService.Place(hwnd,CaptureLayout.WindowBounds(Layer,DisplayBounds));
     }
 
     public void Apply()
@@ -97,7 +92,7 @@ public partial class OverlayWindow : Window
         if (disposing || moving) return;
         if (Layer.Layout == null) Layer.WindowRect = DisplayBounds = CoordinateService.OnScreen(CoordinateService.Bounds(Layer));
         else if (Layer.Layout.Place.Target == "absolute") DisplayBounds = CoordinateService.OnScreen(DisplayBounds);
-        CoordinateService.Place(hwnd,DisplayBounds);
+        CoordinateService.Place(hwnd,CaptureLayout.WindowBounds(Layer,DisplayBounds));
         EditBorder.Visibility = Layer.Locked ? Visibility.Collapsed : Visibility.Visible;
         Grip.Visibility = Layer.Locked || Layer.IsGroup ? Visibility.Collapsed : Visibility.Visible;
         Empty.Visibility = Layer.Source == null ? Visibility.Visible : Visibility.Collapsed;
@@ -124,7 +119,7 @@ public partial class OverlayWindow : Window
             return hidden ? "숨김" : state.Status;
         }
         if (!IsVisible) { Show(); Apply(); }
-        if (!rendered) RefreshSkills();
+        if (!rendered) RenderTiles();
         if (!rendered && IsVisible) Hide();
         return rendered ? state.Status : "캡처 재시도";
     }

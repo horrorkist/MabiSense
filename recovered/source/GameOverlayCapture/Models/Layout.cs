@@ -81,6 +81,8 @@ public sealed class GameProfile
 }
 
 // A group owns its ordered children. Only root layers have native windows.
+public enum ReadyStyle { Pulse, March, Orbit, Corners }
+
 public sealed class Layer
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -100,6 +102,8 @@ public sealed class Layer
     public string? ReadySound { get; set; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     public bool ReadyBorder { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public ReadyStyle HighlightStyle { get; set; }
     [JsonIgnore] internal bool Highlighted { get; set; }
     public double Opacity { get; set; } = 1;
     public RectData WindowRect { get; set; } = new(100,100,120,120);

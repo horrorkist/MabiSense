@@ -106,9 +106,12 @@ internal static class UpdateSettingsChecks
                 editor.SkillAudio.IsChecked=true;
                 editor.SkillSound.SelectedValue="tone/3";
                 editor.SkillBorder.IsChecked=true;
+                Check(editor.SkillStyles.Items.Count==4,"four skill effect previews");
+                editor.SkillStyles.SelectedIndex=2;
                 editor.EditButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(editor.PrepareForUpdate() && store.Load().Current.Layers[0].Members[0] is
-                    {ReadySound:"tone/3",ReadyBorder:true,Highlighted:false},"skill preferences survive save, transient readiness does not");
+                    {ReadySound:"tone/3",ReadyBorder:true,HighlightStyle:GameOverlayCapture.Models.ReadyStyle.Orbit,Highlighted:false},
+                    "skill style and sound survive save, transient readiness does not");
             }
             finally { editor.Close(); }
         }

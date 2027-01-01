@@ -99,7 +99,8 @@
           <TextBlock Text="칸 크기 (px)" VerticalAlignment="Center"/><TextBox Name="SizeInput" Width="65" Margin="8,0,14,0"/>
           <TextBlock Text="간격 (px)" VerticalAlignment="Center"/><TextBox Name="Gap" Width="54" Margin="8,0,0,0"/>
          </WrapPanel>
-         <WrapPanel Name="SkillOptions" Margin="0,10,0,0" Visibility="Collapsed">
+         <StackPanel Name="SkillOptions" Margin="0,10,0,0" Visibility="Collapsed">
+         <WrapPanel>
           <CheckBox Name="SkillAudio" VerticalAlignment="Center" Content="스킬 완료음" ToolTip="단축키의 쿨타임 숫자가 사라지면 한 번 재생합니다."/>
           <ComboBox Name="SkillSound" Width="172" Margin="8,0,4,0" MaxDropDownHeight="305" TextSearch.TextPath="Title" SelectedValuePath="Id">
            <ComboBox.ItemTemplate>
@@ -107,8 +108,26 @@
            </ComboBox.ItemTemplate>
           </ComboBox>
           <Button Click="PreviewSkill" Content="&#xE768;" FontFamily="Segoe MDL2 Assets" Padding="9,6" ToolTip="완료음 미리 듣기" AutomationProperties.Name="완료음 미리 듣기"/>
-          <CheckBox Name="SkillBorder" VerticalAlignment="Center" Margin="14,0,0,0" Content="준비 시 테두리" ToolTip="쿨타임 숫자가 없는 동안 금빛 테두리로 강조합니다."/>
+          <CheckBox Name="SkillBorder" VerticalAlignment="Center" Margin="14,0,0,0" Content="준비 시 강조" ToolTip="아이콘 바깥에 강조 여백을 확보합니다. 그룹에서는 칸 사이에 필요한 만큼 간격이 추가됩니다."/>
          </WrapPanel>
+         <ListBox Name="SkillStyles" Margin="0,5,0,0" Background="Transparent" BorderThickness="0"
+                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                  AutomationProperties.Name="스킬 준비 강조 효과" Cursor="Hand">
+          <ListBox.Style>
+           <Style TargetType="ListBox">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+             <DataTrigger Binding="{Binding IsChecked,ElementName=SkillBorder}" Value="True">
+              <Setter Property="Visibility" Value="Visible"/>
+             </DataTrigger>
+            </Style.Triggers>
+           </Style>
+          </ListBox.Style>
+          <ListBox.ItemsPanel>
+           <ItemsPanelTemplate><UniformGrid Rows="1" Columns="4"/></ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+         </ListBox>
+         </StackPanel>
          <WrapPanel>
           <CheckBox Name="PassEdit" Content="잠금 시 클릭 통과" Margin="0,8,16,0"/>
           <Button Content="선택한 대상 창에 다시 연결" Name="Relink" Padding="8,5" Click="Reconnect" Margin="0,5,0,0"/>
