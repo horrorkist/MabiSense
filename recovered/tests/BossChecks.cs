@@ -171,7 +171,15 @@ static class BossChecks
             BossPresets.Identify("불완젼한 궁상")==dream && BossPresets.Identify("져을의 간탈자")==null &&
             BossPresets.Identify("레넨의 미이르 회") == null && BossPresets.Identify("겨울의 찬탈자들")==null,
             "limit replacements and reject inserted or missing characters");
+        const string usurper="겨울의 찬탈자";
+        Require(BossPresets.Identify(usurper.Normalize(System.Text.NormalizationForm.FormD))==usurper &&
+            BossPresets.Identify("겨울의 찬타자")==usurper && BossPresets.Identify("겨울의 찬달자")==usurper &&
+            BossPresets.Identify("겨울의 찬탈쟈")==usurper,"NFC and individual final, initial and medial slots");
+        Require(BossPresets.Identify("겨울의 분신자")==null && BossPresets.Identify("겨울의 힣탈자")==null &&
+            BossPresets.Identify("겨울의 찬탈Z")==null && BossPresets.Identify("브론타너즈")==null,
+            "reject unrelated syllables, non-Hangul replacements and excess jamo changes");
         var labels=stages.SelectMany(stage=>stage.Boss.Split('→',StringSplitOptions.TrimEntries)).Distinct();
+        int checkedReplacements=0;
         foreach(var label in labels)
         {
             string key=label.Replace(" ","");
@@ -179,18 +187,31 @@ static class BossChecks
             for(int i=0;i<key.Length;i++)
             {
                 var chars=key.ToCharArray();
-                chars[i]='힣';
-                Require(BossPresets.Identify(new(chars))==label,"one replacement at any position");
-                if(key.Length<6) continue;
+                // Every other modern Hangul syllable: 18 possible initial,
+                // 20 medial and 27 final substitutions at distance one.
+                int accepted=0;
+                for(char c='가';c<='힣';c++)
+                {
+                    if(c==key[i]) continue;
+                    chars[i]=c;
+                    var match=BossPresets.Identify(new(chars));
+                    Require(match==null || match==label,"substitution must not route to another boss");
+                    if(match!=null) accepted++;
+                    checkedReplacements++;
+                }
+                int one=18+20+27, two=18*20+18*27+20*27;
+                Require(accepted==(key.Length<6?one:one+two),"bounded jamo changes at every position");
+                char ToggleFinal(char syllable)=>(char)(syllable+((syllable-'가')%28==0?1:-1));
+                chars[i]=ToggleFinal(key[i]);
                 for(int j=i+1;j<key.Length;j++)
                 {
-                    chars[j]='힣';
-                    Require(BossPresets.Identify(new(chars))==label,"two replacements at any positions");
+                    chars[j]=ToggleFinal(key[j]);
+                    Require(BossPresets.Identify(new(chars))==(key.Length<6?null:label),"one total budget across positions");
                     chars[j]=key[j];
                 }
             }
         }
-        Console.WriteLine("PASS boss names use bounded equal-length substitutions across the full roster");
+        Console.WriteLine($"PASS {checkedReplacements} Hangul substitutions across the full roster");
         Require(stages.Length==8 && stages.Sum(s=>s.Events.Length)==44,"embedded rules");
         var fight=new Encounter();
         long clock=0;

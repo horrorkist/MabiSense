@@ -36,22 +36,37 @@ internal static class BossPresets
     private static readonly (string Name,string Key)[] Labels=ByName
         .Select(group=>(group.Key,Compact(group.Key))).ToArray();
 
-    private static string Compact(string text)=>string.Concat(text.Where(c=>!char.IsWhiteSpace(c)));
+    private static string Compact(string text)=>string.Concat(text.Where(c=>!char.IsWhiteSpace(c))).Normalize();
+
+    // Compare fixed initial, medial and final slots. A missing final is index
+    // zero, so a misread batchim never moves the next syllable out of alignment.
+    private static int JamoDistance(string key,string label)
+    {
+        const int finals=28, perInitial=21*finals;
+        int distance=0;
+        for(int i=0;i<key.Length;i++)
+        {
+            if(key[i]==label[i]) continue;
+            if(key[i] is <'가' or >'힣' || label[i] is <'가' or >'힣') return int.MaxValue;
+            int a=key[i]-'가', b=label[i]-'가';
+            if(a/perInitial!=b/perInitial) distance++;
+            if(a%perInitial/finals!=b%perInitial/finals) distance++;
+            if(a%finals!=b%finals) distance++;
+        }
+        return distance;
+    }
 
     // Some stages share a boss. A recognized label identifies the boss, not the difficulty.
     public static string? Identify(string text)
     {
         string key=Compact(text);
-        // Hamming distance on Korean syllables. Keep at least two thirds of
-        // the label intact and never shift characters to fit a shorter name.
+        // The substitution budget applies to the entire name, not each syllable.
         int best=Math.Min(2,key.Length/3)+1;
         string? match=null;
         foreach(var (name,label) in Labels)
         {
             if(key.Length!=label.Length) continue;
-            int distance=0;
-            for(int i=0;i<key.Length;i++)
-                if(key[i]!=label[i] && ++distance>best) break;
+            int distance=JamoDistance(key,label);
             if(distance==0) return name;
             if(distance<best)
             {
