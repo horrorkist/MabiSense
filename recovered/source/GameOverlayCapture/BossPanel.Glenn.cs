@@ -28,6 +28,7 @@ public partial class BossPanel
         int ms=500*(GlennLead.SelectedIndex+1);
         if(ms==settings.GlennLeadMs) return;
         settings.GlennLeadMs=ms;
+        settings.GlennLeadChosen=true;
         changed();
     }
 
