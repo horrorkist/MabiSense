@@ -18,14 +18,14 @@ public partial class BossPanel
         GlennMessageOptions.Visibility=show ? Visibility.Visible : Visibility.Collapsed;
         if(!show) return;
         GlennMessageEnabled.IsChecked=GlennLead.IsEnabled=GlennMessageKeyword.IsEnabled=settings.GlennMessageEnabled;
-        GlennLead.SelectedIndex=settings.GlennLeadMs/500-1;
+        GlennLead.Value=settings.GlennLeadMs/1000d;
         GlennMessageKeyword.Text=settings.GlennMessageKeyword??"";
     }
 
-    private void ChangeGlennLead(object sender,SelectionChangedEventArgs e)
+    private void ChangeGlennLead(object sender,RoutedPropertyChangedEventArgs<double> e)
     {
-        if(settings==null || GlennLead.SelectedIndex<0) return;
-        int ms=500*(GlennLead.SelectedIndex+1);
+        if(settings==null) return;
+        int ms=(int)Math.Round(e.NewValue*10)*100;
         if(ms==settings.GlennLeadMs) return;
         settings.GlennLeadMs=ms;
         settings.GlennLeadChosen=true;

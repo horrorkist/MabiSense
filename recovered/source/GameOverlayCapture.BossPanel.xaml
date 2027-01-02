@@ -65,13 +65,14 @@
      <CheckBox Name="GlennMessageEnabled" Content="칼창 회피 (시험)" VerticalAlignment="Center" Click="ToggleGlennMessage"
                ToolTip="본전 70%와 30% 구간에서 사념파를 읽고 예상 투척 시점에 맞춰 한 번 알립니다. 기존 체력 알람은 별도로 동작합니다."/>
      <TextBlock VerticalAlignment="Center" Text="창 투척" Margin="14,0,6,0" Foreground="{DynamicResource Muted}"/>
-     <ComboBox Name="GlennLead" Width="96" Margin="0,0,12,0" SelectionChanged="ChangeGlennLead"
-               AutomationProperties.Name="예상 창 투척 전 알림 시점" ToolTip="사념파가 보인 뒤 약 4.7초에 창을 던지는 것으로 추정합니다.">
-      <ComboBoxItem Content="0.5초 전"/>
-      <ComboBoxItem Content="1초 전"/>
-      <ComboBoxItem Content="1.5초 전"/>
-      <ComboBoxItem Content="2초 전"/>
-     </ComboBox>
+     <Slider Name="GlennLead" Width="166" VerticalAlignment="Center"
+             Minimum="0.5" Maximum="2" TickFrequency="0.1" SmallChange="0.1" LargeChange="0.1"
+             IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" ValueChanged="ChangeGlennLead"
+             AutomationProperties.Name="예상 창 투척 전 알림 시점(초)"
+             ToolTip="값이 클수록 더 일찍 알립니다. 기본값은 투척 1.3초 전입니다.&#10;0.5초부터 2.0초까지 0.1초씩 조절할 수 있습니다."/>
+     <TextBlock Name="GlennLeadValue" Width="54" Margin="8,0,12,0" VerticalAlignment="Center"
+                Foreground="{DynamicResource AccentText}" FontWeight="SemiBold"
+                Text="{Binding ElementName=GlennLead,Path=Value,StringFormat={}{0:0.0}초 전}"/>
      <Grid>
       <TextBox Name="GlennMessageKeyword" MaxLength="48" Padding="7,4" AutomationProperties.Name="칼창 감지 문구"
                ToolTip="비워 두면 자동 판정합니다. 입력하면 해당 문구가 포함된 사념파만 알립니다. 띄어쓰기와 문장 부호는 무시합니다."/>

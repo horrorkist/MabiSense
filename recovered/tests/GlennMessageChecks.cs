@@ -68,8 +68,9 @@ internal static class GlennMessageChecks
         Check(gate.Observe(new(41800,"",true),"",41850),"second phase of the clip");
         Check(!new GlennMessage().Observe(new(100,"",true),"직접 입력",110),"native hit must not bypass custom filter");
         var settings=new AlertSettings();
-        Check(settings.GlennLeadMs==1500,"default reaction lead");
-        foreach(var (saved,expected) in new[]{(500,500),(1000,1500),(1500,1500),(2000,2000),(0,1500)})
+        Check(settings.GlennLeadMs==1300,"default reaction lead");
+        foreach(var (saved,expected) in new[]{(500,500),(1000,1300),(1500,1300),(2000,2000),
+            (400,1300),(1250,1300),(2100,1300)})
         {
             var legacy=new AlertSettings {GlennLeadMs=saved};
             legacy.Normalize();
@@ -82,12 +83,12 @@ internal static class GlennMessageChecks
         Check(!cue.Update(fight.WinterLow,8100,true),"ignore single reading");
         fight.Observe(winter,70,8300);
         Check(cue.Update(fight.WinterLow,8300,true),"confirmed first phase");
-        Check(cue.Schedule(12900,13250,settings.GlennLeadMs) && cue.Due==15850,"first throw, account for OCR latency");
-        Check(!cue.Update(70,14000,true) && !cue.Take(15849,true) && cue.Take(15850,true) &&
-            !cue.Take(15851,true) && !cue.Update(70,17200,true),"stop scanning and issue only one cue");
+        Check(cue.Schedule(12900,13250,settings.GlennLeadMs) && cue.Due==16050,"first throw, account for OCR latency");
+        Check(!cue.Update(70,14000,true) && !cue.Take(16049,true) && cue.Take(16050,true) &&
+            !cue.Take(16051,true) && !cue.Update(70,17200,true),"stop scanning and issue only one cue");
         Check(!cue.Update(57,22300,true) && !cue.Update(36.21m,42500,true),"no scanning outside phases");
         Check(cue.Update(29.74m,43200,true) && cue.Schedule(54350,54600,settings.GlennLeadMs) &&
-            cue.Due==57300 && !cue.Take(57299,true) && cue.Take(57300,true),"second throw");
+            cue.Due==57500 && !cue.Take(57499,true) && cue.Take(57500,true),"second throw");
         fight.Reset("g-w2");
         Check(cue.Update(70,60000,true) && cue.Schedule(61000,61400,1500) && cue.Due==63950 &&
             !cue.Take(63000,false) && !cue.Take(63950,true),"cancel on focus loss");
@@ -106,13 +107,28 @@ internal static class GlennMessageChecks
         Check((panel.GlennMessageOptions.Visibility==Visibility.Visible)==UpdateRelease.Preview,"preview-only controls");
         if(UpdateRelease.Preview)
         {
-            Check(panel.GlennLead.SelectedIndex==2,"show the new default");
-            panel.GlennLead.SelectedIndex=1;
-            var savedLead=ProfileService.Copy(settings);
-            savedLead.Normalize();
-            Check(savedLead.GlennLeadMs==1000,"explicit one-second lead survives reload");
-            panel.GlennLead.SelectedIndex=3;
-            Check(ProfileService.Copy(settings).GlennLeadMs==2000,"profile timing");
+            var slider=panel.GlennLead;
+            panel.Dispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ContextIdle);
+            Check(slider.Value==1.3 && !settings.GlennLeadChosen,"loading a default is not a manual choice");
+            Check(panel.GlennLeadValue.Text=="1.3초 전","show the default in seconds");
+            Check(slider.Minimum==0.5 && slider.Maximum==2 && slider.IsSnapToTickEnabled &&
+                slider.TickFrequency==0.1 && slider.SmallChange==0.1 && slider.LargeChange==0.1,"tenth-second slider");
+            for(int ms=500;ms<=2000;ms+=100)
+            {
+                slider.Value=ms/1000d;
+                var saved=ProfileService.Copy(settings);
+                saved.Normalize();
+                Check(saved.GlennLeadChosen && saved.GlennLeadMs==ms,"slider round trip "+ms);
+                var scheduled=new GlennWindow();
+                Check(scheduled.Update(70,100,true) && scheduled.Schedule(500,550,saved.GlennLeadMs) &&
+                    scheduled.Due==4950-ms,"exact slider timing "+ms);
+            }
+            var other=new AlertSettings {GlennLeadMs=1100,GlennLeadChosen=true};
+            other.Glenn.Boss.Stage="g-w2";
+            panel.UseDungeon(other,stages);
+            Check(slider.Value==1.1,"restore another profile's timing");
+            panel.UseDungeon(settings,stages);
+            Check(slider.Value==2 && panel.GlennLeadValue.Text=="2.0초 전","restore original timing and label");
             panel.GlennMessageKeyword.Text="빙각 낙하";
             Check(ProfileService.Copy(settings).GlennMessageKeyword=="빙각 낙하","profile keyword");
             settings.Glenn.Boss.Stage="g-w1";
@@ -121,6 +137,6 @@ internal static class GlennMessageChecks
         }
         var notice=NoticeVisual.ForGlennMessage(null);
         Check(notice.Pattern.Text.Contains("칼창") && !notice.Hp.Text.Contains('%'),"no fabricated health");
-        Console.WriteLine("PASS Glenn scaled detection, phase gates, delayed dodge cues and stage UI");
+        Console.WriteLine("PASS Glenn scaled detection, phase gates, dodge timing, slider and profile settings");
     }
 }

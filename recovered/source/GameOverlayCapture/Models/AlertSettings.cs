@@ -12,7 +12,7 @@ public sealed class AlertSettings
     public bool HaloSoundEnabled {get;set;}
     public bool GlennMessageEnabled {get;set;}=true;
     public bool PetakDodgeEnabled {get;set;}=true;
-    private const int DefaultGlennLeadMs=1500;
+    private const int DefaultGlennLeadMs=1300;
     public int GlennLeadMs {get;set;}=DefaultGlennLeadMs;
     public bool GlennLeadChosen {get;set;}
     public string GlennMessageKeyword {get;set;}="";
@@ -118,8 +118,9 @@ public sealed class AlertSettings
         (Debuffs??=new()).Normalize(true);
         (Party??=new()).Normalize();
         (Glenn??=new()).Normalize("tone/1");
-        // Previous previews always saved 1000, even when the control was untouched.
-        if(GlennLeadMs is not (500 or 1000 or 1500 or 2000) || (!GlennLeadChosen && GlennLeadMs==1000))
+        // Earlier previews persisted their default (1.0 or 1.5 s) even without a selection.
+        if(GlennLeadMs is <500 or >2000 || GlennLeadMs%100!=0 ||
+            (!GlennLeadChosen && GlennLeadMs is 1000 or 1500))
             GlennLeadMs=DefaultGlennLeadMs;
         (Bri??=new()).Normalize("tone/2");
         (Tala??=new()).Normalize("tone/3");
