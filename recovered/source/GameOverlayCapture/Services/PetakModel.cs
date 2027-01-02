@@ -94,7 +94,8 @@ internal sealed class PetakWindow
         // Keep a longer baseline only for the stationary, low-axe comparison.
         while(history.TryPeek(out var oldest) && time-oldest.Time>1400) history.Dequeue();
         bool moving=false,idle=false,crouch=false,lift=false;
-        int sideRest=0;
+        int sideRest=0,wideRest=0;
+        bool lowered=false;
         bool sideOn=pose.LegSpread<.48;
         foreach(var (at,prior) in history)
         {
@@ -110,6 +111,13 @@ internal sealed class PetakWindow
                 Math.Abs(dy+ratio-1)<.105 && pose.Lower<prior.Lower-.16 &&
                 pose.Centre<prior.Centre-.10) sideRest++;
             if(time-at>900) continue;
+            lowered|=prior.Fraction<.45 && prior.Lower>.25;
+            // In a frontal view a spread stance can keep nearly the same
+            // measured height. Check the change in leg span and axe position.
+            if(dx<.14 && dy is >.08 and <.22 && ratio is >.75 and <1.03 &&
+                pose.LegSpread>.92 && pose.LegSpread>prior.LegSpread+.35 &&
+                prior.Fraction<.48 && pose.Fraction>.6 && pose.Centre<.44 &&
+                pose.Upper>prior.Upper+.14) wideRest++;
             // A panning camera invalidates absolute screen-space displacement.
             moving|=dx>.65 || Math.Abs(pose.Y-prior.Y)>.55*pose.Height;
             idle|=dx<.045 && Math.Abs(dy)<.03 && time-at>=200 && pose.Fraction<.56 && pose.Lower>.24;
@@ -123,7 +131,9 @@ internal sealed class PetakWindow
         history.Enqueue((time,pose));
         // Finishing the previous swing can look just like a side-on windup.
         // A static side view needs a transition, not just a high model score.
+        if(!moving && wideRest>=2) return true;
         if(sideOn && !moving) return sideRest>=2 || crouch && pose.Score>=-1.4;
+        if(sideOn && !lowered) return false;
         return pose.Score>=.25 && !idle || (moving ? lift && pose.Score>=-.65 : crouch && pose.Score>=-1.4);
     }
 
