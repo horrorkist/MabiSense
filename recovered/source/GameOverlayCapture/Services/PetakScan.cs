@@ -8,7 +8,15 @@ namespace GameOverlayCapture.Services;
 // on each sample rather than treating movement on screen as a pose change.
 internal sealed class PetakScan
 {
-    internal volatile bool Enabled;
+    private bool enabled;
+    internal bool Enabled
+    {
+        get=>enabled;
+        set { enabled=value; if(!value) lastConfirmed=null; }
+    }
+    private long? lastConfirmed;
+    internal bool FoundName {get;private set;}
+    internal bool HasBar {get;private set;}
     private readonly byte[] cells=new byte[120*110];
     internal const string Boss="고목의 페타크";
     internal static bool InRange(decimal? hp)=>hp is >=84m and <=85.1m;
@@ -41,11 +49,18 @@ internal sealed class PetakScan
             while(start>left && start>x-35 && Pink(pixels,(y*stride+start-1)*4)) start--;
             int row=y;
             while(row>y-10 && Pink(pixels,((row-1)*stride+start+27)*4)) row--;
-            int length=0,cy=row+3,cx=start+39;
-            while(length<77 && start+length<right && Pink(pixels,(cy*stride+start+length)*4)) length++;
-            if(length is <56 or >76 || cy<top+21 || cx+36>=right) continue;
-            for(int dx=-4;dx<=4;dx++)
-            for(int dy=-1;dy<=1;dy++)
+            if(start==x-35 || row==y-10) continue;
+            int cy=row+3,cx=start+39;
+            if(cy<top+22 || cx+38>=right) continue;
+            // The game strip has a 78px interior. Raw captures and compressed
+            // videos disagree on how much of the darker end counts as pink.
+            // Check coverage rather than requiring a contiguous 56..76px run.
+            int pink=0;
+            for(int offset=0;offset<78;offset+=2)
+                if(Pink(pixels,(cy*stride+start+offset)*4)) pink++;
+            if(pink<24) continue;
+            for(int dx=-5;dx<=5;dx++)
+            for(int dy=-2;dy<=2;dy++)
             {
                 int score=0;
                 foreach(var s in Strokes)
@@ -61,8 +76,21 @@ internal sealed class PetakScan
 
     internal PetakPose? Read(byte[] pixels,int stride,Int32Rect area,BossReading reading,bool foreground)
     {
-        if(!Enabled || !foreground || reading.BossName!=Boss || !InRange(reading.Percent) ||
-            Locate(pixels,stride,area) is not {} label) return null;
+        FoundName=HasBar=false;
+        if(!Enabled || !foreground || reading.BossName is not (null or Boss) ||
+            reading.Percent!=null && !InRange(reading.Percent))
+        {
+            lastConfirmed=null;
+            return null;
+        }
+        long at=reading.SampledAt??Environment.TickCount64;
+        if(reading.BossName==Boss && InRange(reading.Percent)) lastConfirmed=at;
+        // A lost bottom HUD sample may be bridged only by a fresh, independent
+        // match of Petak's overhead label. Never carry the pose itself forward.
+        if(lastConfirmed is not long seen || at<seen || at-seen>800) return null;
+        HasBar=true;
+        if(Locate(pixels,stride,area) is not {} label) return null;
+        FoundName=true;
         var pose=Measure(pixels,stride,area,label.X,label.Y,4);
         if(pose is { Height:>=136 and <352 }) return pose;
         // Adapt the sampling pitch for distant or very close cameras.

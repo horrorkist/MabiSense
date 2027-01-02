@@ -123,6 +123,8 @@ public partial class BossPanel : UserControl
             Stop();
             SetTarget(null);
             route=new();
+            PetakStatus.Text="";
+            PetakStatus.ToolTip=null;
         }
         settings=value;
         var options=choices[0].Alert(value).Boss;
@@ -499,7 +501,7 @@ public partial class BossPanel : UserControl
             if(gap || reading.Image==null || reading.Percent==null || missingName)
             {
                 guard.Interrupt();
-                Fight.Interrupt();
+                Fight.Interrupt(keepPetak:!gap && DetectedStage?.Id=="b1");
             }
             if(reading.Image!=null && reading.Percent!=null && !missingName)
             {

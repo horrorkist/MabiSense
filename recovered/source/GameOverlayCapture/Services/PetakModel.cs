@@ -51,6 +51,29 @@ internal sealed class PetakWindow
 {
     private long? start,first;
     private bool done;
+    internal bool Fired {get;private set;}
+    internal int Frames {get;private set;}
+    internal int Bars {get;private set;}
+    internal int Names {get;private set;}
+    internal int Bodies {get;private set;}
+    internal int Votes {get;private set;}
+    internal int Stale {get;private set;}
+
+    internal void RecordScan(PetakScan scan)
+    {
+        Frames++;
+        if(scan.HasBar) Bars++;
+        if(scan.FoundName) Names++;
+    }
+
+    internal string Summary=>Fired ? "무적기 알림 발생" :
+        Frames==0 ? "85% 확인" :
+        Bars==0 ? "체력 판독 대기" :
+        Names==0 ? "머리 위 이름 미검출" :
+        Bodies==0 ? "몸체 미검출" :
+        Votes==0 ? "준비 동작 미검출" : "준비 동작 재확인 대기";
+
+    internal string Details=>$"감지 {Frames}회 · 체력 확인 {Bars}회 · 이름 {Names}회 · 몸체 {Bodies}회 · 준비 자세 {Votes}회 · 지연 {Stale}회";
     private readonly System.Collections.Generic.Queue<(long Time,PetakPose Pose)> history=new();
 
     internal void Confirm(decimal hp,long at)
@@ -94,18 +117,21 @@ internal sealed class PetakWindow
     {
         if(!visible || !Searching(now) || sampled<start || sampled>now || now-sampled>450)
         {
+            if(visible && now-sampled>450) Stale++;
             Interrupt();
             return false;
         }
         if(pose==null) return false; // Allow one occluded sample.
+        Bodies++;
         if(!Windup(pose.Value,sampled)) { first=null; return false; }
-        if(first is not long prior || sampled-prior>450)
+        Votes++;
+        if(first is not long prior || sampled-prior>BossSampling.MaxGapMs)
         {
             first=sampled;
             return false;
         }
         if(sampled-prior<100) return false;
-        done=true;
+        Fired=done=true;
         return true;
     }
 }

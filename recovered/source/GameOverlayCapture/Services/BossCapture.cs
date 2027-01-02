@@ -130,8 +130,11 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
             var message=GlennScan?.Poll(pixels,size.Width,client,since,foreground,token);
             var reading=await ReadHudAsync(engine,pixels,size.Width,client,since,token);
             if(message!=null) reading=reading with {Message=message};
-            if(Petak?.Read(pixels,size.Width,client,reading,foreground) is {} pose)
+            if(Petak?.Enabled==true)
+            {
+                var pose=Petak.Read(pixels,size.Width,client,reading with {SampledAt=since},foreground);
                 reading=reading with {PetakPose=pose};
+            }
             token.ThrowIfCancellationRequested();
             var frameSkills=Slots==null ? null : skills.Read(Slots(),pixels,size.Width,client,since,foreground);
             if (WindowReady()) await report(reading with {Elapsed=timer.ElapsedMilliseconds,SampledAt=since,Foreground=foreground,Skills=frameSkills});

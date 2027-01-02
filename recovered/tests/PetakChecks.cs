@@ -30,6 +30,7 @@ internal static class PetakChecks
         if(!UpdateRelease.Preview) return;
         Check(NoticeVisual.ForPetak(null).Pattern.Text.Contains("무적기"),"dodge text");
         CheckPixels();
+        CheckPracticeSequence();
         var encounter=new Encounter();
         var b1=stages.Single(s=>s.Id=="b1");
         encounter.Observe(b1,85,100);
@@ -108,6 +109,67 @@ internal static class PetakChecks
                 scan.Read(pixels,w,area,boss with {Percent=35},true)==null &&
                 scan.Read(pixels,w,area,boss with {BossName="브론타나스"},true)==null,"scope");
         }
+    }
+
+    // Exercise the raw-pixel path, unlike the feature-only cross-validation.
+    // The mast and marker represent the measured height and axe-colour bands.
+    private static void CheckPracticeSequence()
+    {
+        const int w=720,h=480,x=350;
+        var area=new Int32Rect(0,0,w,h);
+        var frame=new byte[w*h*4];
+        var scan=new PetakScan {Enabled=true};
+        var reading=new BossReading(null,"",85m,"",0,PetakScan.Boss);
+        var fight=new Encounter();
+        var stage=BossPresets.Stages.Single(s=>s.Id=="b1");
+        fight.Observe(stage,85,100);
+        fight.Observe(stage,85,300);
+        void Pixel(int u,int v,byte r,byte g,byte b)
+        {
+            int p=4*(v*w+u);
+            frame[p]=b; frame[p+1]=g; frame[p+2]=r;
+        }
+        void Draw(bool raised)
+        {
+            Array.Fill(frame,(byte)220);
+            int y=raised ? 128 : 92;
+            // A dark tail that also passes the pink colour test used to
+            // extend the measured strip past the hard cutoff of 76px.
+            for(int j=-3;j<=3;j++)
+            for(int i=-39;i<39;i++)
+                if(i<27) Pixel(x+i,y+j,163,51,114);
+                else Pixel(x+i,y+j,107,32,70);
+            foreach(var s in PetakScan.Strokes) Pixel(x+s.X+s.Dx,y+s.Y+s.Dy,25,25,25);
+            for(int j=y+8;j<=332;j++)
+            for(int i=-17;i<=17;i++) Pixel(x+i,j,28,43,76);
+            int marker=raised ? y+40 : y+176;
+            for(int j=0;j<32;j++)
+            for(int i=0;i<28;i++) Pixel(x+72+i,marker+j,221,104,58);
+        }
+        bool Sample(long time,bool missing)
+        {
+            var hud=reading with {SampledAt=time};
+            if(missing)
+            {
+                hud=hud with {BossName=null,Percent=null};
+                fight.Interrupt(keepPetak:true);
+            }
+            var pose=scan.Read(frame,w,area,hud,true);
+            fight.Petak.RecordScan(scan);
+            return fight.Petak.Observe(pose,time,time+70,true);
+        }
+        Draw(false);
+        Check(!Sample(500,false) && !Sample(700,false),"resting axe");
+        Draw(true);
+        Check(!Sample(900,false) && Sample(1100,true),"confirmed pose across missing HUD frame");
+        Check(fight.Petak.Fired && fight.Petak.Bodies==4 && fight.Petak.Names==4,"practice trace");
+        Check(!Sample(1400,false),"only one practice cue");
+        var missing=reading with {Percent=null,BossName=null,SampledAt=2300};
+        Check(scan.Read(frame,w,area,missing,true)==null && !scan.HasBar,"expired OCR grace");
+        scan.Read(frame,w,area,reading with {SampledAt=2400},true);
+        scan.Enabled=false;
+        scan.Enabled=true;
+        Check(scan.Read(frame,w,area,missing with {SampledAt=2600},true)==null,"no grace after disable");
     }
 
     private static Row[] ReadRows()

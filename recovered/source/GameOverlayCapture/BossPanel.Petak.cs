@@ -21,7 +21,8 @@ public partial class BossPanel
         long now=Environment.TickCount64;
         if(DetectedStage is not {Id:"b1"} stage || !window.Searching(now) ||
             !settings.Bri.Enabled || !settings.PetakDodgeEnabled || Effects?.Editing==true ||
-            !reading.Foreground || GameTarget!=target || !Notices.IsForeground(target.Handle))
+            !reading.Foreground || GameTarget?.Handle!=target.Handle || GameTarget.Pid!=target.Pid ||
+            !Notices.IsForeground(target.Handle))
         {
             scan.Enabled=false;
             window.Interrupt();
@@ -30,10 +31,15 @@ public partial class BossPanel
 
         var pattern=stage.Events.First(p=>p.Hp==85);
         var options=settings.Pattern(stage,pattern);
-        bool active=options.Enabled && reading.BossName==PetakScan.Boss && PetakScan.InRange(reading.Percent);
         bool scanned=scan.Enabled;
+        bool active=options.Enabled && (reading.BossName is null or PetakScan.Boss) &&
+            (reading.Percent==null || PetakScan.InRange(reading.Percent));
         scan.Enabled=active;
-        if(!window.Observe(reading.PetakPose,reading.SampledAt??now,now,active && scanned)) return;
+        if(scanned) window.RecordScan(scan);
+        bool fire=window.Observe(reading.PetakPose,reading.SampledAt??now,now,active && scanned);
+        PetakStatus.Text=options.Enabled ? window.Summary : "광물 타수 1 꺼짐";
+        PetakStatus.ToolTip=window.Details;
+        if(!fire) return;
         scan.Enabled=false;
         Notices.PresentPetak(DisplayProfile,target.Handle,reading.SampledAt??now);
         if(Stage==stage) Last.Text=$"{DateTime.Now:HH:mm:ss}  ·  광물 · 무적기 사용";

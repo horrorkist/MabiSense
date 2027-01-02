@@ -181,10 +181,10 @@ internal sealed class Encounter
     internal GlennWindow Glenn {get;}=new();
     internal PetakWindow Petak {get;private set;}=new();
     internal decimal? WinterLow=>lows.TryGetValue("g-w2",out var hp) ? hp : null;
-    public void Interrupt()
+    public void Interrupt(bool keepPetak=false)
     {
         sample=null;
-        Petak.Interrupt();
+        if(!keepPetak) Petak.Interrupt();
     }
     public void Reset(string stageId)
     {
