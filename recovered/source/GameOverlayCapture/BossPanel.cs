@@ -562,6 +562,7 @@ public partial class BossPanel : UserControl
             DismissNotice();
             if(reading.BossName!=null) Follow(active);
         }
+        if(UpdateRelease.Preview && returned && active.Id=="b1") Fight.ResumePetakPractice(hp,now);
         bool enteredWinter=previous?.Id=="g-w1" && active.Id=="g-w2";
         if(restart || enteredWinter || (switched && previous!=null && hp==100))
         {

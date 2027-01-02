@@ -40,10 +40,18 @@ internal static class PetakModel
     }
 }
 
+internal readonly record struct PetakPose(double Score,int X,int Y,int Height,
+    double Upper,double Lower,double Fraction,double Centre)
+{
+    internal static PetakPose From(double score,int x,int y,int height,ReadOnlySpan<byte> f) =>
+        new(score,x,y,height,f[30]/80d,f[31]/80d,f[32]/80d,f[33]/80d);
+}
+
 internal sealed class PetakWindow
 {
     private long? start,first;
     private bool done;
+    private readonly System.Collections.Generic.Queue<(long Time,PetakPose Pose)> history=new();
 
     internal void Confirm(decimal hp,long at)
     {
@@ -51,19 +59,46 @@ internal sealed class PetakWindow
         if(PetakScan.InRange(hp)) start??=at;
     }
 
-    internal void Interrupt()=>first=null;
+    internal void Interrupt()
+    {
+        first=null;
+        history.Clear();
+    }
+
+    private bool Windup(PetakPose pose,long time)
+    {
+        while(history.TryPeek(out var oldest) && time-oldest.Time>900) history.Dequeue();
+        bool moving=false,idle=false,crouch=false,lift=false;
+        foreach(var (at,prior) in history)
+        {
+            double dx=Math.Abs(pose.X-prior.X)/(double)pose.Height;
+            double dy=(pose.Y-prior.Y)/(double)prior.Height;
+            double ratio=(double)pose.Height/prior.Height;
+            // A panning camera invalidates absolute screen-space displacement.
+            moving|=dx>.65 || Math.Abs(pose.Y-prior.Y)>.55*pose.Height;
+            idle|=dx<.045 && Math.Abs(dy)<.03 && time-at>=200 && pose.Fraction<.56 && pose.Lower>.24;
+            // In a fixed view the upper label drops but the feet stay planted.
+            crouch|=dx<.22 && dy is >.07 and <.25 && ratio is >.65 and <.94 &&
+                Math.Abs(dy+ratio-1)<.105 && pose.Lower<prior.Lower-.07 && pose.Fraction>.6;
+            // Under rotation compare only within-body axe height and density.
+            lift|=time-at<=600 && prior.Fraction<.45 && prior.Lower>.27 &&
+                pose.Fraction>.6 && pose.Lower<.27 && pose.Upper>.24 && pose.Centre<.43;
+        }
+        history.Enqueue((time,pose));
+        return pose.Score>=.25 && !idle || (moving ? lift && pose.Score>=-.65 : crouch && pose.Score>=-1.4);
+    }
 
     internal bool Searching(long now)=>!done && start is long tick && now>=tick && now-tick<16000;
 
-    internal bool Observe(double? score,long sampled,long now,bool visible)
+    internal bool Observe(PetakPose? pose,long sampled,long now,bool visible)
     {
         if(!visible || !Searching(now) || sampled<start || sampled>now || now-sampled>450)
         {
-            first=null;
+            Interrupt();
             return false;
         }
-        if(score is null) return false; // Allow one occluded sample.
-        if(score<.25) { first=null; return false; }
+        if(pose==null) return false; // Allow one occluded sample.
+        if(!Windup(pose.Value,sampled)) { first=null; return false; }
         if(first is not long prior || sampled-prior>450)
         {
             first=sampled;

@@ -59,24 +59,23 @@ internal sealed class PetakScan
         return null;
     }
 
-    internal double? Read(byte[] pixels,int stride,Int32Rect area,BossReading reading,bool foreground)
+    internal PetakPose? Read(byte[] pixels,int stride,Int32Rect area,BossReading reading,bool foreground)
     {
         if(!Enabled || !foreground || reading.BossName!=Boss || !InRange(reading.Percent) ||
             Locate(pixels,stride,area) is not {} label) return null;
-        int step=4;
-        Span<byte> features=stackalloc byte[PetakModel.Count];
-        Sample(pixels,stride,area,label.X,label.Y,step);
-        int height=Describe(cells,features);
+        var pose=Measure(pixels,stride,area,label.X,label.Y,4);
+        if(pose is { Height:>=136 and <352 }) return pose;
         // Adapt the sampling pitch for distant or very close cameras.
-        if(height<34 || height>=88)
-        {
-            int other=height<34 ? 2 : 7;
-            double? original=height==0 ? null : PetakModel.Score(features);
-            Sample(pixels,stride,area,label.X,label.Y,other);
-            if(Describe(cells,features)==0) return original;
-            return Math.Max(original??double.NegativeInfinity,PetakModel.Score(features));
-        }
-        return PetakModel.Score(features);
+        var other=Measure(pixels,stride,area,label.X,label.Y,pose is { Height:>=352 } ? 7 : 2);
+        return other!=null && (pose==null || other.Value.Score>pose.Value.Score) ? other : pose;
+    }
+
+    private PetakPose? Measure(byte[] pixels,int stride,Int32Rect area,int x,int y,int step)
+    {
+        Span<byte> features=stackalloc byte[PetakModel.Count];
+        Sample(pixels,stride,area,x,y,step);
+        int height=Describe(cells,features);
+        return height==0 ? null : PetakPose.From(PetakModel.Score(features),x,y,height*step,features);
     }
 
     private void Sample(byte[] pixels,int stride,Int32Rect area,int cx,int cy,int step)

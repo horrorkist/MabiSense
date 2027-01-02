@@ -33,14 +33,14 @@ public partial class BossPanel
         bool active=options.Enabled && reading.BossName==PetakScan.Boss && PetakScan.InRange(reading.Percent);
         bool scanned=scan.Enabled;
         scan.Enabled=active;
-        if(!window.Observe(reading.PetakScore,reading.SampledAt??now,now,active && scanned)) return;
+        if(!window.Observe(reading.PetakPose,reading.SampledAt??now,now,active && scanned)) return;
         scan.Enabled=false;
         Notices.PresentPetak(DisplayProfile,target.Handle,reading.SampledAt??now);
         if(Stage==stage) Last.Text=$"{DateTime.Now:HH:mm:ss}  ·  광물 · 무적기 사용";
         if(settings.Volume==0 || options.Sound==PatternAlert.Silent) return;
         try
         {
-            if(SoundCatalog.FindCombat(options.SoundId(settings.Bri),sounds) is {} sound)
+            if(SoundCatalog.FindCombat(options.SoundId(settings.Bri),catalog.Scan()) is {} sound)
                 audio.Play(audio.Combat,sound,settings.Volume,false);
         }
         catch(Exception ex) { Last.Text="광물 알림음 재생 실패 · "+ex.Message; }

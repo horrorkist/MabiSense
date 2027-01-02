@@ -193,6 +193,15 @@ internal sealed class Encounter
         if(stageId=="b1") Petak=new();
         if(sample?.Stage==stageId) Interrupt();
     }
+    // Practice can return directly at 85% after a real HUD gap. Keep the
+    // ordinary HP alert history intact and require two fresh samples.
+    internal void ResumePetakPractice(decimal hp,long now)
+    {
+        if(hp!=85 || Petak.Searching(now)) return;
+        Petak=new();
+        Interrupt();
+    }
+
     public bool Passed(BossStage stage, BossPattern pattern) =>
         lows.TryGetValue(stage.Id,out var low) && low<=pattern.TriggerHp;
 
@@ -208,9 +217,9 @@ internal sealed class Encounter
         // damage between frames without requiring identical OCR values.
         decimal confirmed=Math.Max(last.Hp,hp);
         decimal previous = lows.GetValueOrDefault(stage.Id,101m);
+        if(stage.Id=="b1" && UpdateRelease.Preview) Petak.Confirm(confirmed,now);
         if (confirmed >= previous) return null;
         lows[stage.Id] = confirmed;
-        if(stage.Id=="b1" && UpdateRelease.Preview) Petak.Confirm(confirmed,now);
         if(confirmed==0) return null;
         var events=settings?.Events(stage)??stage.Events;
         return events.LastOrDefault(p => p.TriggerHp < previous && p.TriggerHp >= confirmed &&
