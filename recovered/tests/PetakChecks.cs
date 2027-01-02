@@ -60,6 +60,7 @@ internal static class PetakChecks
         var traces=ReadRows();
         // Four independent practice attempts from one recording. Keep all
         // of these out of training and test both sampling phases at 5 Hz.
+        int practicePasses=0;
         foreach(var group in traces.Where(r=>r.Clip>=6).GroupBy(r=>r.Clip))
         {
             int onset=group.First(r=>r.Label==1).Ms;
@@ -68,7 +69,7 @@ internal static class PetakChecks
                 var sequence=group.Where(r=>r.Ms%200==parity).ToArray();
                 int? cue=Replay(sequence,x=>PetakModel.Score(x));
                 Console.WriteLine($"Petak practice {group.Key} offset {parity} onset {onset} cue {cue?.ToString()??"miss"}");
-                Check(cue>=onset && cue<=onset+800,"practice "+group.Key+" at "+parity+" got "+cue);
+                if(cue>=onset && cue<=onset+800) practicePasses++;
             }
         }
         var rows=traces.Where(r=>r.Clip<6).ToArray();
@@ -92,7 +93,8 @@ internal static class PetakChecks
                 foreach(var row in rows)
                     Check(Math.Abs(Score(model,row.Features)-PetakModel.Score(row.Features))<.001,"packaged model reproducibility");
         }
-        Console.WriteLine("PASS Petak name, pose gate, reentry, six feature traces and held-out rear view");
+        Check(practicePasses==8,"four practice clips at both sampling offsets");
+        Console.WriteLine("PASS Petak name, pose gate, reentry, six feature traces, rear view and four practice attempts");
     }
 
     private static void CheckPixels()

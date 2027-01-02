@@ -90,7 +90,9 @@ internal sealed class PetakWindow
 
     private bool Windup(PetakPose pose,long time)
     {
-        while(history.TryPeek(out var oldest) && time-oldest.Time>900) history.Dequeue();
+        // Clothing can blend into the background for several samples.
+        // Keep a longer baseline only for the stationary, low-axe comparison.
+        while(history.TryPeek(out var oldest) && time-oldest.Time>1400) history.Dequeue();
         bool moving=false,idle=false,crouch=false,lift=false;
         int sideRest=0;
         bool sideOn=pose.LegSpread<.48;
@@ -99,12 +101,6 @@ internal sealed class PetakWindow
             double dx=Math.Abs(pose.X-prior.X)/(double)pose.Height;
             double dy=(pose.Y-prior.Y)/(double)prior.Height;
             double ratio=(double)pose.Height/prior.Height;
-            // A panning camera invalidates absolute screen-space displacement.
-            moving|=dx>.65 || Math.Abs(pose.Y-prior.Y)>.55*pose.Height;
-            idle|=dx<.045 && Math.Abs(dy)<.03 && time-at>=200 && pose.Fraction<.56 && pose.Lower>.24;
-            // In a fixed view the upper label drops but the feet stay planted.
-            crouch|=dx<.22 && dy is >.07 and <.25 && ratio is >.65 and <.94 &&
-                Math.Abs(dy+ratio-1)<.105 && pose.Lower<prior.Lower-.07 && pose.Fraction>.6;
             // From the side the blade can disappear behind the torso. Look for
             // a settled, low axe changing to a shorter, wider stance with the
             // feet still planted, even when the orange edge is occluded.
@@ -113,6 +109,13 @@ internal sealed class PetakWindow
                 dx<.105 && dy is >.085 and <.215 && ratio is >.80 and <.97 &&
                 Math.Abs(dy+ratio-1)<.105 && pose.Lower<prior.Lower-.16 &&
                 pose.Centre<prior.Centre-.10) sideRest++;
+            if(time-at>900) continue;
+            // A panning camera invalidates absolute screen-space displacement.
+            moving|=dx>.65 || Math.Abs(pose.Y-prior.Y)>.55*pose.Height;
+            idle|=dx<.045 && Math.Abs(dy)<.03 && time-at>=200 && pose.Fraction<.56 && pose.Lower>.24;
+            // In a fixed view the upper label drops but the feet stay planted.
+            crouch|=dx<.22 && dy is >.07 and <.25 && ratio is >.65 and <.94 &&
+                Math.Abs(dy+ratio-1)<.105 && pose.Lower<prior.Lower-.07 && pose.Fraction>.6;
             // Under rotation compare only within-body axe height and density.
             lift|=time-at<=600 && prior.Fraction<.45 && prior.Lower>.27 &&
                 pose.Fraction>.6 && pose.Lower<.27 && pose.Upper>.24 && pose.Centre<.43;
