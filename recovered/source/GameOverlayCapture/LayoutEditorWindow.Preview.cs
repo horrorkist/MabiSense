@@ -74,7 +74,7 @@ internal partial class LayoutEditorWindow
     }
 
     private RectData TargetBox(string target)=>target=="boss" && bar!=null ? bar :
-        captures.GetValueOrDefault(target,client);
+        target=="clock" ? HaloWindow.Clock(client,profile.Alerts.ClockBottom) : captures.GetValueOrDefault(target,client);
 
     private void Put(FrameworkElement element,RectData r,Choice? choice=null)
     {
@@ -152,6 +152,8 @@ internal partial class LayoutEditorWindow
             DrawMissing();
         if(Key=="party" || !isolate && profile.Alerts.Party is {Enabled:true,ShowOverlay:true})
             DrawParty();
+        if(Key=="halo" || !isolate && profile.Alerts.Bri.Enabled && profile.Alerts.HaloPanelEnabled)
+            DrawHalo();
 
         // Match the runtime collision priority, so the most urgent lane keeps its place.
         if(play==null)
@@ -284,6 +286,16 @@ internal partial class LayoutEditorWindow
         if(Key=="boost" || profile.Alerts.TuairimEnabled) yield return "boost";
     }
 
+    private void DrawHalo()
+    {
+        var item=Result.Get("halo");
+        if(item.Place.Target=="boss" && bar==null) item=item with {Place=NoticeLayout.Fallback};
+        var bounds=HaloWindow.Bounds(item,client,TargetBox(item.Place.Target),dpi);
+        occupied.Add(bounds);
+        Put(new Viewbox{Child=HaloWindow.Panel(item,new(12*60+47,57,false)),Tag="halo"},bounds,
+            choices.First(c=>c.Key=="halo"));
+    }
+
     private void DrawParty()
     {
         PartyNeed[] rows=[new(2,true,false),new(3,false,true),new(5,true,true)];
@@ -357,6 +369,7 @@ internal partial class LayoutEditorWindow
         {
             "boss"=>bar==null ? "체력바 탐색 중" : "체력바에 연결",
             "client"=>"게임 창 기준",
+            "clock"=>"전투 제한 시간 기준",
             "absolute"=>"바탕 화면 기준",
             _=>choices.FirstOrDefault(c=>c.Key==Item.Place.Target)?.Label+"에 연결"
         });

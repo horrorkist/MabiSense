@@ -244,6 +244,7 @@ public sealed class OverlayManager : IDisposable
         if(display.Missing!=null) display.Missing=Rebase(display.Missing);
         if(display.Boost!=null) display.Boost=Rebase(display.Boost);
         if(display.Party!=null) display.Party=Rebase(display.Party);
+        if(display.Halo!=null) display.Halo=Rebase(display.Halo);
     }
 
     public void Remove(Layer[] items)

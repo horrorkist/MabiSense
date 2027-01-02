@@ -381,6 +381,7 @@ public partial class MainWindow : Window
         Effects.Editing=true;
         Alerts.Boss.Notices.ClearMissing();
         Alerts.Boss.Notices.ClearParty();
+        Alerts.Boss.Notices.ClearHalo();
         try
         {
             var editor=new LayoutEditorWindow(profile,game?.Handle??0,key,manager.Targets.ReadForeground){Owner=this};

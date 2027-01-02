@@ -57,7 +57,7 @@
     </DockPanel>
     <WrapPanel DockPanel.Dock="Top" Name="HaloOptions" Margin="0,0,0,10" Visibility="Collapsed">
      <CheckBox Name="HaloPanelEnabled" Content="1분 헤일로 예상 시간" Click="ChangeHalo"
-               ToolTip="전투 제한 시간 아래에 다음 헤일로까지 남은 시간을 표시합니다.&#10;14:53부터 약 63초 간격으로 추정하며 서버 지연에 따라 달라질 수 있습니다."/>
+               ToolTip="다음 헤일로까지 남은 시간을 표시합니다. 화면 배치 편집에서 헤일로 패널을 옮길 수 있습니다.&#10;14:53부터 약 63초 간격으로 추정하며 서버 지연에 따라 달라질 수 있습니다."/>
      <CheckBox Name="HaloSoundEnabled" Content="5초 전 소리" Click="ChangeHalo" Margin="18,0,0,0" ToolTip="브리 레흐의 기본 알람음으로 한 번 알립니다."/>
     </WrapPanel>
     <Separator DockPanel.Dock="Top" Margin="0,0,0,8"/>

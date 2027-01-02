@@ -1,5 +1,11 @@
 using System;
+using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using GameOverlayCapture;
+using GameOverlayCapture.Models;
 using GameOverlayCapture.Services;
 
 internal static class HaloChecks
@@ -39,7 +45,43 @@ internal static class HaloChecks
         Check(tail.Observe(901,1400)==null && tail.Observe(-1,1600)==null,"invalid clock");
         CheckClock(1);
         CheckClock(2);
+        CheckLayout();
         Console.WriteLine("PASS halo clock, schedule, restart and warnings");
+    }
+
+    private static void CheckLayout()
+    {
+        var profile=new GameProfile();
+        profile.Alerts.HaloPanelEnabled=false;
+        var draft=DisplaySettings.Draft(profile);
+        var item=draft.Get("halo");
+        var client=new RectData(100,70,1920,1080);
+        var clock=HaloWindow.Clock(client,195);
+        Check(item.Place.Target=="clock" &&
+            HaloWindow.Bounds(item,client,clock,1)==new RectData(959,273,202,36),"default clock attachment");
+        var custom=item with {Place=new("client",Pin.TopLeft,Pin.TopLeft,20,45),Locked=true,
+            Style=item.Style with {Scale=150,Opacity=60}};
+        draft.Items["halo"]=custom;
+        draft.ApplyTo(profile,true);
+        var copy=ProfileService.Copy(profile);
+        ProfileService.Validate(copy);
+        Check(copy.Display is {Items.Count:0} && DisplaySettings.Draft(copy).Get("halo")==custom &&
+            HaloWindow.Bounds(custom,client,client,1)==new RectData(120,115,303,54),"legacy layout round trip");
+        var view=HaloWindow.Panel(custom,new(767,4,true));
+        Check(view.Background is SolidColorBrush {Color.A:153} && view.BorderBrush==Brushes.Gold,"panel opacity and imminent state");
+
+        InterfacePalette.Find(InterfacePalette.DefaultHex).Apply(Application.Current.Resources);
+        var editor=new LayoutEditorWindow(copy,0,"halo"){ShowActivated=false,ShowInTaskbar=false,Opacity=0};
+        try
+        {
+            editor.Show();
+            editor.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
+            var sample=editor.Stage.Children.OfType<Viewbox>().Single(b=>Equals(b.Tag,"halo"));
+            Check(editor.Targets.SelectedItem?.ToString()=="헤일로 패널" && !editor.PlayOne.IsEnabled &&
+                sample.Width>0 && editor.Result.Get("halo")==custom,"persistent editor sample even when disabled");
+        }
+        finally { editor.Close(); }
+        Console.WriteLine("PASS halo editor, clock anchor, profile placement and scale");
     }
 
     // Approximate the supplied 13:44 display with monochrome blocks in an offset client.

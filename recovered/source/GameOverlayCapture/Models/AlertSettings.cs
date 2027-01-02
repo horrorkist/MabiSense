@@ -18,6 +18,7 @@ public sealed class AlertSettings
     public PartyBuffSettings Party {get;set;}=new();
     // Session-only coordinates. Never turn an automatic match into a saved manual override.
     internal HudRegions? Live {get;set;}
+    internal int? ClockBottom {get;set;}
     internal HealthRegion? CurrentHealth=>Live?.Health??Health;
     internal EffectArea? CurrentBuffs=>Live?.Buffs??Buffs.Area;
     internal EffectArea? CurrentGauge=>Live?.Gauge??TuairimArea;

@@ -16,6 +16,7 @@ internal sealed partial class NoticePresenter
     private readonly Stack<BossNotice> free=[];
     private readonly Dictionary<(string Lane,string Key),long> lastSample=[];
     private readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromMilliseconds(100)};
+    private bool Idle=>active.Count==0 && missingRules.Length==0 && partyCount==0 && haloPrediction==null;
     private nint anchor;
     private GameProfile? profile;
 
@@ -83,6 +84,7 @@ internal sealed partial class NoticePresenter
     private void Refresh()
     {
         Expire();
+        if(haloPrediction!=null && Environment.TickCount64-haloSample>1500) ClearHalo();
         if(Idle || profile==null) return;
         if(!NativeMethods.IsWindowVisible(anchor) || !DisplayGeometry.TryClient(anchor,out var client))
         {
@@ -98,6 +100,7 @@ internal sealed partial class NoticePresenter
                 if(!active[i].Demo) Release(active[i]);
             if(missingWindow?.IsVisible==true) missingWindow.Hide();
             if(partyWindow?.IsVisible==true) partyWindow.Hide();
+            ClearHalo();
             if(active.Count==0) return;
         }
         double dpi=CoordinateService.Scale(anchor);
@@ -111,6 +114,7 @@ internal sealed partial class NoticePresenter
         RectData? boss=DisplayGeometry.Boss(profile,client);
         if(foreground && missingRules.Length>0) occupied.Add(PlaceMissing(profile,client,dpi));
         if(foreground && partyCount>0) occupied.Add(PlaceParty(profile,client,dpi));
+        if(foreground && haloPrediction!=null) occupied.Add(PlaceHalo(profile,client,dpi));
         if(display is {Items.Count:>0})
         {
             if(boss!=null) occupied.Add(boss);
@@ -157,6 +161,9 @@ internal sealed partial class NoticePresenter
         timer.Stop();
         ClearMissing();
         ClearParty();
+        ClearHalo();
+        haloWindow?.Close();
+        haloWindow=null;
         partyWindow?.Close();
         partyWindow=null;
         missingWindow?.Close();

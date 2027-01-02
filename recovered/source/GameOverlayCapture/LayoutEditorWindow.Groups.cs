@@ -16,7 +16,7 @@ internal partial class LayoutEditorWindow
     {
         choices.RemoveAll(c=>c.Layer==null && !DisplaySettings.Hud(c.Key) && !DisplaySettings.Kinds.Contains(c.Key));
         choices.AddRange(CustomChoices());
-        SearchBox.Visibility=choices.Count>6?Visibility.Visible:Visibility.Collapsed;
+        SearchBox.Visibility=choices.Count>captureTab?Visibility.Visible:Visibility.Collapsed;
     }
 
     private void GroupActions()

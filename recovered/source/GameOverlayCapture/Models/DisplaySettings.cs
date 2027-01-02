@@ -160,7 +160,8 @@ public sealed class DisplaySettings
     public LayoutItem? Missing {get;set;}
     public LayoutItem? Boost {get;set;}
     public LayoutItem? Party {get;set;}
-    internal static bool Persistent(string key)=>key is "missing" or "party";
+    public LayoutItem? Halo {get;set;}
+    internal static bool Persistent(string key)=>key is "missing" or "party" or "halo";
     internal static bool Hud(string key)=>Persistent(key) || key=="boost";
     public Dictionary<string,LayoutItem> Items { get; set; } = [];
     public Dictionary<string,StylePatch> Overrides { get; set; } = [];
@@ -187,6 +188,7 @@ public sealed class DisplaySettings
     private static LayoutItem Default(string kind) => kind switch
     {
         "party"=>new() { Place=new("client",Pin.TopRight,Pin.TopRight,-24,110) },
+        "halo"=>new() { Place=new("clock",Pin.Bottom,Pin.Top,0,8),Style=new(){Opacity=86} },
         "missing"=>new() { Place=new("boss",Pin.Top,Pin.Bottom,0,-52),Columns=8,CellSize=36,Gap=5 },
         "boost"=>new() { Place=new("client",Pin.Center,Pin.Center,0,-160),
             Style=new(){Duration=2800,FadeOut=400,Accent="#DCB3FF"} },
@@ -200,7 +202,7 @@ public sealed class DisplaySettings
     };
 
     internal LayoutItem Get(string key) => Items.TryGetValue(key,out var item) ? item :
-        key=="party" && Party!=null ? Party : key=="missing" && Missing!=null ? Missing : key=="boost" && Boost!=null ? Boost : Default(key);
+        (key switch { "party"=>Party, "missing"=>Missing, "boost"=>Boost, "halo"=>Halo, _=>null }) ?? Default(key);
     internal NoticeStyle Basis(string key) => Items.Count==0
         ? new NoticeStyle {Duration=key=="combat"?3800:3200,FontSize=22,IconSize=48,Shadow=false}
         : Get(key).Style;
@@ -234,7 +236,7 @@ public sealed class DisplaySettings
         preset.Missing=Default("missing") with {Place=new("boss",Pin.Top,Pin.Bottom,0,-71),CellSize=40};
         return preset;
     }
-    internal DisplaySettings Copy() => new(){Missing=Missing,Boost=Boost,Party=Party,Items=new(Items),Overrides=new(Overrides),Groups=new(Groups),Routes=new(Routes),ReduceMotion=ReduceMotion};
+    internal DisplaySettings Copy() => new(){Missing=Missing,Boost=Boost,Party=Party,Halo=Halo,Items=new(Items),Overrides=new(Overrides),Groups=new(Groups),Routes=new(Routes),ReduceMotion=ReduceMotion};
 
     internal static LayoutItem Capture(Layer layer) =>
         Services.CaptureLayout.AnchorGroup(layer,(layer.Layout??new LayoutItem
@@ -250,6 +252,7 @@ public sealed class DisplaySettings
         draft.Items["missing"]=draft.Get("missing");
         draft.Items["boost"]=draft.Get("boost");
         draft.Items["party"]=draft.Get("party");
+        draft.Items["halo"]=draft.Get("halo");
         foreach(var layer in profile.Layers) draft.Items[layer.Id]=Capture(layer);
         return draft;
     }
@@ -275,8 +278,9 @@ public sealed class DisplaySettings
         if(display.Items.Remove("missing",out var missing)) display.Missing=missing==Default("missing")?null:missing;
         if(display.Items.Remove("boost",out var boost)) display.Boost=boost==Default("boost")?null:boost;
         if(display.Items.Remove("party",out var party)) display.Party=party==Default("party")?null:party;
+        if(display.Items.Remove("halo",out var halo)) display.Halo=halo==Default("halo")?null:halo;
         if(legacy) { display.Items.Clear(); display.Groups.Clear(); display.Routes.Clear(); }
-        profile.Display=legacy && display.Overrides.Count==0 && display.Missing==null && display.Boost==null && display.Party==null ? null : display;
+        profile.Display=legacy && display.Overrides.Count==0 && display.Missing==null && display.Boost==null && display.Party==null && display.Halo==null ? null : display;
     }
 
     internal static void Validate(GameProfile profile)
@@ -327,6 +331,7 @@ public sealed class DisplaySettings
         }
         if(display.Boost is {} boost) Check(boost);
         if(display.Party is {} party) Check(party);
+        if(display.Halo is {} halo) Check(halo);
         if(display.Version!=1 || display.Items==null || display.Overrides==null ||
            display.Groups==null || display.Routes==null || display.Routes.Count>1024 ||
            display.Overrides.Count>1024 || display.Overrides.Values.Any(x=>x==null))

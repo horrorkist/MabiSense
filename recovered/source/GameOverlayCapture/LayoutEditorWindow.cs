@@ -22,7 +22,7 @@ internal partial class LayoutEditorWindow : Window
     private readonly nint clientHandle;
     private readonly GameProfile profile;
     private readonly List<Choice> choices = [new("combat","전투 알림"),new("buff","내 버프"),new("debuff","보스 디버프"),
-        new("missing","미적용 디버프"),new("boost","투아림"),new("party","파티원 버프 현황")];
+        new("missing","미적용 디버프"),new("boost","투아림"),new("party","파티원 버프 현황"),new("halo","헤일로 패널")];
     private readonly int captureTab;
     private readonly List<Snapshot> history=[];
     private readonly DispatcherTimer replay = new();
@@ -56,7 +56,7 @@ internal partial class LayoutEditorWindow : Window
         InitializeComponent();
         Width=Math.Min(Width,SystemParameters.WorkArea.Width);
         Height=Math.Min(Height,SystemParameters.WorkArea.Height);
-        SearchBox.Visibility=choices.Count>6?Visibility.Visible:Visibility.Collapsed;
+        SearchBox.Visibility=choices.Count>captureTab?Visibility.Visible:Visibility.Collapsed;
         Search.TextChanged+=(_,_)=>Filter();
         Targets.DropDownOpened+=(_,_)=>TargetCoach.HideFor(profile);
         Targets.SelectionChanged+=(_,_)=>{ if(!choosing && Targets.SelectedItem is Choice c) Select(c); };
@@ -243,7 +243,7 @@ internal partial class LayoutEditorWindow : Window
         Remember();
         var preset=DisplaySettings.Recommended();
         if(!legacy)
-            foreach(var key in DisplaySettings.Kinds.Append("missing").Append("boost").Append("party"))
+            foreach(var key in DisplaySettings.Kinds.Append("missing").Append("boost").Append("party").Append("halo"))
                 Result.Items[key]=preset.Get(key);
         UseLegacy=legacy;
         if(legacy)

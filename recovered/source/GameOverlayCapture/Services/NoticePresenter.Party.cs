@@ -96,7 +96,6 @@ internal sealed partial class NoticePresenter
     private LayoutItem? partyLayout;
     private string? partySignature;
     private int partyCount;
-    private bool Idle=>active.Count==0 && missingRules.Length==0 && partyCount==0;
 
     internal void UpdateParty(GameProfile game,nint hwnd,PartyNeed[] rows)
     {

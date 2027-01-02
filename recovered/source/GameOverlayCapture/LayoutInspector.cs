@@ -37,7 +37,7 @@ internal sealed class LayoutInspector : StackPanel
             Range("한 줄 개수",1,24,1,()=>value.Columns,i=>Set(value with {Columns=i}),"개");
             Range("간격",0,32,1,()=>value.Gap,i=>Set(value with {Gap=i}));
         }
-        else if(key=="party")
+        else if(key is "party" or "halo")
         {
             Range("크기",60,160,5,()=>StyleValue.Scale,i=>StyleEdit(StyleValue with {Scale=i}),"%");
             Range("배경 불투명도",0,100,5,()=>StyleValue.Opacity,i=>StyleEdit(StyleValue with {Opacity=i}),"%");
@@ -46,7 +46,7 @@ internal sealed class LayoutInspector : StackPanel
         if(!ruleOnly)
         {
             if(key!="combat" && !DisplaySettings.Hud(key) && (layer==null || layer.IsGroup)) Group(layer);
-            Connection(profile,layer);
+            Connection(profile,layer,key=="halo");
         }
         Update(item);
     }
@@ -275,10 +275,11 @@ internal sealed class LayoutInspector : StackPanel
         Choice("확장 방향",["아래","위","오른쪽","왼쪽"],()=>(int)value.Flow,i=>Set(value with {Flow=(Flow)i}));
     }
 
-    private void Connection(GameProfile profile,Layer? layer)
+    private void Connection(GameProfile profile,Layer? layer,bool halo)
     {
         Section("위치와 연결",layer!=null,"게임 창을 따라 이동하려면 연결 대상을 게임 창으로 설정하세요.\nX는 오른쪽, Y는 아래로 갈수록 커집니다.");
         var targets=new List<(string Key,string Name)> {("client","게임 창"),("boss","보스 체력바")};
+        if(halo) targets.Insert(0,("clock","전투 제한 시간"));
         if(layer!=null)targets.Insert(0,("absolute","화면 절대 위치"));
         targets.AddRange(profile.Layers.Where(l=>l!=layer).Select(l=>(l.Id,l.Label)));
         if(targets.All(t=>t.Key!=Location.Target))targets.Add((Location.Target,"삭제된 대상"));

@@ -110,6 +110,17 @@ internal static class UpdateChecks
             Check(File.ReadAllText(personal)=="user" && File.ReadAllText(readme).Contains(r.Version),
                 "actual published application starts after replacement and personal files survive");
         }
-        finally { sandbox.Delete(true); }
+        finally
+        {
+            // Windows can briefly keep the image mapped after the startup probe exits.
+            for(int attempt=0;;attempt++)
+            {
+                try { sandbox.Delete(true); break; }
+                catch(IOException ex) when(attempt<10 && (ex.HResult & 0xffff)==32)
+                {
+                    Thread.Sleep(150);
+                }
+            }
+        }
     }
 }
