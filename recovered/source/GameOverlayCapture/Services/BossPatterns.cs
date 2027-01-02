@@ -179,12 +179,18 @@ internal sealed class Encounter
     private readonly Dictionary<string,decimal> lows = new();
     private (string Stage,string? Name,decimal Hp,long Time)? sample;
     internal GlennWindow Glenn {get;}=new();
+    internal PetakWindow Petak {get;private set;}=new();
     internal decimal? WinterLow=>lows.TryGetValue("g-w2",out var hp) ? hp : null;
-    public void Interrupt() => sample=null;
+    public void Interrupt()
+    {
+        sample=null;
+        Petak.Interrupt();
+    }
     public void Reset(string stageId)
     {
         lows.Remove(stageId);
         if(stageId=="g-w2") Glenn.Update(null,0,false);
+        if(stageId=="b1") Petak=new();
         if(sample?.Stage==stageId) Interrupt();
     }
     public bool Passed(BossStage stage, BossPattern pattern) =>
@@ -204,6 +210,7 @@ internal sealed class Encounter
         decimal previous = lows.GetValueOrDefault(stage.Id,101m);
         if (confirmed >= previous) return null;
         lows[stage.Id] = confirmed;
+        if(stage.Id=="b1" && UpdateRelease.Preview) Petak.Confirm(confirmed,now);
         if(confirmed==0) return null;
         var events=settings?.Events(stage)??stage.Events;
         return events.LastOrDefault(p => p.TriggerHp < previous && p.TriggerHp >= confirmed &&

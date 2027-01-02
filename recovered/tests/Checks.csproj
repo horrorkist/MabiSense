@@ -11,4 +11,5 @@
   <ApplicationManifest>../source/app.manifest</ApplicationManifest>
  </PropertyGroup>
  <ItemGroup><ProjectReference Include="../source/GameOverlayCapture.csproj"/></ItemGroup>
+ <ItemGroup><EmbeddedResource Include="PetakFeatures.tsv" LogicalName="PetakFeatures.tsv"/></ItemGroup>
 </Project>

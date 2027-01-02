@@ -55,6 +55,9 @@
      <TextBlock Name="SingleBoss" FontWeight="SemiBold" VerticalAlignment="Center" Visibility="Collapsed"/>
      <ComboBox Name="Stages" SelectionChanged="ChooseStage" AutomationProperties.Name="관문" ToolTip="{Binding SelectedItem,RelativeSource={RelativeSource Self}}"/>
     </DockPanel>
+    <CheckBox DockPanel.Dock="Top" Name="PetakDodge" Content="85% 광물 · 무적기 알림 (시험)"
+              Margin="0,0,0,10" Visibility="Collapsed" Click="TogglePetak"
+              ToolTip="광물 타수 1 알람이 켜져 있을 때 페타크의 도끼 준비 동작을 보고 한 번 더 알립니다. 머리 위 이름과 체력바가 보여야 합니다."/>
     <DockPanel DockPanel.Dock="Top" Name="GlennMessageOptions" Margin="0,0,0,10" Visibility="Collapsed">
      <CheckBox Name="GlennMessageEnabled" Content="칼창 회피 (시험)" VerticalAlignment="Center" Click="ToggleGlennMessage"
                ToolTip="본전 70%와 30% 구간에서 사념파를 읽고 예상 투척 시점에 맞춰 한 번 알립니다. 기존 체력 알람은 별도로 동작합니다."/>

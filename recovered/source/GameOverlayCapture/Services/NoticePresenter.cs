@@ -33,6 +33,9 @@ internal sealed partial class NoticePresenter
         Show(game,hwnd,"combat",DisplaySettings.RuleKey(stage,pattern),demo,sampledAt,
             style=>NoticeVisual.ForBoss(style,stage,pattern,demo,bossName));
 
+    internal void PresentPetak(GameProfile game,nint hwnd,long sampledAt) =>
+        Show(game,hwnd,"combat","b1/dodge",false,sampledAt,NoticeVisual.ForPetak);
+
     internal void PresentGlennMessage(GameProfile game,nint hwnd,long sampledAt) =>
         Show(game,hwnd,"combat","g-w2/message",false,sampledAt,NoticeVisual.ForGlennMessage);
 
@@ -62,7 +65,7 @@ internal sealed partial class NoticePresenter
         {
             // The two directions of a toggle share a key. Late frames must not undo
             // a newer transition. A refreshed effect will have a new timestamp.
-            var identity=(lane,lane=="combat" && key!="g-w2/message"?"":key);
+            var identity=(lane,lane=="combat" && key is not ("g-w2/message" or "b1/dodge") ? "" : key);
             if(lastSample.TryGetValue(identity,out var last) && last>=tick) return;
             lastSample[identity]=tick;
         }

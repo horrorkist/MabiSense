@@ -34,6 +34,7 @@
     <Resource Include="assets\MabiSense.ico;assets\MabiSense.png" />
     <EmbeddedResource Include="THIRD-PARTY-NOTICES.txt" />
     <EmbeddedResource Include="assets/conditions.tsv" LogicalName="MabiSense.Conditions.tsv" />
+    <EmbeddedResource Include="assets/petak.svm" LogicalName="MabiSense.Petak.svm" Condition="'$(MabiSensePreview)'=='true'" />
     <EmbeddedResource Include="assets/conditions/*.png" LogicalName="MabiSense.Conditions.%(Filename).png" />
     <EmbeddedResource Include="../../design/boss-hp-presets.json" LogicalName="MabiSense.BossPresets.json" />
     <EmbeddedResource Include="../../DBM_Alerts/**/*.ogg" WithCulture="false"

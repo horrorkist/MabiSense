@@ -19,7 +19,8 @@ namespace GameOverlayCapture.Services;
 
 internal sealed record BossReading(BitmapSource? Image, string Raw, decimal? Percent, string Note, long Elapsed,
     string? BossName=null,BitmapSource? NameImage=null,long? SampledAt=null, EffectSample[]? Effects=null,int? TuairimPercent=null,
-    PartySample[]? Party=null,HudRegions? Regions=null,bool Foreground=true,SkillFrame? Skills=null,RaidTime? Clock=null,GlennText? Message=null);
+    PartySample[]? Party=null,HudRegions? Regions=null,bool Foreground=true,SkillFrame? Skills=null,RaidTime? Clock=null,GlennText? Message=null,
+    double? PetakScore=null);
 
 internal sealed record BossCapture(Target Target, RectData Hp, int Width, int Height, RectData? NameArea=null)
 {
@@ -27,6 +28,7 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
     internal Func<SkillSlot[]>? Slots {get;init;}
     private readonly SkillScan skills=new();
     internal GlennMessageScan? GlennScan {get;init;}
+    internal PetakScan? Petak {get;init;}
     internal bool ReadHealth {get;init;}=true;
     internal Func<nint> ReadForeground {get;init;}=NativeMethods.GetForegroundWindow;
 
@@ -128,6 +130,8 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
             var message=GlennScan?.Poll(pixels,size.Width,client,since,foreground,token);
             var reading=await ReadHudAsync(engine,pixels,size.Width,client,since,token);
             if(message!=null) reading=reading with {Message=message};
+            if(Petak?.Read(pixels,size.Width,client,reading,foreground) is double score)
+                reading=reading with {PetakScore=score};
             token.ThrowIfCancellationRequested();
             var frameSkills=Slots==null ? null : skills.Read(Slots(),pixels,size.Width,client,since,foreground);
             if (WindowReady()) await report(reading with {Elapsed=timer.ElapsedMilliseconds,SampledAt=since,Foreground=foreground,Skills=frameSkills});

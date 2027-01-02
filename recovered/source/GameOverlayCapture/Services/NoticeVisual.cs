@@ -33,6 +33,10 @@ internal sealed class NoticeVisual : Border
         return new(style,demo,$"{stage.Dungeon}  /  {stage.Stage}",pattern.Pattern,action,hp,null,"");
     }
 
+    internal static NoticeVisual ForPetak(NoticeStyle? style) =>
+        new(style==null ? null : style with {Template=""},false,"브리 레흐  /  1관",
+            "광물 · 무적기 사용","페타크 도끼 동작 감지","!",null,"");
+
     internal static NoticeVisual ForGlennMessage(NoticeStyle? style) =>
         new(style==null ? null : style with {Template=""},false,"글렌 베르나  /  태고의 겨울 · 본전",
             "칼창 · 지금 회피","창 투척 임박","!",null,"");
