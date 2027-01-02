@@ -11,8 +11,8 @@ namespace GameOverlayCapture.Services;
 
 internal sealed record GlennText(long SampledAt,string Lines,bool NativeMatch=false);
 
-// Two 26px lines, 45px apart. Each sample compares one stable white
-// stroke with its own dark outline, even against a white combat effect.
+// Reference glyph coordinates only. The frame position and UI scale are
+// searched independently of the client resolution.
 internal static class GlennLettering
 {
     private readonly record struct Stroke(int X,int Y,int Dx,int Dy);
@@ -27,27 +27,38 @@ internal static class GlennLettering
         new(169,61,0,2),new(175,61,1,-2),new(203,50,0,-2),new(221,53,-2,0),new(258,66,1,-2),new(280,54,2,1),
     ];
 
+    private sealed record Layout(Stroke[] Points,int Radius,int Bottom);
+    private static readonly Layout[] layouts=new[]{1.0,0.75,1.25,1.5,1.75,2.0,2.5}
+        .Select(scale=>samples.Select(s=>new Stroke(
+            (int)Math.Round(s.X*scale),(int)Math.Round(s.Y*scale),
+            (int)Math.Round(s.Dx*scale),(int)Math.Round(s.Dy*scale))).ToArray())
+        .Select(points=>new Layout(points,
+            points.Max(s=>Math.Max(Math.Abs(s.X),Math.Abs(s.X+s.Dx))),
+            points.Max(s=>Math.Max(s.Y,s.Y+s.Dy)))).ToArray();
+
     internal static bool Read(byte[] pixels,int stride,Int32Rect box)
     {
-        if(box.Width<610 || box.Height<76 || box.X<0 || box.Y<0 || stride<box.X+box.Width ||
+        if(box.Width<440 || box.Height<54 || box.X<0 || box.Y<0 || stride<box.X+box.Width ||
             pixels.Length/4/stride<box.Y+box.Height) return false;
         int cx=box.X+box.Width/2;
-        int cy=box.Y+(box.Height-72)/2;
-        int span=Math.Min(56,(box.Height-76)/2);
-        for(int offset=0;offset<=span*2;offset++)
+        foreach(var layout in layouts)
         {
-            int y=cy+((offset&1)==0 ? offset/2 : -(offset+1)/2);
-            for(int x=cx-4;x<=cx+4;x++)
+            int shift=Math.Min(8,(box.Width-1)/2-layout.Radius);
+            int bottom=box.Y+box.Height-1-layout.Bottom;
+            if(shift<0) continue;
+            for(int y=box.Y;y<=bottom;y++)
+            for(int x=cx-shift;x<=cx+shift;x++)
             {
                 int count=0,first=0;
-                for(int i=0;i<samples.Length;i++)
+                for(int i=0;i<layout.Points.Length;i++)
                 {
-                    var s=samples[i];
+                    var s=layout.Points[i];
                     int a=((y+s.Y)*stride+x+s.X)*4;
                     int b=a+(s.Dy*stride+s.Dx)*4;
                     int white=Math.Min(pixels[a],Math.Min(pixels[a+1],pixels[a+2]));
                     if(white>=168 && white-Math.Max(pixels[b],Math.Max(pixels[b+1],pixels[b+2]))>=52)
                         count++;
+                    if(i==11 && count==0) break;
                     if(i==23)
                     {
                         first=count;
@@ -74,10 +85,51 @@ internal sealed class GlennMessageScan
 
     internal static Int32Rect Area(Int32Rect client)
     {
-        // The message is in the upper third, above the character and hit text.
-        int width=Math.Min(1024,client.Width*9/10);
-        int height=Math.Min(240,client.Height/5);
-        return new(client.X+(client.Width-width)/2,client.Y+client.Height/3-height/2,width,height);
+        // The game centres announcements independently of the window aspect ratio.
+        // Include fixed-size text on small windows as well as scaled HUDs on 4K.
+        int width=Math.Min(client.Width,Math.Clamp(client.Height*5/4,960,1800));
+        int top=client.Height/5;
+        return new(client.X+(client.Width-width)/2,client.Y+top,width,client.Height/2-top);
+    }
+
+    // Locate the two rows by their outlined white strokes. Their separation
+    // estimates the rendered font size, including nonstandard UI scales.
+    internal static Int32Rect Focus(byte[] pixels,int stride,Int32Rect area)
+    {
+        int h=area.Height,w=area.Width;
+        int[] rows=new int[h+1];
+        for(int y=0;y<h;y++)
+        {
+            int left=0,right=0;
+            int start=((area.Y+y)*stride+area.X)*4;
+            for(int x=3;x<w-3;x+=3)
+            {
+                int i=start+x*4;
+                int white=Math.Min(pixels[i],Math.Min(pixels[i+1],pixels[i+2]));
+                if(white<155 || white-Math.Min(pixels[i-8],pixels[i+8])<55) continue;
+                if(x<w/2) left++; else right++;
+            }
+            rows[y+1]=rows[y]+Math.Min(left,right);
+        }
+        int best=0,mid=0,gap=0;
+        for(int step=24;step<=120;step+=3)
+        {
+            int r=step/4;
+            for(int y=r;y+step+r<=h;y++)
+            {
+                int a=rows[y+r]-rows[y-r],b=rows[y+step+r]-rows[y+step-r];
+                int between=rows[y+step/2+r]-rows[y+step/2-r];
+                int score=(Math.Min(a,b)-between)*100/(2*r);
+                if(score<350 || score<=best) continue;
+                best=score;
+                mid=y+step/2;
+                gap=step;
+            }
+        }
+        if(gap==0) return area;
+        int width=Math.Min(w,Math.Max(640,gap*17));
+        int height=Math.Min(h,3*gap);
+        return new(area.X+(w-width)/2,area.Y+Math.Clamp(mid-height/2,0,h-height),width,height);
     }
 
     internal GlennText? Poll(byte[] pixels,int stride,Int32Rect client,long now,bool foreground,CancellationToken token)
@@ -88,6 +140,8 @@ internal sealed class GlennMessageScan
             return null;
         }
         var box=Area(client);
+        if(box.Width<100 || box.Height<40 || box.X<0 || box.Y<0 ||
+            stride<box.X+box.Width || pixels.Length/4/stride<box.Y+box.Height) return null;
         if(UseNative && GlennLettering.Read(pixels,stride,box))
         {
             nextScan=now+650;
@@ -97,8 +151,10 @@ internal sealed class GlennMessageScan
         var result=nextScan!=0 && pending is {IsCompletedSuccessfully:true} ? pending.Result : null;
         pending=null;
         if(now<nextScan) return result;
-        if(box.Width<100 || box.Height<40) return null;
         nextScan=now+300;
+        // Alternate a focused pass and the entire band for line wraps and
+        // scenes where combat effects obscure one of the rows.
+        if(!isolate) box=Focus(pixels,stride,box);
         var buffer=new byte[box.Width*box.Height*4];
         for(int row=0;row<box.Height;row++)
             Buffer.BlockCopy(pixels,4*((box.Y+row)*stride+box.X),buffer,row*box.Width*4,box.Width*4);

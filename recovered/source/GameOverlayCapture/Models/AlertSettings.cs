@@ -11,6 +11,7 @@ public sealed class AlertSettings
     public bool HaloPanelEnabled {get;set;}=true;
     public bool HaloSoundEnabled {get;set;}
     public bool GlennMessageEnabled {get;set;}=true;
+    public int GlennLeadMs {get;set;}=1000;
     public string GlennMessageKeyword {get;set;}="";
     // v0.9.1 stored one shared OCR configuration. Move it to its original dungeon on load.
     [JsonPropertyName("Boss"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -114,6 +115,7 @@ public sealed class AlertSettings
         (Debuffs??=new()).Normalize(true);
         (Party??=new()).Normalize();
         (Glenn??=new()).Normalize("tone/1");
+        if(GlennLeadMs is not (500 or 1000 or 1500 or 2000)) GlennLeadMs=1000;
         (Bri??=new()).Normalize("tone/2");
         (Tala??=new()).Normalize("tone/3");
         if (LegacyBoss is { } legacy)

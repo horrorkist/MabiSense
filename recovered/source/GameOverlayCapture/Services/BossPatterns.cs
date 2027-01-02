@@ -178,10 +178,13 @@ internal sealed class Encounter
 {
     private readonly Dictionary<string,decimal> lows = new();
     private (string Stage,string? Name,decimal Hp,long Time)? sample;
+    internal GlennWindow Glenn {get;}=new();
+    internal decimal? WinterLow=>lows.TryGetValue("g-w2",out var hp) ? hp : null;
     public void Interrupt() => sample=null;
     public void Reset(string stageId)
     {
         lows.Remove(stageId);
+        if(stageId=="g-w2") Glenn.Update(null,0,false);
         if(sample?.Stage==stageId) Interrupt();
     }
     public bool Passed(BossStage stage, BossPattern pattern) =>
