@@ -35,7 +35,7 @@ internal sealed class NoticeVisual : Border
 
     internal static NoticeVisual ForGlennMessage(NoticeStyle? style) =>
         new(style==null ? null : style with {Template=""},false,"글렌 베르나  /  태고의 겨울 · 본전",
-            "칼창 사념파","낙하 위치 확인","!",null,"");
+            "칼창 · 창 투척 대비","얼음 벽 뒤로 이동하거나 회피하세요","!",null,"");
 
     internal static NoticeVisual ForBoost(NoticeStyle style,int percent,bool demo=true)
     {

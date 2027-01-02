@@ -58,6 +58,7 @@ public partial class BossPanel
         if(reading is {BossName:not null,Percent:>0}) lastWinterBar=reading.SampledAt;
         bool active=lastWinterBar is long seen && now-seen<=4000 && Effects?.Editing!=true &&
             reading.Foreground && Notices.IsForeground(target.Handle);
+        scan.UseNative=string.IsNullOrWhiteSpace(settings.GlennMessageKeyword);
         bool wasEnabled=scan.Enabled;
         scan.Enabled=active;
         if(!active || !wasEnabled || reading.Message is not {} text) return;
