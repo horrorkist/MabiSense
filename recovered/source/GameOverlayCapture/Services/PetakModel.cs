@@ -41,10 +41,12 @@ internal static class PetakModel
 }
 
 internal readonly record struct PetakPose(double Score,int X,int Y,int Height,
-    double Upper,double Lower,double Fraction,double Centre,double LegSpread=1)
+    double Upper,double Lower,double Fraction,double Centre,double LegSpread=1,
+    double AxeReach=0,double ArmSpread=0)
 {
     internal static PetakPose From(double score,int x,int y,int height,ReadOnlySpan<byte> f) =>
-        new(score,x,y,height,f[30]/80d,f[31]/80d,f[32]/80d,f[33]/80d,f[35]/80d);
+        new(score,x,y,height,f[30]/80d,f[31]/80d,f[32]/80d,f[33]/80d,f[35]/80d,
+            f[34]/80d,f[36]/80d);
 }
 
 internal sealed class PetakWindow
@@ -88,6 +90,32 @@ internal sealed class PetakWindow
         history.Clear();
     }
 
+    // In an overhead view the blade can project below the waist even while
+    // raised. Measure the outward movement in body coordinates. A pan on its
+    // own cannot extend the arms or change the normalized blade position.
+    private bool Extending(PetakPose pose,long time)
+    {
+        if(pose.AxeReach<.34 || pose.ArmSpread<.31) return false;
+        bool raised=pose.Fraction>.60 && pose.Upper>.35 && pose.Centre<.40;
+        bool acrossBody=pose.Lower>.34 && pose.ArmSpread>.55 && pose.AxeReach>.45;
+        if(!raised && !acrossBody) return false;
+        (long At,PetakPose Pose)? baseline=null;
+        foreach(var (at,prior) in history)
+        {
+            if(time-at>1000 || time-at<100) continue;
+            double ratio=(double)pose.Height/prior.Height;
+            if(ratio is <.78 or >.965 || prior.AxeReach is <.08 or >.34 ||
+                prior.ArmSpread>.4 || pose.AxeReach-prior.AxeReach<.14 ||
+                pose.ArmSpread-prior.ArmSpread<.15) continue;
+            if(baseline is {} start && at-start.At>=100 &&
+                Math.Abs(prior.Height-start.Pose.Height)<.07*prior.Height &&
+                Math.Abs(prior.AxeReach-start.Pose.AxeReach)<.10 &&
+                Math.Abs(prior.ArmSpread-start.Pose.ArmSpread)<.14) return true;
+            baseline=(at,prior);
+        }
+        return false;
+    }
+
     private bool Windup(PetakPose pose,long time)
     {
         // Clothing can blend into the background for several samples.
@@ -128,7 +156,9 @@ internal sealed class PetakWindow
             lift|=time-at<=600 && prior.Fraction<.45 && prior.Lower>.27 &&
                 pose.Fraction>.6 && pose.Lower<.27 && pose.Upper>.24 && pose.Centre<.43;
         }
+        bool extending=Extending(pose,time);
         history.Enqueue((time,pose));
+        if(extending) return true;
         // Finishing the previous swing can look just like a side-on windup.
         // A static side view needs a transition, not just a high model score.
         if(!moving && wideRest>=2) return true;

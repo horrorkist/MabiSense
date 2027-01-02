@@ -58,7 +58,7 @@ internal static class PetakChecks
         encounter.Observe(b1,85,22200);
         Check(encounter.Petak.Searching(22200),"practice can restart directly at 85%");
         var traces=ReadRows();
-        // Four independent practice attempts from one recording. Keep all
+        // Eight practice attempts from two recordings. Keep all
         // of these out of training and test both sampling phases at 5 Hz.
         int practicePasses=0;
         foreach(var group in traces.Where(r=>r.Clip>=6).GroupBy(r=>r.Clip))
@@ -93,8 +93,29 @@ internal static class PetakChecks
                 foreach(var row in rows)
                     Check(Math.Abs(Score(model,row.Features)-PetakModel.Score(row.Features))<.001,"packaged model reproducibility");
         }
-        Check(practicePasses==8,"four practice clips at both sampling offsets");
-        Console.WriteLine("PASS Petak name, pose gate, reentry, six feature traces, rear view and four practice attempts");
+        Check(practicePasses==16,"eight practice clips at both sampling offsets");
+        CheckExtension();
+        Console.WriteLine("PASS Petak name, pose gate, reentry, six feature traces, rear view and eight practice attempts");
+    }
+
+    private static void CheckExtension()
+    {
+        var rest=new PetakPose(-2,1100,800,240,.33,0,.8,.3,.35,.2,.2);
+        var spread=rest with {Height=216,AxeReach=.53,ArmSpread=.65,Upper=.55};
+        bool Sequence(PetakPose pose,bool gap=false)
+        {
+            var gate=new PetakWindow();
+            gate.Confirm(85,0);
+            Check(!gate.Observe(rest,0,0,true) &&
+                !gate.Observe(rest with {X=850},200,215,true),"pan at rest");
+            if(gap) gate.Interrupt();
+            Check(!gate.Observe(pose with {X=600},400,430,true),"one extension sample");
+            return gate.Observe(pose with {X=400},600,620,true);
+        }
+        Check(Sequence(spread),"moving camera and outward axe");
+        Check(!Sequence(rest) && !Sequence(spread with {ArmSpread=.2}) &&
+            !Sequence(spread with {AxeReach=.2}) && !Sequence(spread with {Height=240}) &&
+            !Sequence(spread,true),"pan, single feature change or lost focus");
     }
 
     private static void CheckPixels()
