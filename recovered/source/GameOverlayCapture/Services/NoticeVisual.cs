@@ -33,6 +33,10 @@ internal sealed class NoticeVisual : Border
         return new(style,demo,$"{stage.Dungeon}  /  {stage.Stage}",pattern.Pattern,action,hp,null,"");
     }
 
+    internal static NoticeVisual ForGlennMessage(NoticeStyle? style) =>
+        new(style==null ? null : style with {Template=""},false,"글렌 베르나  /  태고의 겨울 · 본전",
+            "칼창 사념파","낙하 위치 확인","!",null,"");
+
     internal static NoticeVisual ForBoost(NoticeStyle style,int percent,bool demo=true)
     {
         string gauge=$"{percent}%";

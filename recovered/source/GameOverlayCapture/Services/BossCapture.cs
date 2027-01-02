@@ -19,13 +19,14 @@ namespace GameOverlayCapture.Services;
 
 internal sealed record BossReading(BitmapSource? Image, string Raw, decimal? Percent, string Note, long Elapsed,
     string? BossName=null,BitmapSource? NameImage=null,long? SampledAt=null, EffectSample[]? Effects=null,int? TuairimPercent=null,
-    PartySample[]? Party=null,HudRegions? Regions=null,bool Foreground=true,SkillFrame? Skills=null,RaidTime? Clock=null);
+    PartySample[]? Party=null,HudRegions? Regions=null,bool Foreground=true,SkillFrame? Skills=null,RaidTime? Clock=null,GlennText? Message=null);
 
 internal sealed record BossCapture(Target Target, RectData Hp, int Width, int Height, RectData? NameArea=null)
 {
     internal EffectScan? Scan {get;init;}
     internal Func<SkillSlot[]>? Slots {get;init;}
     private readonly SkillScan skills=new();
+    internal GlennMessageScan? GlennScan {get;init;}
     internal bool ReadHealth {get;init;}=true;
     internal Func<nint> ReadForeground {get;init;}=NativeMethods.GetForegroundWindow;
 
@@ -124,7 +125,9 @@ internal sealed record BossCapture(Target Target, RectData Hp, int Width, int He
                     throw new InvalidOperationException("창 크기를 확인하세요.");
                 bitmap.CopyToBuffer(buffer);
             }
+            var message=GlennScan?.Poll(pixels,size.Width,client,since,foreground,token);
             var reading=await ReadHudAsync(engine,pixels,size.Width,client,since,token);
+            if(message!=null) reading=reading with {Message=message};
             token.ThrowIfCancellationRequested();
             var frameSkills=Slots==null ? null : skills.Read(Slots(),pixels,size.Width,client,since,foreground);
             if (WindowReady()) await report(reading with {Elapsed=timer.ElapsedMilliseconds,SampledAt=since,Foreground=foreground,Skills=frameSkills});
@@ -401,7 +404,7 @@ internal static class BossOcr
         return crop;
     }
 
-    internal static async Task<string> ReadAsync(OcrEngine engine,BitmapSource image,CancellationToken token,double zoom)
+    internal static async Task<string> ReadAsync(OcrEngine engine,BitmapSource image,CancellationToken token,double zoom,string separator=" ")
     {
         token.ThrowIfCancellationRequested();
         const int pad=12;
@@ -419,6 +422,6 @@ internal static class BossOcr
         using var bitmap=SoftwareBitmap.CreateCopyFromBuffer(data.AsBuffer(),BitmapPixelFormat.Gray8,w,h);
         var result=await engine.RecognizeAsync(bitmap).AsTask(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        return string.Join(" ",result.Lines.Select(line=>line.Text)).Trim();
+        return string.Join(separator,result.Lines.Select(line=>line.Text)).Trim();
     }
 }

@@ -64,6 +64,7 @@ static class Program
             {
                 SkillCooldownChecks.Run();
                 HaloChecks.Run();
+                GlennMessageChecks.Run();
                 CustomPatternChecks.Run();
                 EffectChecks.ChargeImmunity();
                 EffectChecks.DarkPanels();

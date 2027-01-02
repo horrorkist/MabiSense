@@ -55,6 +55,17 @@
      <TextBlock Name="SingleBoss" FontWeight="SemiBold" VerticalAlignment="Center" Visibility="Collapsed"/>
      <ComboBox Name="Stages" SelectionChanged="ChooseStage" AutomationProperties.Name="관문" ToolTip="{Binding SelectedItem,RelativeSource={RelativeSource Self}}"/>
     </DockPanel>
+    <DockPanel DockPanel.Dock="Top" Name="GlennMessageOptions" Margin="0,0,0,10" Visibility="Collapsed">
+     <CheckBox Name="GlennMessageEnabled" Content="칼창 사념파 알림 (시험)" VerticalAlignment="Center" Click="ToggleGlennMessage"
+               ToolTip="본전에서 화면 중앙에 칼창 관련 문구가 나타날 때 글렌 베르나 기본음으로 한 번 알립니다. 체력 알람은 그대로 유지됩니다."/>
+     <TextBlock VerticalAlignment="Center" Text="감지 문구" Margin="18,0,8,0" Foreground="{DynamicResource Muted}"/>
+     <Grid>
+      <TextBox Name="GlennMessageKeyword" MaxLength="48" Padding="7,4" AutomationProperties.Name="칼창 감지 문구"
+               ToolTip="비워 두면 자동 판정합니다. 입력하면 해당 문구가 포함된 사념파만 알립니다. 띄어쓰기와 문장 부호는 무시합니다."/>
+      <TextBlock Name="GlennMessageHint" Text="자동 · 직접 입력 가능" Margin="10,0,0,0" VerticalAlignment="Center"
+                 Foreground="{DynamicResource Muted}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
+     </Grid>
+    </DockPanel>
     <WrapPanel DockPanel.Dock="Top" Name="HaloOptions" Margin="0,0,0,10" Visibility="Collapsed">
      <CheckBox Name="HaloPanelEnabled" Content="1분 헤일로 예상 시간" Click="ChangeHalo"
                ToolTip="다음 헤일로까지 남은 시간을 표시합니다. 화면 배치 편집에서 헤일로 패널을 옮길 수 있습니다.&#10;14:53부터 약 63초 간격으로 추정하며 서버 지연에 따라 달라질 수 있습니다."/>

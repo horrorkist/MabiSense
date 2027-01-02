@@ -103,6 +103,7 @@ public partial class BossPanel : UserControl
     {
         InitializeComponent();
         AreaMenu.Attach(PickHp,PickArea);
+        GlennMessageKeyword.TextChanged+=ChangeGlennKeyword;
         audio=new(error=>{ if(error!=null) Last.Text="알람음 재생 실패 · "+error.Message; },
             ()=>GameTarget is {} target && Notices.IsForeground(target.Handle));
     }
@@ -192,6 +193,7 @@ public partial class BossPanel : UserControl
         if(DetectedStage==null || DetectedStage==stage) DismissNotice();
         Stage=stage;
         ShowHaloOptions();
+        ShowGlennOptions();
         UpdateRows();
         EventScroll.ScrollToHome();
         Last.Text="";
@@ -208,6 +210,7 @@ public partial class BossPanel : UserControl
     internal void RefreshRule()
     {
         if(!settings.Bri.Enabled) ResetHalo();
+        if(!settings.Glenn.Enabled) ResetGlennMessage();
         if(Running && (!AutoEnabled || captureHealth!=WantHealth)) { Stop(); ShowReady(); }
         else if(Running && !(DetectedStage??Stage).Alert(settings).Enabled)
         {
@@ -429,7 +432,8 @@ public partial class BossPanel : UserControl
         captureHealth=once || WantHealth;
         if(!captureHealth && scan?.HasWork!=true && slots.Length==0) return;
         var capture=new BossCapture(target,hp?.Area??new(),size.Width,size.Height,hp?.NameArea)
-            {Scan=scan,ReadHealth=captureHealth,ReadForeground=Notices.ReadForeground,Slots=once?null:()=>slots};
+            {Scan=scan,ReadHealth=captureHealth,ReadForeground=Notices.ReadForeground,Slots=once?null:()=>slots,
+                GlennScan=UpdateRelease.Preview && !once && captureHealth ? new() : null};
         using var request=new CancellationTokenSource();
         current=request;
         Running=!once;
@@ -460,6 +464,7 @@ public partial class BossPanel : UserControl
                     }
                     if(captureHealth) Receive(reading,once,target);
                     if(!once && captureHealth) ReceiveHalo(reading,target);
+                    if(capture.GlennScan is {} reader) ReceiveGlennMessage(reader,reading,target);
                     if(!once) ReceiveSkills(reading.Skills,target);
                     if(!once && scan?.HasWork==true) Effects?.Receive(reading,target);
                 }
@@ -616,6 +621,7 @@ public partial class BossPanel : UserControl
     private void Finish()
     {
         ResetHalo();
+        ResetGlennMessage();
         ShowSkills?.Invoke([]);
         audio.Skill.Stop();
         current=null;

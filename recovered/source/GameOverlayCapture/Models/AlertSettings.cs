@@ -10,6 +10,8 @@ public sealed class AlertSettings
 {
     public bool HaloPanelEnabled {get;set;}=true;
     public bool HaloSoundEnabled {get;set;}
+    public bool GlennMessageEnabled {get;set;}=true;
+    public string GlennMessageKeyword {get;set;}="";
     // v0.9.1 stored one shared OCR configuration. Move it to its original dungeon on load.
     [JsonPropertyName("Boss"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BossSettings? LegacyBoss { get; set; }
