@@ -57,7 +57,21 @@ internal static class PetakChecks
         Check(!encounter.Petak.Searching(22000),"practice needs two frames");
         encounter.Observe(b1,85,22200);
         Check(encounter.Petak.Searching(22200),"practice can restart directly at 85%");
-        var rows=ReadRows();
+        var traces=ReadRows();
+        // Four independent practice attempts from one recording. Keep all
+        // of these out of training and test both sampling phases at 5 Hz.
+        foreach(var group in traces.Where(r=>r.Clip>=6).GroupBy(r=>r.Clip))
+        {
+            int onset=group.First(r=>r.Label==1).Ms;
+            foreach(int parity in new[]{0,100})
+            {
+                var sequence=group.Where(r=>r.Ms%200==parity).ToArray();
+                int? cue=Replay(sequence,x=>PetakModel.Score(x));
+                Console.WriteLine($"Petak practice {group.Key} offset {parity} onset {onset} cue {cue?.ToString()??"miss"}");
+                Check(cue>=onset && cue<=onset+800,"practice "+group.Key+" at "+parity+" got "+cue);
+            }
+        }
+        var rows=traces.Where(r=>r.Clip<6).ToArray();
         for(int clip=0;clip<6;clip++)
         {
             var frames=rows.Where(r=>r.Clip==clip).ToArray();

@@ -41,10 +41,10 @@ internal static class PetakModel
 }
 
 internal readonly record struct PetakPose(double Score,int X,int Y,int Height,
-    double Upper,double Lower,double Fraction,double Centre)
+    double Upper,double Lower,double Fraction,double Centre,double LegSpread=1)
 {
     internal static PetakPose From(double score,int x,int y,int height,ReadOnlySpan<byte> f) =>
-        new(score,x,y,height,f[30]/80d,f[31]/80d,f[32]/80d,f[33]/80d);
+        new(score,x,y,height,f[30]/80d,f[31]/80d,f[32]/80d,f[33]/80d,f[35]/80d);
 }
 
 internal sealed class PetakWindow
@@ -92,6 +92,8 @@ internal sealed class PetakWindow
     {
         while(history.TryPeek(out var oldest) && time-oldest.Time>900) history.Dequeue();
         bool moving=false,idle=false,crouch=false,lift=false;
+        int sideRest=0;
+        bool sideOn=pose.LegSpread<.48;
         foreach(var (at,prior) in history)
         {
             double dx=Math.Abs(pose.X-prior.X)/(double)pose.Height;
@@ -103,11 +105,22 @@ internal sealed class PetakWindow
             // In a fixed view the upper label drops but the feet stay planted.
             crouch|=dx<.22 && dy is >.07 and <.25 && ratio is >.65 and <.94 &&
                 Math.Abs(dy+ratio-1)<.105 && pose.Lower<prior.Lower-.07 && pose.Fraction>.6;
+            // From the side the blade can disappear behind the torso. Look for
+            // a settled, low axe changing to a shorter, wider stance with the
+            // feet still planted, even when the orange edge is occluded.
+            if(sideOn && prior.LegSpread<.34 && pose.LegSpread>prior.LegSpread+.025 &&
+                prior.Lower>.4 && prior.Fraction<.3 && prior.Centre>.56 &&
+                dx<.105 && dy is >.085 and <.215 && ratio is >.80 and <.97 &&
+                Math.Abs(dy+ratio-1)<.105 && pose.Lower<prior.Lower-.16 &&
+                pose.Centre<prior.Centre-.10) sideRest++;
             // Under rotation compare only within-body axe height and density.
             lift|=time-at<=600 && prior.Fraction<.45 && prior.Lower>.27 &&
                 pose.Fraction>.6 && pose.Lower<.27 && pose.Upper>.24 && pose.Centre<.43;
         }
         history.Enqueue((time,pose));
+        // Finishing the previous swing can look just like a side-on windup.
+        // A static side view needs a transition, not just a high model score.
+        if(sideOn && !moving) return sideRest>=2 || crouch && pose.Score>=-1.4;
         return pose.Score>=.25 && !idle || (moving ? lift && pose.Score>=-.65 : crouch && pose.Score>=-1.4);
     }
 
